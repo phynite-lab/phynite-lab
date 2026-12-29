@@ -186,8 +186,9 @@ for the separate process. For source development, run `npm run dev:local -- --re
 1. Finish Google setup at [Research](https://research.phynitelab.com/).
 2. In the new workspace, open **Settings → Account → Sign in with Google**
    and approve the displayed code. Sign-in alone sends no project data.
-3. Select a workspace and local projects. Choose **Review monitoring**, verify
-   the workspace and names, then **Enable monitoring**. Members can see selected
+3. Select a workspace and local projects. Optionally check **Share compute
+   targets**. Choose **Review monitoring**, verify the workspace, project names
+   and target visibility, then **Enable monitoring**. Members can see selected
    project names, current and future run types, timing, progress, status and
    the computer alias and connection. Inputs, results, paths and logs stay local.
 4. Keep the application running for updates. **Stop sharing** removes the shared
@@ -203,6 +204,14 @@ Elapsed time advances while the scheduler verifies the active local process.
 Otherwise it reflects the last reported timestamp. Local MD trajectory analysis
 reports the percentage of selected frames processed. Jobs without a measured
 progress signal show their status and timing only.
+
+With **Share compute targets** enabled, members can see the selected destination
+for each run when known, including runs already in the shared project. Labels
+are limited to the local computer, Slurm and OpenPBS. A target identifies the
+destination requested for a job. The scheduler may still be waiting for an
+allocation. SSH details, cluster names and scheduler job IDs stay local.
+Existing selections from 0.1.34 keep targets private. To change visibility,
+set the checkbox for that workspace and review and confirm again.
 
 To use AI, install the official Codex, Claude Code or Antigravity CLI and connect
 your own provider account. This is separate from Cloud login. See
