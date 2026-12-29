@@ -216,6 +216,41 @@ credentials/client secrets. The launcher discards inherited Phynite/AWS settings
 and supplies only verified release metadata server-side. Login does not enable
 Cloud Sync or upload a local project automatically.
 
+### Connect with Google
+
+Open **Settings → Account → Sign in with Google**. Enter the code shown in
+the app on the verification page at `https://phynitelab.com/auth/device` within
+five minutes. Keep the local tab open while signing in. If the browser blocks
+the new tab, select **Open browser**. Cancel to discard the pending request.
+For an account that needs setup, complete it at [Phynite Lab](https://research.phynitelab.com/)
+and sign in again. The federated account service determines eligibility for cloud compute and
+project sync. Google accounts without access can still open the dashboard.
+Use **Refresh access** after a grant changes. Existing native sessions
+retain their original service permissions.
+
+The native core creates the PKCE verifier and nonce. It exchanges the one-time
+code directly over HTTPS and checks the token claims and the authenticated
+owner returned by the federated API. The browser never receives cloud tokens
+from the local API. The app uses the OS credential store when available and
+keeps credentials in memory otherwise. Signing out pauses sync, clears local
+credentials and requests revocation of this client's refresh token. An
+in-flight transfer may finish its current chunk before stopping. A rejected
+session pauses transfers until you use **Reconnect with Google**. All local
+project files remain on this computer.
+
+Select one or more projects and choose **Review selection**. Check the
+destination account, maximum upload, remaining quota and excluded assets.
+The estimate counts each shared chunk once. An unchanged project that was
+previously acknowledged can **Resume sync** even with no storage left.
+**Enable sync and upload** queues only the changed projects. If the account,
+project contents or available storage changes, review the selection again.
+An enabled project includes configurations, inputs, conversations and
+completed results. Its future edits sync automatically while connected.
+Returning to the same owner resumes only previously enabled projects.
+New projects start locally. Use **Disable sync** to stop future transfers.
+Offline edits stay local until reconnection. A conflict pauses the project
+until you choose the local version, the cloud version or a separate copy.
+
 ## Pack, inspect and accept
 
 Pack each output package from inside its directory. This retains npm bundled

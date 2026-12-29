@@ -34,9 +34,15 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
     }
     const body = ['GET', 'HEAD'].includes(request.method) ? undefined : await readBodyBytes(request, requestBodyLimit(request.nextUrl.pathname));
     const setupVenv = path.length === 4 && path[0] === 'hpc' && path[1] === 'clusters' && path[3] === 'setup-venv' && request.method === 'POST';
+    // A device approval verifies an OAuth exchange and the owner at the
+    // authenticated API. Reviewing multiple local snapshots can also take
+    // longer than the normal single-request deadline.
+    const device = path.length === 3 && path[0] === 'cloud' && path[1] === 'google' && request.method === 'POST';
+    const snapshots = path.length === 2 && path[0] === 'sync' && ['review', 'confirm'].includes(path[1]) && request.method === 'POST';
+    const stop = request.method === 'POST' && (path[0] === 'cloud' && path[1] === 'logout' || path[0] === 'sync' && path[2] === 'disable');
     const upstream = await backendFetch(`/__local/${path.join('/')}${request.nextUrl.search}`, accessTokenFrom(request), {
       method: request.method, body, headers: body ? { 'Content-Type': request.headers.get('Content-Type') ?? 'application/json' } : undefined,
-    }, setupVenv ? 400_000 : undefined);
+    }, setupVenv ? 400_000 : snapshots ? 300_000 : device || stop ? 100_000 : undefined);
     const headers = new Headers({ 'Content-Type': upstream.headers.get('Content-Type') ?? 'application/json', 'Cache-Control': 'no-store' });
     const disposition = upstream.headers.get('Content-Disposition');
     if (disposition) headers.set('Content-Disposition', disposition);

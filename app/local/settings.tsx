@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Cloud, LogIn } from 'lucide-react';
+import { CloudSync, GoogleConnection, type Connection, type Project, type SyncInventory } from './cloud-connection';
 import { useSession } from '../use-session';
 import { notifySessionChange, subscribeToSession } from '../auth-client';
 import { useSettingsAnchor } from '../use-settings-anchor';
@@ -21,11 +21,6 @@ type RuntimeState = {
   capabilities?: { solver?: string[] };
   resources: { vcpus: number; memoryMiB: number; maxParallelJobs: number; cpuCapacity?: number; memoryCapacityMiB?: number; memoryEnforcement?: string } | null;
 };
-type Connection = { authenticated?: boolean; configured?: boolean; account?: string; accountId?: string; persistent?: boolean };
-type Project = { id: string; name: string };
-type SyncProject = { project: string; enabled: boolean; state: string; message?: string; revision: number };
-type SyncInventory = { projects: SyncProject[]; cloudProjects: Array<{ projectId: string; revision: number; deleted?: boolean }> };
-type SyncPreview = { projectId: string; snapshotSha256: string; scope: string; transferBytes: number; artifactCount: number; missingAssets: unknown[]; cloudStorage: { bytes?: number; limitBytes?: number; availableBytes?: number } };
 type CloudPreview = { executionId: string; localProjectId: string; inputSha256: string; inputBytes: number; inputs: { structure: string; calculationType: string; inputFiles: string[]; dependencies?: Array<{ filename: string; sha256: string; sizeBytes: number }> }; retention: { inputs: string; results: string }; transferScope?: string };
 type CloudMode = 'paid' | 'pilot';
 type CloudCatalog = { catalog: ComputeCatalog; paid?: { available: boolean; status: string }; pilot?: { available: boolean; status: string; limits?: { vcpus: number; memoryMiB: number; timeoutSeconds: number }; remainingJobs?: number; reason?: string } | null; pilotError?: string };
@@ -33,6 +28,10 @@ type CloudExecution = { id: string; projectId: string; status: string; imported:
 type CloudQuote = { id: string; cloudMode: CloudMode; profile: ComputeProfile & { timeoutSeconds?: number }; estimatedMicros: number; estimatedSeconds?: number; expiresAtEpoch: number };
 type CloudPrepared = { executionId: string; inputSha256: string; quote: CloudQuote | null };
 type CloudActionResult = { executionId?: string; status?: string; inputSha256?: string; quote?: CloudQuote | null; execution?: { id?: string; status?: string; calculation?: { status: string } }; imported?: boolean };
+
+function cloudAccess(connection: Connection): boolean {
+  return connection.authenticated === true && (connection.provider !== 'google' || connection.user?.pilotAccess === true);
+}
 
 function cloudIdentity(connection: Connection): string {
   return connection.authenticated ? connection.accountId ?? connection.account ?? 'connected-cloud-account' : '';
@@ -60,8 +59,8 @@ export function LocalSettings({ section }: { section: 'compute' | 'account' | 's
   const [resources, setResources] = useState<RuntimeState['resources']>(null);
   const [connection, setConnection] = useState<Connection>({});
   const [projects, setProjects] = useState<Project[]>([]);
-  const [sync, setSync] = useState<SyncInventory>({ projects: [], cloudProjects: [] });
-  const [syncPreview, setSyncPreview] = useState<SyncPreview | null>(null);
+  const [sync, setSync] = useState<SyncInventory | null>(null);
+  const hasAccess = cloudAccess(connection);
   const [cloudProject, setCloudProject] = useState(''); const [cloudCalculation, setCloudCalculation] = useState('');
   const [cloudCalculations, setCloudCalculations] = useState<Array<{ id: string; name: string }>>([]);
   const [cloudPreview, setCloudPreview] = useState<CloudPreview | null>(null);
@@ -89,32 +88,50 @@ export function LocalSettings({ section }: { section: 'compute' | 'account' | 's
     if (optional[0].status === 'fulfilled') {
       const connection = optional[0].value, account = cloudIdentity(connection);
       if (cloudAccount.current !== account) {
+        const expired = !!cloudAccount.current && connection.reconnectRequired;
         cloudAccount.current = account;
-        setCloudPreview(null); setCloudPrepared(null); setCloudExecutions([]); setCloudMode(''); setCloudProfile(''); setCloudCatalog(null); setCloudCatalogError(''); setCloudHistoryError(''); setSyncPreview(null);
+        if (expired) { setError(''); notifySessionChange(); }
+        setCloudPreview(null); setCloudPrepared(null); setCloudExecutions([]); setCloudMode(''); setCloudProfile(''); setCloudCatalog(null); setCloudCatalogError(''); setCloudHistoryError(''); setSync(null);
       }
       setConnection(connection);
-      if (connection.authenticated) {
-        const connected = await Promise.allSettled([localRequest<SyncInventory>('sync'), section === 'compute' ? localRequest<CloudCatalog>('cloud/compute/catalog').then(validateCloudCatalog) : Promise.reject(new Error('Not requested')), section === 'compute' ? localRequest<{ executions: CloudExecution[] }>('cloud/compute') : Promise.resolve({ executions: [] })]);
+      if (cloudAccess(connection)) {
+        const connected = await Promise.allSettled([section === 'account' ? localRequest<SyncInventory>('sync') : Promise.resolve(null), section === 'compute' ? localRequest<CloudCatalog>('cloud/compute/catalog').then(validateCloudCatalog) : Promise.reject(new Error('Not requested')), section === 'compute' ? localRequest<{ executions: CloudExecution[] }>('cloud/compute') : Promise.resolve({ executions: [] })]);
         if (request !== cloudRefresh.current || cloudAccount.current !== account) return;
         if (connected[0].status === 'fulfilled') setSync(connected[0].value);
+        else setError(connected[0].reason instanceof Error ? connected[0].reason.message : 'Could not read sync settings.');
         if (connected[1].status === 'fulfilled') {
           const catalog = connected[1].value; setCloudCatalog(catalog); setCloudCatalogError('');
           setCloudProfile(previous => catalog.catalog.profiles.some(profile => profile.id === previous) ? previous : '');
         } else { setCloudCatalog(null); setCloudCatalogError(connected[1].reason instanceof Error ? connected[1].reason.message : 'Cloud compute catalog is unavailable.'); }
         if (connected[2].status === 'fulfilled') { setCloudExecutions(connected[2].value.executions); setCloudHistoryError(''); }
         else { setCloudExecutions([]); setCloudHistoryError(connected[2].reason instanceof Error ? connected[2].reason.message : 'Cloud execution history is unavailable.'); }
-      } else { setSync({ projects: [], cloudProjects: [] }); setCloudExecutions([]); setCloudCatalog(null); }
+      } else { setSync(null); setCloudPreview(null); setCloudPrepared(null); setCloudExecutions([]); setCloudCatalog(null); }
     }
   }, [section]);
   useEffect(() => subscribeToSession(() => { void refresh().catch(() => {}); }), [refresh]);
   useEffect(() => {
     let mounted = true;
     queueMicrotask(() => { if (mounted) void refresh().catch(reason => { if (mounted) setError(reason instanceof Error ? reason.message : String(reason)); }); });
-    const timer = window.setInterval(() => { if (section === 'compute') void localRequest<RuntimeState>('runtime').then(next => { if (mounted) setRuntime(next); }).catch(() => {}); if (connection.authenticated) void localRequest<SyncInventory>('sync').then(next => { if (mounted) setSync(next); }).catch(() => {}); }, 3000);
+    let polling = false;
+    const timer = window.setInterval(async () => {
+      if (polling) return;
+      polling = true;
+      try {
+        if (section === 'compute') {
+          const next = await localRequest<RuntimeState>('runtime');
+          if (mounted) setRuntime(next);
+        } else if (section === 'account' && hasAccess) {
+          const next = await localRequest<SyncInventory>('sync');
+          if (mounted && next.accountId === cloudAccount.current) setSync(next);
+          else if (mounted) await refresh();
+        }
+      } catch { if (mounted && section === 'account') await refresh().catch(() => {}); }
+      finally { polling = false; }
+    }, 3000);
     return () => { mounted = false; window.clearInterval(timer); };
-  }, [refresh, connection.authenticated, section]);
+  }, [refresh, hasAccess, section]);
   useEffect(() => {
-    if (!connection.authenticated || section !== 'compute') return;
+    if (!hasAccess || section !== 'compute') return;
     const account = cloudIdentity(connection); let mounted = true;
     const timer = window.setInterval(() => {
       void localRequest<{ executions: CloudExecution[] }>('cloud/compute').then(value => {
@@ -122,7 +139,7 @@ export function LocalSettings({ section }: { section: 'compute' | 'account' | 's
       }).catch(reason => { if (mounted && cloudAccount.current === account) { setCloudExecutions([]); setCloudHistoryError(reason instanceof Error ? reason.message : 'Cloud execution history is unavailable.'); } });
     }, 10000);
     return () => { mounted = false; window.clearInterval(timer); };
-  }, [connection, section]);
+  }, [connection, hasAccess, section]);
   useEffect(() => {
     if (!cloudPrepared?.quote) return;
     const timer = window.setInterval(() => setQuoteNow(Date.now()), 1000);
@@ -130,8 +147,8 @@ export function LocalSettings({ section }: { section: 'compute' | 'account' | 's
   }, [cloudPrepared]);
   const act = async (path: string, method = 'POST', body?: unknown) => {
     setBusy(true); setError(''); setMessage('');
-    try { const result = await localRequest<{ resources?: RuntimeState['resources'] }>(path, method, body); if (path === 'resources' && result.resources) setResources({ vcpus: result.resources.vcpus, memoryMiB: result.resources.memoryMiB, maxParallelJobs: result.resources.maxParallelJobs }); if (path === 'cloud/login' || path === 'cloud/logout') notifySessionChange(); await refresh(); setMessage(path === 'runtime/install' ? t('Installation started. Follow its progress below.', 'Pemasangan dimulai. Ikuti progresnya di bawah.') : t('Changes saved on this computer.', 'Perubahan disimpan di komputer ini.')); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
+    try { const result = await localRequest<{ resources?: RuntimeState['resources'] }>(path, method, body); if (path === 'resources' && result.resources) setResources({ vcpus: result.resources.vcpus, memoryMiB: result.resources.memoryMiB, maxParallelJobs: result.resources.maxParallelJobs }); if (path === 'cloud/logout' || path === 'cloud/google/access') notifySessionChange(); await refresh(); if (path !== 'cloud/google/access') setMessage(path === 'runtime/install' ? t('Installation started. Follow its progress below.', 'Pemasangan dimulai. Ikuti progresnya di bawah.') : t('Changes saved on this computer.', 'Perubahan disimpan di komputer ini.')); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); if (path === 'cloud/google/access') notifySessionChange(); }
     finally { setBusy(false); }
   };
   const refreshSettings = async () => {
@@ -162,12 +179,6 @@ export function LocalSettings({ section }: { section: 'compute' | 'account' | 's
       await refresh();
       setMessage(imported.missingAssets.length ? t('Imported as a copy. Select the listed restricted assets again before running.', 'Diimpor sebagai salinan. Pilih kembali aset terbatas sebelum menjalankan simulasi.') : t('Project imported as a separate copy.', 'Project diimpor sebagai salinan terpisah.'));
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
-    finally { setBusy(false); }
-  };
-  const previewSync = async (id: string) => {
-    setBusy(true); setError('');
-    try { setSyncPreview(await localRequest<SyncPreview>(`sync/${id}/preview`, 'POST')); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
     finally { setBusy(false); }
   };
   const chooseCloudProject = async (id: string) => {
@@ -257,34 +268,30 @@ export function LocalSettings({ section }: { section: 'compute' | 'account' | 's
       {!projects.length && <p className="settings-group-content">{t('No projects yet. Create a project or import an archive to get started.', 'Belum ada project. Buat project atau impor arsip untuk memulai.')}</p>}
       {projects.map(project => <SettingsRow key={project.id} title={project.name}><button className="lab-button" disabled={busy} onClick={() => void exportProject(project.id)}>{t('Export project', 'Ekspor project')}</button></SettingsRow>)}
     </SettingsSection>}
-    {section === 'account' && <SettingsSection id="cloud" title="Phynite Cloud" description={t('Signing in does not upload your projects. Enable sync separately for each project.', 'Login tidak mengunggah project Anda. Aktifkan sinkronisasi untuk setiap project secara terpisah.')}>
-      {connection.configured === false && <p className="settings-group-content">{t('Cloud connection is not configured in this build. Local work is available without an account.', 'Koneksi cloud belum dikonfigurasi pada build ini. Workspace lokal dapat dipakai tanpa akun.')}</p>}
-      {connection.authenticated ? <div className="local-cloud-connected-card"><SettingsRow title={connection.account ?? t('Connected', 'Terhubung')} description={t('Signing out retains all local data.', 'Keluar tetap mempertahankan seluruh data lokal.')}><button className="lab-button" disabled={busy} onClick={() => void act('cloud/logout')}>{t('Sign out of cloud', 'Keluar dari cloud')}</button></SettingsRow></div> : <div className="local-cloud-login-card">
-        <header><span className="local-cloud-login-mark"><Cloud size={18} aria-hidden="true" /></span><div><h3>{t('Sign in to Phynite Cloud', 'Login ke Phynite Cloud')}</h3><p>{t('Use cloud compute and enable sync per project when you are ready.', 'Gunakan komputasi cloud dan aktifkan sync per project saat Anda siap.')}</p></div></header>
-        <form className="local-settings-form local-cloud-login-form" onSubmit={event => { event.preventDefault(); const form = event.currentTarget; const data = new FormData(form); const password = String(data.get('password') ?? ''); form.reset(); void act('cloud/login', 'POST', { identifier: String(data.get('identifier') ?? ''), password }); }}>
-          <label>{t('Email or username', 'Email atau username')}<input name="identifier" autoComplete="username" required /></label><label>{t('Password', 'Kata sandi')}<input name="password" type="password" autoComplete="current-password" required /></label><button className="lab-button lab-button-primary" disabled={busy || connection.configured === false}><LogIn size={14} aria-hidden="true" />{t('Sign in', 'Login')}</button>
-        </form>
-        <p className="local-cloud-login-note">{t('Signing in never uploads local projects. Cloud Sync stays off until you enable it for a project.', 'Login tidak pernah mengunggah project lokal. Cloud Sync tetap mati sampai Anda mengaktifkannya untuk project.')}</p>
-      </div>}
-      {projects.map(project => {
-        const state = sync.projects.find(item => item.project === project.id);
-        return <SettingsRow key={project.id} title={project.name} description={state?.message ?? (state?.enabled ? `${state.state} · ${t('Revision', 'Revisi')} ${state.revision}` : t('Local only. A complete local copy is always retained.', 'Lokal saja. Salinan lokal lengkap selalu dipertahankan.'))}>
-          <div className="local-settings-actions">{state?.state === 'conflict' && (['local', 'cloud', 'copy'] as const).map(choice => <button key={choice} className="lab-button" disabled={busy} onClick={() => void act(`sync/${project.id}/resolve`, 'POST', { choice })}>{choice === 'local' ? t('Use local', 'Pakai lokal') : choice === 'cloud' ? t('Use cloud', 'Pakai cloud') : t('Keep a copy', 'Simpan salinan')}</button>)}
-          <button className="lab-button" disabled={busy || !connection.authenticated} onClick={() => state?.enabled ? void act(`sync/${project.id}/disable`) : void previewSync(project.id)}>{state?.enabled ? t('Disable sync', 'Matikan sync') : t('Enable Cloud Sync', 'Aktifkan Cloud Sync')}</button></div>
-        </SettingsRow>;
-      })}
-      {syncPreview && <div className="local-settings-preview" role="region" aria-label={t('Review cloud upload', 'Tinjau unggahan cloud')}><h3>{t('Review Cloud Sync', 'Tinjau Cloud Sync')}</h3><p>{syncPreview.scope}</p><p>{(syncPreview.transferBytes / 1024 ** 2).toFixed(2)} MiB · {syncPreview.artifactCount} {t('chunks', 'bagian')} · {t('Cloud used', 'Cloud terpakai')}: {((syncPreview.cloudStorage.bytes ?? 0) / 1024 ** 2).toFixed(2)} MiB</p>{syncPreview.cloudStorage.limitBytes !== undefined && <p>{t('Quota', 'Kuota')}: {(syncPreview.cloudStorage.limitBytes / 1024 ** 3).toFixed(2)} GiB</p>}{syncPreview.missingAssets.length > 0 && <p>{t('Restricted assets are excluded and must be selected separately on another device.', 'Aset terbatas tidak diunggah dan perlu dipilih terpisah pada perangkat lain.')}</p>}<div className="local-settings-actions"><button className="lab-button lab-button-primary" disabled={busy} onClick={() => { void act(`sync/${syncPreview.projectId}/enable`, 'POST', { confirmSha256: syncPreview.snapshotSha256 }); setSyncPreview(null); }}>{t('Enable and upload', 'Aktifkan dan unggah')}</button><button className="lab-button" onClick={() => setSyncPreview(null)}>{t('Cancel', 'Batal')}</button></div></div>}
-      {sync.cloudProjects.filter(project => !project.deleted && !projects.some(local => local.id === project.projectId)).map(project => <SettingsRow key={project.projectId} title={project.projectId} description={`${t('Cloud revision', 'Revisi cloud')} ${project.revision}`}><button className="lab-button" disabled={busy} onClick={() => void act(`sync/${project.projectId}/download`)}>{t('Download to this computer', 'Unduh ke komputer ini')}</button></SettingsRow>)}
-      {sync.cloudProjects.filter(project => project.deleted).map(project => <SettingsRow key={project.projectId} title={project.projectId} description={t('In cloud Trash for up to 15 days.', 'Di Trash cloud hingga 15 hari.')}><button className="lab-button" disabled={busy} onClick={() => void act(`sync/${project.projectId}/restore`)}>{t('Restore project', 'Pulihkan project')}</button></SettingsRow>)}
+    {section === 'account' && <SettingsSection id="cloud" title="Phynite Cloud" description={t('Only projects previously enabled for this account resume syncing. New projects stay local until you confirm an upload.', 'Hanya proyek yang sebelumnya diaktifkan untuk akun ini yang kembali disinkronkan. Proyek baru tetap lokal sampai Anda mengonfirmasi unggahan.')}>
+      {connection.configured === false && <p className="settings-group-content">{t('Cloud connection is not configured in this build.', 'Koneksi cloud belum dikonfigurasi pada build ini.')}</p>}
+      {connection.authenticated ? <>
+        <div className="local-cloud-connected-card">
+          <SettingsRow title={connection.account ?? t('Connected', 'Terhubung')} description={t('Signing out pauses sync and keeps all local data.', 'Keluar menjeda sinkronisasi dan menyimpan semua data lokal.')}>
+            <button className="lab-button" disabled={busy} onClick={() => void act('cloud/logout', 'POST', { accountId: connection.accountId })}>{t('Sign out of cloud', 'Keluar dari cloud')}</button>
+          </SettingsRow>
+        </div>
+        {!connection.persistent && <p className="settings-group-content">{t('Sign in again after restarting this app. Secure credential storage is unavailable.', 'Login lagi setelah aplikasi dimulai ulang. Penyimpanan kredensial aman tidak tersedia.')}</p>}
+        {!hasAccess && <div className="settings-group-content local-settings-actions"><p>{t('Cloud sync and compute require pilot access. You can still open ', 'Sinkronisasi dan komputasi cloud memerlukan akses pilot. Anda tetap dapat membuka ')}<a href="https://research.phynitelab.com/" target="_blank" rel="noopener noreferrer">research.phynitelab.com</a>.</p>
+          <button className="lab-button" disabled={busy} onClick={() => void act('cloud/google/access', 'POST', { accountId: connection.accountId })}>{t('Refresh access', 'Perbarui akses')}</button>
+        </div>}
+        {hasAccess && connection.accountId && sync?.accountId === connection.accountId && <CloudSync key={connection.accountId} accountId={connection.accountId} account={connection.account ?? connection.accountId} projects={projects} sync={sync} busy={busy} act={act} refresh={refresh} />}
+      </> : <GoogleConnection configured={connection.configured === true} reconnect={connection.reconnectRequired} />}
     </SettingsSection>}
     {section === 'compute' && <SettingsSection id="cloud-compute" title={t('Run on cloud', 'Jalankan di cloud')} description={t('Review a saved DFT calculation and its required inputs before uploading. Cloud compute does not enable project sync. MD runs on your computer.', 'Tinjau kalkulasi DFT tersimpan dan input yang diperlukan sebelum mengunggah. Komputasi cloud tidak mengaktifkan sync project. MD berjalan di komputer Anda.')}>
+      {connection.authenticated && !hasAccess && <p className="settings-group-content">{t('Cloud compute requires pilot access. Local compute remains available.', 'Komputasi cloud memerlukan akses pilot. Komputasi lokal tetap tersedia.')}</p>}
       {!connection.authenticated && <p className="settings-group-content">{t('Connect your Phynite Cloud account in Settings → Account to use online compute.', 'Hubungkan akun Phynite Cloud di Pengaturan → Akun untuk menggunakan compute online.')}</p>}
-      {connection.authenticated && <>
+      {hasAccess && <>
         <SettingsRow title={t('Cloud compute catalog', 'Katalog komputasi cloud')} description={cloudCatalog ? `${cloudCatalog.catalog.region} · ${t('Updated', 'Diperbarui')} ${new Date(cloudCatalog.catalog.updatedAt).toLocaleString(intlLocale)}` : t('Choose resources only after the cloud service returns its current catalog.', 'Pilih resource setelah layanan cloud memberikan katalog terkini.')}><button className="lab-button" disabled={busy} onClick={() => void refreshSettings()}>{t('Refresh catalog and history', 'Perbarui katalog dan riwayat')}</button></SettingsRow>
         {cloudCatalogError && <p className="local-settings-error" role="alert">{cloudCatalogError}</p>}
         {cloudCatalog && <p className="settings-group-content">{t('Paid compute', 'Komputasi berbayar')}: {cloudCatalog.paid?.status ?? t('Not available', 'Belum tersedia')} · {t('Pilot grant', 'Grant pilot')}: {cloudCatalog.pilot?.reason ?? cloudCatalog.pilot?.status ?? cloudCatalog.pilotError ?? t('Eligibility unavailable', 'Kelayakan belum tersedia')}</p>}
       </>}
-      {connection.authenticated && <form className="local-settings-form" onSubmit={event => { event.preventDefault(); void reviewCloud(); }}>
+      {hasAccess && <form className="local-settings-form" onSubmit={event => { event.preventDefault(); void reviewCloud(); }}>
         <label>{t('Local project', 'Project lokal')}<UiSelect ariaLabel={t('Local project', 'Project lokal')} disabled={busy} value={cloudProject} onChange={id => void chooseCloudProject(id)} options={[{ value: '', label: t('Choose a project', 'Pilih project') }, ...projects.map(project => ({ value: project.id, label: project.name }))]} /></label>
         <label>{t('Saved calculation', 'Kalkulasi tersimpan')}<UiSelect ariaLabel={t('Saved calculation', 'Kalkulasi tersimpan')} disabled={busy || !cloudProject} value={cloudCalculation} onChange={id => { setCloudCalculation(id); setCloudPreview(null); setCloudPrepared(null); }} options={[{ value: '', label: t('Choose a calculation', 'Pilih kalkulasi') }, ...cloudCalculations.map(calculation => ({ value: calculation.id, label: calculation.name }))]} /></label>
         <label>{t('Cloud funding', 'Pendanaan cloud')}<UiSelect ariaLabel={t('Cloud funding', 'Pendanaan cloud')} disabled={busy || !connection.authenticated || !cloudCatalog} value={cloudMode} onChange={mode => { if (mode === '' || mode === 'paid' || mode === 'pilot') { setCloudMode(mode); setCloudProfile(''); setCloudPreview(null); setCloudPrepared(null); } }} options={[{ value: '', label: t('Choose funding', 'Pilih pendanaan') }, { value: 'paid', label: t('Paid · Quanta balance', 'Berbayar · saldo Quanta'), disabled: cloudCatalog?.paid?.available !== true, detail: cloudCatalog?.paid?.status }, { value: 'pilot', label: t('Pilot grant', 'Grant pilot'), disabled: cloudCatalog?.pilot?.available !== true || !cloudCatalog.pilot.limits, detail: cloudCatalog?.pilot?.reason ?? cloudCatalog?.pilot?.status ?? cloudCatalog?.pilotError }]} /></label>
@@ -300,7 +307,7 @@ export function LocalSettings({ section }: { section: 'compute' | 'account' | 's
         <p>{t('Estimate expires', 'Estimasi kedaluwarsa')}: {new Date(cloudPrepared.quote.expiresAtEpoch * 1000).toLocaleString(intlLocale)}</p>
         {cloudPrepared.quote.expiresAtEpoch * 1000 <= quoteNow && <p role="alert">{t('This estimate expired. Get a new estimate before running.', 'Estimasi ini kedaluwarsa. Minta estimasi baru sebelum menjalankan.')}</p>}
       </> : <p>{t('This execution uses the server’s existing compute path. No priced estimate was returned.', 'Eksekusi ini memakai jalur komputasi server yang tersedia. Estimasi biaya tidak diberikan.')}</p>}<p>{t('Saved input SHA-256', 'SHA-256 input tersimpan')}: {cloudPrepared.inputSha256}</p><div className="local-settings-actions"><button className="lab-button lab-button-primary" disabled={busy || !!cloudPrepared.quote && cloudPrepared.quote.expiresAtEpoch * 1000 <= quoteNow} onClick={() => void cloudAction('submit', cloudPrepared.executionId)}>{cloudPrepared.quote ? t('Run with this estimate', 'Jalankan dengan estimasi ini') : t('Run reviewed inputs', 'Jalankan input yang ditinjau')}</button><button className="lab-button" disabled={busy} onClick={() => void cloudAction('prepare', cloudPrepared.executionId)}>{t('Get new estimate', 'Minta estimasi baru')}</button><button className="lab-button" disabled={busy} onClick={() => setCloudPrepared(null)}>{t('Close', 'Tutup')}</button></div></div>}
-      {connection.authenticated && <>
+      {hasAccess && <>
         <SettingsRow title={t('Cloud execution history', 'Riwayat eksekusi cloud')} description={t('Saved for the signed-in cloud account. Refresh a job to read its latest server status.', 'Tersimpan untuk akun cloud yang sedang login. Perbarui job untuk membaca status server terkini.')}><button className="lab-button" disabled={busy} onClick={() => void refreshSettings()}>{t('Refresh history', 'Perbarui riwayat')}</button></SettingsRow>
         {cloudHistoryError && <p className="local-settings-error" role="alert">{cloudHistoryError}</p>}
         {!cloudHistoryError && cloudExecutions.length === 0 && <p className="settings-group-content">{t('No cloud executions are saved for this account on this computer.', 'Belum ada eksekusi cloud tersimpan untuk akun ini di komputer ini.')}</p>}

@@ -261,7 +261,7 @@ try {
     await page.goto(initial.origin + path, { waitUntil: 'domcontentloaded' });
     await expect(page).toHaveURL(initial.origin + '/account/account#cloud');
     await expect(page.getByRole('heading', { name: 'Phynite Cloud', exact: true })).toBeInViewport();
-    await expect(page.locator('.local-cloud-login-form').getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled({ enabled: Boolean(manifest.cloud) });
+    await expect(page.locator('.local-cloud-login-form').getByRole('button', { name: 'Sign in with Google', exact: true })).toBeEnabled({ enabled: Boolean(manifest.cloud) });
   }
   await page.goto(initial.origin + '/account/ai-providers', { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: 'AI provider connections', exact: true })).toBeVisible();

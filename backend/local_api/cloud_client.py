@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import re
 import time
-from typing import Any
+from typing import Any, Callable
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.parse import urlencode
@@ -33,7 +33,7 @@ def https_origin(value: str) -> str:
 
 
 class CloudClient:
-    def __init__(self, vault: CredentialVault, api_origin: str, *, region: str, client_id: str, opener: Any | None = None):
+    def __init__(self, vault: CredentialVault, api_origin: str, *, region: str, client_id: str, opener: Any | None = None, on_expired: Callable[[], None] | None = None):
         self.vault = vault
         self.api_origin = https_origin(api_origin)
         if not re.fullmatch(r"[a-z]{2}(?:-[a-z]+)+-[0-9]+", region) or not re.fullmatch(r"[A-Za-z0-9_+-]{1,128}", client_id):
@@ -41,15 +41,20 @@ class CloudClient:
         self.region, self.client_id = region, client_id
         self.opener = opener or build_opener(NoRedirect(), HTTPSHandler(context=verified_ssl_context()))
         self.account: str | None = None
+        self.on_expired = on_expired
+        from .device_auth import GoogleDevice
+        self.google = GoogleDevice(self._json, self.api_origin, region)
 
     def _json(self, url: str, method: str, payload: Any = None, headers: dict[str, str] | None = None) -> dict[str, Any]:
-        body = json.dumps(payload, allow_nan=False).encode() if payload is not None else None
+        body = payload if isinstance(payload, bytes) else json.dumps(payload, allow_nan=False).encode() if payload is not None else None
         request = Request(url, data=body, headers={"Content-Type": "application/json", **(headers or {})}, method=method)
         try:
             with self.opener.open(request, timeout=30) as reply:
                 raw = reply.read(5_000_001)
                 if len(raw) > 5_000_000:
                     raise CloudError(502, "CLOUD_RESPONSE_TOO_LARGE", "Cloud response exceeds its allowed size.")
+                if not raw and url.endswith("/oauth2/revoke"):
+                    return {}
                 value = json.loads(raw)
                 if not isinstance(value, dict):
                     raise ValueError()
@@ -59,6 +64,11 @@ class CloudClient:
                 data = json.loads(exc.read(16_384))
             except Exception:
                 data = {}
+            if not isinstance(data, dict):
+                data = {}
+            if "/public/auth/device/" in url or "/oauth2/" in url or url.endswith("/federated/v1/me"):
+                code = "ACCOUNT_SETUP_REQUIRED" if data.get("code") == "ACCOUNT_SETUP_REQUIRED" else "CLOUD_AUTH_FAILED"
+                raise CloudError(exc.code, code, "Google sign-in could not be completed. Try again.") from None
             raise CloudError(exc.code, str(data.get("code") or "CLOUD_REQUEST_FAILED"), str(data.get("error") or "Cloud request could not be completed.")) from None
         except (OSError, ValueError):
             raise CloudError(502, "CLOUD_UNAVAILABLE", "Cloud connection is unavailable. Local work is saved.") from None
@@ -83,33 +93,88 @@ class CloudClient:
         account = user.get("id")
         if not isinstance(account, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", account):
             raise CloudError(502, "CLOUD_IDENTITY_INVALID", "Cloud account identity could not be verified.")
+        self.google.cancel()
         self.vault.write(f"cloud:{self.api_origin}:{account}", {"accessToken": auth["AccessToken"], "refreshToken": auth["RefreshToken"], "expiresAt": time.time() + int(auth.get("ExpiresIn", 3600)), "user": user})
         self.account = account
         return self.status()
 
+    def finish_google(self, user_code: str, *, cancel: bool) -> str:
+        status, session = self.google.poll(user_code, cancel=cancel)
+        if session:
+            account = session["user"]["id"]
+            self.vault.write(f"cloud:{self.api_origin}:{account}", session)
+            self.account = account
+        return status
+
     def status(self) -> dict[str, Any]:
         session = self.vault.read(f"cloud:{self.api_origin}:{self.account}") if self.account else None
-        return {"connected": bool(session), "accountId": self.account if session else None, "user": session.get("user") if session else None, "credentialStorage": "os-keychain" if self.vault.persistent else "session-only"}
+        return {"connected": bool(session), "provider": session.get("provider") if session else None, "accountId": self.account if session else None, "user": session.get("user") if session else None, "credentialStorage": "os-keychain" if self.vault.persistent else "session-only"}
 
-    def _token(self, account: str) -> str:
+    def _pause_expired(self, account: str) -> None:
+        # A rejected Google session needs fresh consent in the browser. Keep
+        # local projects, enabled mappings and the durable outbox untouched.
+        if self.account == account:
+            self.account = None
+            if self.on_expired:
+                self.on_expired()
+            self.vault.delete(f"cloud:{self.api_origin}:{account}")
+
+    def _session(self, account: str) -> dict[str, Any]:
         if self.account != account:
             raise CloudError(401, "CLOUD_ACCOUNT_CHANGED", "Reconnect the cloud account associated with this project.")
         name = f"cloud:{self.api_origin}:{account}"
         session = self.vault.read(name)
         if not session:
             raise CloudError(401, "CLOUD_LOGIN_REQUIRED", "Sign in to use cloud services. Local work remains available.")
+        if session.get("provider") == "google" and session["user"]["id"] != account:
+            raise CloudError(401, "CLOUD_ACCOUNT_CHANGED", "Reconnect this cloud account.")
         if float(session.get("expiresAt", 0)) < time.time() + 30:
+            if session.get("provider") == "google":
+                try:
+                    session = self.google.session(session)
+                except CloudError as exc:
+                    if exc.status == 401:
+                        self._pause_expired(account)
+                    raise
+                self.vault.write(name, session)
+                return session
             auth = self._identity("InitiateAuth", {"ClientId": self.client_id, "AuthFlow": "REFRESH_TOKEN_AUTH", "AuthParameters": {"REFRESH_TOKEN": session["refreshToken"]}}).get("AuthenticationResult") or {}
             if not auth.get("AccessToken"):
                 raise CloudError(401, "CLOUD_LOGIN_REQUIRED", "Cloud sign-in expired. Reconnect your account.")
             session.update(accessToken=auth["AccessToken"], expiresAt=time.time() + int(auth.get("ExpiresIn", 3600)))
             self.vault.write(name, session)
-        return str(session["accessToken"])
+        return session
+
+    def _authorized(self, account: str, path: str) -> tuple[str, dict[str, str]]:
+        session = self._session(account)
+        if session.get("provider") == "google":
+            if path != "/v1/me" and not session["user"]["pilotAccess"]:
+                raise CloudError(403, "CLOUD_ACCESS_REQUIRED", "Cloud sync and compute are not available for this account.")
+            path = "/federated" + path
+        return self.api_origin + path, {"Authorization": f"Bearer {session['accessToken']}"}
 
     def request(self, account: str, method: str, path: str, payload: Any = None) -> dict[str, Any]:
         if not path.startswith("/v1/") or ".." in path or "\\" in path or "#" in path:
             raise ValueError("Cloud API route is invalid.")
-        return self._json(self.api_origin + path, method, payload, {"Authorization": f"Bearer {self._token(account)}"})
+        url, headers = self._authorized(account, path)
+        try:
+            return self._json(url, method, payload, headers)
+        except CloudError as exc:
+            if exc.status == 401 and url.startswith(self.api_origin + "/federated/"):
+                self._pause_expired(account)
+            raise
+
+    def refresh_access(self, account: str) -> None:
+        session = self._session(account)
+        if session.get("provider") != "google":
+            raise CloudError(409, "CLOUD_ACCOUNT_CHANGED", "Connect your Google account before refreshing access.")
+        try:
+            user = self.google.user(session["accessToken"], session["user"]["subject"], account)
+        except CloudError as exc:
+            if exc.status == 401:
+                self._pause_expired(account)
+            raise
+        self.vault.write(f"cloud:{self.api_origin}:{account}", {**session, "user": user})
 
     def resume(self, account: str) -> dict[str, Any]:
         """Reconnect an explicitly selected saved account, never a different one."""
@@ -117,15 +182,20 @@ class CloudClient:
             raise ValueError("Cloud account identity is invalid.")
         self.account = account
         try:
-            user = self.request(account, "GET", "/v1/me").get("user") or {}
-            if user.get("id") != account:
-                raise CloudError(401, "CLOUD_ACCOUNT_CHANGED", "The saved cloud identity does not match this account.")
+            session = self._session(account)
+            if session.get("provider") == "google":
+                self.refresh_access(account)
+            else:
+                user = self.request(account, "GET", "/v1/me").get("user") or {}
+                if user.get("id") != account:
+                    raise CloudError(401, "CLOUD_ACCOUNT_CHANGED", "The saved cloud identity does not match this account.")
         except BaseException:
             self.account = None
             raise
         return self.status()
 
     def logout(self) -> dict[str, Any]:
+        self.google.cancel()
         revoked = True
         account = self.account
         if account:
@@ -133,7 +203,10 @@ class CloudClient:
             session = self.vault.read(name)
             if session:
                 try:
-                    self._identity("GlobalSignOut", {"AccessToken": self._token(account)})
+                    if session.get("provider") == "google":
+                        self.google.revoke(session)
+                    else:
+                        self._identity("GlobalSignOut", {"AccessToken": self._session(account)["accessToken"]})
                 except CloudError:
                     revoked = False
                 finally:
@@ -177,7 +250,8 @@ class CloudClient:
             raise ValueError("Calculation transfer identity is invalid.")
         route = f"/v1/compute/cloud-artifacts/CALCULATION/{calculation_id}?" + urlencode({"path": path, "offset": str(offset)})
         try:
-            with self.opener.open(Request(self.api_origin + route, headers={"Authorization": f"Bearer {self._token(account)}"}, method="GET"), timeout=60) as reply:
+            url, headers = self._authorized(account, route)
+            with self.opener.open(Request(url, headers=headers, method="GET"), timeout=60) as reply:
                 data = reply.read(4 * 1024**2 + 1)
                 start, next_offset, total = (int(reply.headers[name]) for name in ("X-Cloud-Artifact-Offset", "X-Cloud-Artifact-Next", "X-Cloud-Artifact-Size"))
                 if start != offset or next_offset != offset + len(data) or total < next_offset or len(data) > 4 * 1024**2:

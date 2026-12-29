@@ -165,3 +165,32 @@ test('Materials Project settings reject foreign origins, hidden endpoints and ho
   assert.equal((await localRoute.GET(new NextRequest('http://127.0.0.1:3000/api/local/materials-project'), context(['materials-project']))).status, 404);
   assert.equal(calls, 0);
 });
+
+test('Google handoff and reviewed sync mutations stay on the loopback transport without a hosted cookie', async t => {
+  fixture(t);
+  const attempts = [
+    ['cloud/google/start', {}, { userCode: 'FGHKM234', verificationUrl: 'https://phynitelab.com/auth/device?request=' + 'a'.repeat(43) }],
+    ['cloud/google/status', { userCode: 'FGHKM234' }, { status: 'pending' }],
+    ['cloud/google/cancel', { userCode: 'FGHKM234' }, { status: 'cancelled' }],
+    ['cloud/google/access', { accountId: 'owner' }, { authenticated: true }],
+    ['cloud/logout', { accountId: 'owner' }, { connected: false }],
+    ['sync/p1/disable', { accountId: 'owner' }, { enabled: false }],
+    ['sync/review', { accountId: 'owner', projects: [{ projectId: 'p1' }] }, { projects: [] }],
+    ['sync/confirm', { accountId: 'owner', projects: [{ projectId: 'p1', confirmSha256: 'a'.repeat(64) }] }, { projects: [] }],
+  ] as const;
+  for (const [path, payload, expected] of attempts) {
+    t.mock.method(globalThis, 'fetch', async (input: string, init: RequestInit) => {
+      assert.equal(input, 'http://127.0.0.1:49125/__local/' + path);
+      assert.equal(new Headers(init.headers).get('authorization'), 'Bearer fixture-local-service');
+      assert.equal(init.method, 'POST');
+      assert.deepEqual(JSON.parse(new TextDecoder().decode(init.body as Uint8Array)), payload);
+      return Response.json(expected);
+    });
+    const response = await localRoute.POST(request('/api/local/' + path, payload), { params: Promise.resolve({ path: path.split('/') }) });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.equal(response.headers.get('set-cookie'), null);
+    assert.deepEqual(await response.json(), expected);
+    t.mock.restoreAll();
+  }
+});

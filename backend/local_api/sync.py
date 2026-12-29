@@ -128,16 +128,36 @@ class SyncStore:
         finally:
             temporary.unlink(missing_ok=True)
 
-    def enqueue(self, account: str, project: str, snapshot: dict[str, Any], sources: dict[str, Path]) -> str:
-        mapping = self.status(account, project)
-        if not mapping["enabled"]:
-            raise CloudError(409, "SYNC_DISABLED", "Enable Cloud Sync for this project before uploading it.")
-        raw = validate_snapshot(snapshot, mapping["remote"])
+    def stage_snapshot(self, remote: str, snapshot: dict[str, Any], sources: dict[str, Path]) -> bytes:
+        raw = validate_snapshot(snapshot, remote)
         for artifact in snapshot["artifacts"]:
             source = sources.get(artifact["sha256"])
             if source is None:
                 raise CloudError(409, "SYNC_LOCAL_INTEGRITY", "A snapshot transfer chunk is missing.")
             self.stage_chunk(Path(source), artifact["sha256"], artifact["sizeBytes"])
+        return raw
+
+    def enable_reviewed(self, account: str, snapshots: dict[str, bytes]) -> None:
+        """Activate all reviewed snapshots and their outbox together, or none."""
+        with self.connection() as db:
+            for project, raw in snapshots.items():
+                row = db.execute("SELECT remote,enabled,revision,sha256 FROM projects WHERE account=? AND project=?", (account, project)).fetchone()
+                if row and (row["enabled"] or row["remote"] != project):
+                    raise CloudError(409, "SYNC_MAPPING_CHANGED", "Sync settings changed. Review the selected projects again.")
+                db.execute("INSERT INTO projects(account,project,remote,enabled,state) VALUES(?,?,?,1,'pending') ON CONFLICT(account,project) DO UPDATE SET enabled=1,state='pending',message=NULL", (account, project, project))
+                if row and row["sha256"] == hashlib.sha256(raw).hexdigest():
+                    # Re-enabling an unchanged project should check the remote
+                    # head, without queuing an unnecessary replacement.
+                    db.execute("DELETE FROM outbox WHERE account=? AND project=?", (account, project))
+                    db.execute("UPDATE projects SET state='synced' WHERE account=? AND project=?", (account, project))
+                else:
+                    db.execute("INSERT OR REPLACE INTO outbox VALUES(?,?,?,?,?,?)", (account, project, secrets.token_hex(16), raw.decode(), row["revision"] if row else 0, time.time()))
+
+    def enqueue(self, account: str, project: str, snapshot: dict[str, Any], sources: dict[str, Path]) -> str:
+        mapping = self.status(account, project)
+        if not mapping["enabled"]:
+            raise CloudError(409, "SYNC_DISABLED", "Enable Cloud Sync for this project before uploading it.")
+        raw = self.stage_snapshot(mapping["remote"], snapshot, sources)
         generation = secrets.token_hex(16)
         with self.connection() as db:
             current = db.execute("SELECT * FROM projects WHERE account=? AND project=?", (account, project)).fetchone()
@@ -167,11 +187,17 @@ class SyncStore:
 
 
 class SyncEngine:
-    def __init__(self, store: SyncStore, cloud_client: Any):
+    def __init__(self, store: SyncStore, cloud_client: Any, *, stopping: Callable[[str, str], bool] | None = None):
         self.store, self.cloud = store, cloud_client
+        self.stopping = stopping
         self.lock = threading.RLock()
 
+    def _check_stop(self, account: str, project: str) -> None:
+        if self.stopping and self.stopping(account, project):
+            raise CloudError(409, "SYNC_PAUSED", "Sync paused. Local data is retained.")
+
     def _active(self, account: str, project: str) -> dict[str, Any]:
+        self._check_stop(account, project)
         if self.cloud.account != account:
             raise CloudError(401, "CLOUD_ACCOUNT_CHANGED", "Reconnect this project's cloud account before syncing it.")
         mapping = self.store.status(account, project)
@@ -188,6 +214,7 @@ class SyncEngine:
             self.store.mark(account, project, "syncing")
             prefix = f"/v1/sync/projects/{pending['remote']}"
             try:
+                self._check_stop(account, project)
                 prepared = self.cloud.request(account, "POST", prefix + "/prepare", {"baseRevision": pending["base_revision"], "snapshot": pending["snapshot"]})
                 artifacts = {entry["sha256"]: entry for entry in pending["snapshot"]["artifacts"]}
                 for upload in prepared["uploads"]:
@@ -199,15 +226,18 @@ class SyncEngine:
                     data = source.read_bytes()
                     if len(data) != artifact["sizeBytes"] or hashlib.sha256(data).hexdigest() != artifact["sha256"]:
                         raise CloudError(409, "SYNC_LOCAL_INTEGRITY", "A staged transfer chunk changed. Prepare a new snapshot.")
+                    self._check_stop(account, project)
                     self.cloud.put_chunk(upload, data)
                 self._active(account, project)
+                self._check_stop(account, project)
                 result = self.cloud.request(account, "POST", prefix + "/commit", {"prepareId": prepared["prepareId"]})
                 digest = hashlib.sha256(canonical(pending["snapshot"])).hexdigest()
                 if result.get("sha256") != digest or type(result.get("revision")) is not int or result["revision"] <= pending["base_revision"]:
                     raise CloudError(502, "SYNC_REMOTE_INTEGRITY", "Cloud acknowledgement does not match this snapshot.")
                 self.store.acknowledge(account, project, pending["generation"], result["revision"], digest, deleted=pending["snapshot"].get("deleted", False))
             except CloudError as exc:
-                self.store.mark(account, project, "conflict" if exc.code == "SYNC_CONFLICT" else "error", str(exc))
+                state = {"SYNC_CONFLICT": "conflict", "SYNC_PAUSED": "pending"}.get(exc.code, "error")
+                self.store.mark(account, project, state, str(exc))
                 raise
             except OSError:
                 self.store.mark(account, project, "error", "Local transfer data is unavailable. Prepare a new snapshot.")
@@ -230,6 +260,7 @@ class SyncEngine:
             head = self.cloud.request(account, "GET", prefix + "/head")
             if not head.get("revision"):
                 return self.store.status(account, project)
+            self._check_stop(account, project)
             result = self.cloud.request(account, "GET", prefix + f"/snapshots/{head['revision']}")
             snapshot = result["snapshot"]
             raw = validate_snapshot(snapshot, mapping["remote"])
@@ -245,6 +276,7 @@ class SyncEngine:
                     continue
                 if artifact["sha256"] not in downloads:
                     raise CloudError(502, "SYNC_REMOTE_INTEGRITY", "Cloud snapshot is missing a transfer link.")
+                self._check_stop(account, project)
                 data = self.cloud.download_chunk(downloads[artifact["sha256"]], artifact["sizeBytes"])
                 if len(data) != artifact["sizeBytes"] or hashlib.sha256(data).hexdigest() != artifact["sha256"]:
                     raise CloudError(502, "SYNC_REMOTE_INTEGRITY", "Cloud transfer chunk failed its checksum.")
