@@ -174,9 +174,35 @@ Projects, inputs and results live on your computer, with SQLite for metadata and
 files for artifacts. Local work needs no login. The hosted control plane is
 maintained separately and is not required to build or run this application.
 
-Phynite Cloud is optional. Signing in does not upload or sync projects. You
-choose Cloud Sync per project and review input transfers separately for cloud
-compute.
+### Optional Research monitoring
+
+In builds that support Research, run `phynite-lab --research` or choose
+**Settings → Account → Open Research workspace**. This launches a separate
+workspace at `~/.phynite-lab-research` with its own project database, solver
+installations and credentials. The original directory remains available with
+`phynite-lab`. Use `phynite-lab status --research` and `phynite-lab stop --research`
+for the separate process. For source development, run `npm run dev:local -- --research`.
+
+1. Finish Google setup at [Research](https://research.phynitelab.com/).
+2. In the new workspace, open **Settings → Account → Sign in with Google**
+   and approve the displayed code. Sign-in alone sends no project data.
+3. Select a workspace and local projects. Choose **Review monitoring**, verify
+   the workspace and names, then **Enable monitoring**. Members can see selected
+   project names, current and future run types, timing, progress, status and
+   the computer alias and connection. Inputs, results, paths and logs stay local.
+4. Keep the application running for updates. **Stop sharing** removes the shared
+   view after the server acknowledges the change. Offline removal waits for
+   reconnection. Signing out pauses reporting and keeps the previous snapshot.
+   Review selections again after sign-in to resume.
+
+The profile is bound to the first Research identity you connect. For a different
+identity, add `--data-dir` with an empty directory. Legacy sync queues and old
+cloud balances are separate. Research does not resume those transfers.
+
+Elapsed time advances while the scheduler verifies the active local process.
+Otherwise it reflects the last reported timestamp. Local MD trajectory analysis
+reports the percentage of selected frames processed. Jobs without a measured
+progress signal show their status and timing only.
 
 To use AI, install the official Codex, Claude Code or Antigravity CLI and connect
 your own provider account. This is separate from Cloud login. See

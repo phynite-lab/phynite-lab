@@ -41,3 +41,8 @@
 .local-sync-choice input { width: 16px; height: 16px; accent-color: var(--accent); }
 .local-sync-review { display: grid; gap: 12px; overflow-wrap: anywhere; font-size: 13px; line-height: 1.55; border-color: var(--line); }
 .local-sync-review p { color: var(--muted-ink); }
+.local-monitor-device { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes local-monitor-in { from { transform: translateY(4px); opacity: 0; } }
+  .local-monitor-review { animation: local-monitor-in 180ms cubic-bezier(.22,1,.36,1); }
+}

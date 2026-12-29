@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import tempfile
 import time
 from pathlib import Path
 
@@ -19,6 +20,31 @@ from backend.md_local.analysis_engine import analyze_trajectory, utc_now, valida
 WORK = Path(os.environ.get("PHYNITE_WORK_DIR", "/work")).resolve()
 INPUT = WORK / "input.json"
 RESULTS = WORK / "results"
+
+
+def frame_counter():
+    """Publish measured frame counts in local scratch, outside result artifacts."""
+    last = None
+
+    def record(completed: int, total: int, _index: int) -> None:
+        nonlocal last
+        now = time.monotonic()
+        if last is not None and now - last < 1 and completed != total:
+            return
+        last = now
+        try:
+            pending = tempfile.NamedTemporaryFile(dir=WORK, delete=False)
+            try:
+                with pending:
+                    pending.write(f"{completed}/{total}".encode("ascii"))
+                os.replace(pending.name, WORK / ".analysis-frames")
+            finally:
+                Path(pending.name).unlink(missing_ok=True)
+        except OSError:
+            # Telemetry is optional and must never interrupt the analysis.
+            pass
+
+    return record
 
 
 def run() -> None:
@@ -37,7 +63,8 @@ def run() -> None:
     shutil.rmtree(RESULTS, ignore_errors=True)
     RESULTS.mkdir(parents=True, exist_ok=True)
     started = time.monotonic()
-    result = analyze_trajectory(source_path, payload, output=RESULTS)
+    progress = frame_counter() if os.environ.get("PHYNITE_EXECUTION_MODE") == "local-native-sandbox" else None
+    result = analyze_trajectory(source_path, payload, output=RESULTS, progress=progress)
     result.update({
         "calculationId": analysis_id,
         "kind": "md-analysis",

@@ -102,6 +102,8 @@ class DesktopApplication:
 
             self.services.discovery_runtime = self.runtime
             self.scheduler = ResourceScheduler(self.data_dir)
+            if self.connections.monitor:
+                self.connections.monitor.running_processes = self.scheduler.running_processes
 
     def worker_job(self, headers, job_id: str) -> dict:
         if not hmac.compare_digest(headers.get('X-Phynite-Worker-Token', ''), self.services.worker_token):
@@ -521,6 +523,8 @@ class DesktopApplication:
             if type(memory) is int and memory < minimum:
                 raise ApiError(400, f"Set RAM to at least {minimum} MiB so a job can start.", "INVALID_RESOURCES")
             return response(200, {"resources": self.scheduler.configure(payload)})
+        if path == "/__local/cloud/google/start" and not self.connections.monitor:
+            raise ApiError(409, "Open a separate workspace with phynite-lab --research.", "RESEARCH_PROFILE_REQUIRED")
         if path.startswith(("/__local/cloud", "/__local/sync")):
             return self.connections.handle(method, path, payload, query, internal=False)
         if path.startswith(("/public/", "/internal/", "/v1/developer/")):

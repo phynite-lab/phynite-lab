@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { OpenResearch, ResearchMonitor } from './research-monitor';
 import { CloudSync, GoogleConnection, type Connection, type Project, type SyncInventory } from './cloud-connection';
 import { useSession } from '../use-session';
 import { notifySessionChange, subscribeToSession } from '../auth-client';
@@ -268,20 +269,21 @@ export function LocalSettings({ section }: { section: 'compute' | 'account' | 's
       {!projects.length && <p className="settings-group-content">{t('No projects yet. Create a project or import an archive to get started.', 'Belum ada project. Buat project atau impor arsip untuk memulai.')}</p>}
       {projects.map(project => <SettingsRow key={project.id} title={project.name}><button className="lab-button" disabled={busy} onClick={() => void exportProject(project.id)}>{t('Export project', 'Ekspor project')}</button></SettingsRow>)}
     </SettingsSection>}
-    {section === 'account' && <SettingsSection id="cloud" title="Phynite Cloud" description={t('Only projects previously enabled for this account resume syncing. New projects stay local until you confirm an upload.', 'Hanya proyek yang sebelumnya diaktifkan untuk akun ini yang kembali disinkronkan. Proyek baru tetap lokal sampai Anda mengonfirmasi unggahan.')}>
+    {section === 'account' && <SettingsSection id="cloud" title="Phynite Cloud" description={t('Signing in keeps your projects local. Choose what to monitor in Research.', 'Setelah login, proyek Anda tetap lokal. Pilih yang ingin dipantau di Research.')}>
       {connection.configured === false && <p className="settings-group-content">{t('Cloud connection is not configured in this build.', 'Koneksi cloud belum dikonfigurasi pada build ini.')}</p>}
       {connection.authenticated ? <>
-        <div className="local-cloud-connected-card">
-          <SettingsRow title={connection.account ?? t('Connected', 'Terhubung')} description={t('Signing out pauses sync and keeps all local data.', 'Keluar menjeda sinkronisasi dan menyimpan semua data lokal.')}>
+        <SettingsRow title={connection.account ?? t('Connected', 'Terhubung')} description={connection.research ? t('Signing out pauses updates. Stop sharing to remove items.', 'Keluar menjeda pembaruan. Berhenti berbagi untuk menghapus item.') : t('Signing out pauses sync and keeps local data.', 'Keluar menjeda sinkronisasi dan menyimpan data lokal.')}>
             <button className="lab-button" disabled={busy} onClick={() => void act('cloud/logout', 'POST', { accountId: connection.accountId })}>{t('Sign out of cloud', 'Keluar dari cloud')}</button>
-          </SettingsRow>
-        </div>
+        </SettingsRow>
         {!connection.persistent && <p className="settings-group-content">{t('Sign in again after restarting this app. Secure credential storage is unavailable.', 'Login lagi setelah aplikasi dimulai ulang. Penyimpanan kredensial aman tidak tersedia.')}</p>}
-        {!hasAccess && <div className="settings-group-content local-settings-actions"><p>{t('Cloud sync and compute require pilot access. You can still open ', 'Sinkronisasi dan komputasi cloud memerlukan akses pilot. Anda tetap dapat membuka ')}<a href="https://research.phynitelab.com/" target="_blank" rel="noopener noreferrer">research.phynitelab.com</a>.</p>
+        {connection.research && connection.accountId && <ResearchMonitor key={connection.accountId}
+          accountId={connection.accountId} spaces={connection.user?.spaces ?? []} projects={projects} busy={busy}
+          refreshSpaces={() => void act('cloud/google/access', 'POST', { accountId: connection.accountId })} />}
+        {!connection.research && !hasAccess && <div className="settings-group-content local-settings-actions"><p>{t('Cloud sync and compute require pilot access. You can still open ', 'Sinkronisasi dan komputasi cloud memerlukan akses pilot. Anda tetap dapat membuka ')}<a href="https://research.phynitelab.com/" target="_blank" rel="noopener noreferrer">research.phynitelab.com</a>.</p>
           <button className="lab-button" disabled={busy} onClick={() => void act('cloud/google/access', 'POST', { accountId: connection.accountId })}>{t('Refresh access', 'Perbarui akses')}</button>
         </div>}
         {hasAccess && connection.accountId && sync?.accountId === connection.accountId && <CloudSync key={connection.accountId} accountId={connection.accountId} account={connection.account ?? connection.accountId} projects={projects} sync={sync} busy={busy} act={act} refresh={refresh} />}
-      </> : <GoogleConnection configured={connection.configured === true} reconnect={connection.reconnectRequired} />}
+      </> : connection.research === undefined && connection.configured === undefined ? null : connection.research === false ? <OpenResearch /> : <GoogleConnection configured={connection.configured === true} reconnect={connection.reconnectRequired} />}
     </SettingsSection>}
     {section === 'compute' && <SettingsSection id="cloud-compute" title={t('Run on cloud', 'Jalankan di cloud')} description={t('Review a saved DFT calculation and its required inputs before uploading. Cloud compute does not enable project sync. MD runs on your computer.', 'Tinjau kalkulasi DFT tersimpan dan input yang diperlukan sebelum mengunggah. Komputasi cloud tidak mengaktifkan sync project. MD berjalan di komputer Anda.')}>
       {connection.authenticated && !hasAccess && <p className="settings-group-content">{t('Cloud compute requires pilot access. Local compute remains available.', 'Komputasi cloud memerlukan akses pilot. Komputasi lokal tetap tersedia.')}</p>}
