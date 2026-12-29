@@ -1,8 +1,9 @@
-"""Selected, read-only run metadata for a dedicated Research workspace."""
+"""Reviewed run metadata and optional new prompts for a dedicated Research workspace."""
 from __future__ import annotations
 
 from contextlib import closing
 from datetime import datetime
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -120,8 +121,86 @@ def _size(value: Any) -> int:
     return len(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode())
 
 
+# Treat a possible secret as a reason to withhold the whole prompt. The chat
+# store already masks some secret patterns before the message is recorded.
+_PRIVATE = re.compile(
+    r"\[redacted\]|\[private artifact\]|-----BEGIN [^-]*PRIVATE KEY-----|"
+    r"\bbearer\s+[\w.+/=\-]{4,}|\bbasic\s+[\w+/=]{24,}|(?:token|password|passwd|secret|api[ _-]?key|"
+    r"credential|authorization|cookie|access[ _-]?key)[\"']?\s*[:=]|"
+    r"\b(?:sk-|gh[pousr]_|github_pat_|glpat-|npm_|hf_|ya29\.|phyp\.|xox[baprs]-|AKIA|ASIA|AIza)[\w.\-]{12,}|"
+    r"\beyJ[\w-]+\.[\w-]+\.[\w-]+|(?:\b[a-z][\w+.\-]{0,20}://[^/\s]+@|https?://\S*(?:x-amz-|x-goog-|sig(?:nature)?=))",
+    re.I,
+)
+WITHHELD = "[Prompt withheld due to a possible credential]"
+
+
+def _references(share: dict) -> set[str]:
+    return {"LOCAL_PROMPTS#" + grant["id"] for grant in share.get("promptGrants", {}).values()}
+
+
+def _sessions(db: Any, owner: str, projects: dict[str, dict], grants: dict[str, dict]) -> None:
+    """Only dereference prompts indexed at submission under a current grant."""
+    allowed = {"LOCAL_PROMPTS#" + grant["id"]: projects[project]
+               for project, grant in grants.items() if project in projects}
+    if not allowed:
+        return
+    # Run history is allocated first. Reserve space for the truncation flags,
+    # including when the latest prompt cannot fit. Do not split a user message.
+    remaining = 299_000 - _size(list(projects.values()))
+    for project in allowed.values():
+        if remaining >= 40:
+            project["sessions"] = []
+            remaining -= 40
+    partition = owner_partition(owner)
+    sessions: dict[str, dict] = {}
+    count = 0
+    keys = ", ".join("?" for _ in allowed)
+    rows = db.execute(f"SELECT pk, sk, value FROM records WHERE pk IN ({keys}) ORDER BY sk DESC", tuple(allowed))
+    for pk, sk, stored in rows:
+        project = allowed[pk]
+        if "sessions" not in project or project.get("sessionsTruncated"):
+            continue
+        order, cid, mid = sk.split("#")
+        session = sessions.get(cid)
+        if count >= 1000 or (not session and len(sessions) >= 200) or remaining <= 0:
+            project["sessionsTruncated"] = True
+            continue
+        if not session:
+            row = db.execute("SELECT value FROM records WHERE pk=? AND sk=?", (partition, "AI_CONVERSATION#" + cid)).fetchone()
+            chat = unpack(row[0]) if row else {}
+            if (chat.get("ownerId") != owner or chat.get("id") != cid or chat.get("deletedAt")
+                    or chat.get("entityType") != "AI_CONVERSATION"
+                    or chat.get("projectKey") not in ("project:" + project["id"], "md:" + project["id"])):
+                continue
+        row = db.execute("SELECT value FROM records WHERE pk=? AND sk=?", (partition, "AI_MESSAGE#" + cid + "#" + mid)).fetchone()
+        message = unpack(row[0]) if row else {}
+        text = message.get("text")
+        stamp = _timestamp(message.get("createdAt"))
+        if (message.get("ownerId") != owner or message.get("id") != mid or message.get("order") != order
+                or message.get("conversationId") != cid or message.get("entityType") != "AI_MESSAGE"
+                or message.get("role") != "user" or not stamp or not isinstance(text, str)
+                or hashlib.sha256(text.encode()).hexdigest() != unpack(stored)["digest"]):
+            continue
+        # Local queue IDs can repeat in another session. Reports require unique IDs.
+        prompt_id = "aim_" + hashlib.sha256(sk.encode()).hexdigest()[:32]
+        prompt = {"id": prompt_id, "createdAt": stamp, "text": WITHHELD if _PRIVATE.search(text) else text}
+        item = session or {"id": cid, "prompts": []}
+        size = _size(prompt) + 1 + (0 if session else _size(item) + 1)
+        if size > remaining:
+            project["sessionsTruncated"] = True
+            continue
+        if not session:
+            project["sessions"].append(item)
+            sessions[cid] = item
+        item["prompts"].append(prompt)
+        count += 1
+        remaining -= size
+    for session in sessions.values():
+        session["prompts"].reverse()
+
+
 def selected_projects(services: Any, selected: list[str], processes: dict[str, float] | None = None,
-                      *, share_targets: bool = False) -> list[dict]:
+                      *, share_targets: bool = False, prompt_grants: dict[str, dict] | None = None) -> list[dict]:
     """Use a single read transaction. Do not scan unrelated notes and structures."""
     if not selected:
         return []
@@ -149,15 +228,17 @@ def selected_projects(services: Any, selected: list[str], processes: dict[str, f
                 run = _run(item, kind, services.data_dir, processes or {}, share_targets)
                 if run:
                     candidates.append((item["projectId"], run))
-    # Prioritize active runs and recent history under the hosted snapshot limits.
-    result = list(projects.values())
-    budget = 298_000 - _size(result)
-    candidates.sort(key=lambda pair: (pair[1]["status"] in ACTIVE, pair[1].get("updatedAt", "")), reverse=True)
-    for project, run in candidates[:1000]:
-        budget -= _size(run) + 1
-        if budget < 0:
-            break
-        projects[project]["runs"].append(run)
+        # Prioritize active runs and recent history under the hosted snapshot limits.
+        result = list(projects.values())
+        budget = 298_000 - _size(result)
+        candidates.sort(key=lambda pair: (pair[1]["status"] in ACTIVE, pair[1].get("updatedAt", "")), reverse=True)
+        for project, run in candidates[:1000]:
+            budget -= _size(run) + 1
+            if budget < 0:
+                break
+            projects[project]["runs"].append(run)
+        if prompt_grants:
+            _sessions(db, owner, projects, prompt_grants)
     return result
 
 
@@ -168,14 +249,50 @@ class ResearchMonitor:
         self.services, self.device = services, device
         self.saved = services.table.get_item(Key=SETTINGS).get("Item") or {**SETTINGS, "shares": {}, "sequence": 0}
         self.review: dict | None = None
-        self.sent: dict[str, tuple[float, list]] = {}
+        self.sent: dict[str, tuple[float, bytes]] = {}
         self.errors: dict[str, str] = {}
         self.running_processes: Callable[[], dict[str, float]] = dict
+        services.research_monitor = self
+        shares = self.saved["shares"]
+        if any(share.get("promptGrants") and share.get("device") != device for share in shares.values()):
+            self.pause()
+
+    def index_prompt(self, conversation: dict, message: dict, source: dict) -> None:
+        """Keep an unexported reference, never an extra copy of the prompt.
+
+        Only direct user submissions and newly delivered user queue entries
+        reach this hook. Imported history and generic runtime messages do not.
+        """
+        key = conversation.get("projectKey")
+        if (not isinstance(key, str) or not key.startswith(("project:", "md:"))
+                or conversation.get("ownerId") != self.services.owner or message.get("role") != "user"
+                or message.get("ownerId") != self.services.owner or not source.get("text", "").strip()
+                or not re.fullmatch(r"[0-9]{19}", source["order"]) or len(message["text"]) > 12000
+                or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", conversation["id"])):
+            return
+        project = key.split(":", 1)[1]
+        with self.services.table.atomic():
+            for share in self.saved["shares"].values():
+                grant = share.get("promptGrants", {}).get(project)
+                if (not grant or share.get("paused") or share.get("device") != self.device
+                        or int(source["order"]) <= grant["since"]):
+                    continue
+                self.services.table.put_item(Item={
+                    "PK": "LOCAL_PROMPTS#" + grant["id"],
+                    "SK": "#".join([message["order"], conversation["id"], message["id"]]),
+                    "digest": hashlib.sha256(message["text"].encode()).hexdigest(),
+                })
+                break
 
     def save(self, **fields: Any) -> None:
         updated = {**self.saved, **fields}
-        self.services.table.put_item(Item=updated)
-        self.saved = updated
+        with self.services.table.atomic() as db:
+            if "shares" in fields:
+                for key, share in self.saved["shares"].items():
+                    expired = _references(share) - _references(updated["shares"].get(key, {}))
+                    db.executemany("DELETE FROM records WHERE pk=?", [(pk,) for pk in expired])
+            self.services.table.put_item(Item=updated)
+            self.saved = updated
 
     def bind(self, account: str) -> None:
         if self.saved.get("account", account) != account:
@@ -185,13 +302,27 @@ class ResearchMonitor:
 
     def pause(self) -> None:
         self.review = None
-        self.save(shares={key: {**share, "paused": True} if share["projects"] else share
-                          for key, share in self.saved["shares"].items()})
+        self.save(shares={key: {**share, "paused": True, "promptGrants": {}, "revoked": False}
+                          if share["projects"] else share for key, share in self.saved["shares"].items()})
+
+    def _deny(self, key: str, share: dict, *, revoked: bool = False) -> None:
+        # A pending review is also invalid after the report loses access.
+        self.review = None
+        self.errors.pop(key, None)
+        shares = dict(self.saved["shares"])
+        if revoked and not share["projects"]:
+            # This device has already been removed remotely. Do not leave an
+            # empty, permanently blocked pending stop after a new sign-in.
+            shares.pop(key)
+        else:
+            shares[key] = {**share, "paused": True, "promptGrants": {}, "revoked": revoked}
+        self.save(shares=shares)
 
     def status(self) -> dict:
         return {"machineName": "Computer " + self.device[:6], "shares": [
             {"workspace": key, "projects": share["projects"], "error": self.errors.get(key),
-             "shareTargets": share.get("shareTargets") is True,
+             "shareTargets": share.get("shareTargets") is True, "sharePrompts": bool(share.get("promptGrants")),
+             "revoked": share.get("revoked") is True,
              "lastSentAt": share.get("lastSentAt"), "paused": bool(share.get("paused"))}
             for key, share in self.saved["shares"].items()
         ]}
@@ -207,15 +338,20 @@ class ResearchMonitor:
             if key in shares:
                 # Persist the empty replacement before any network request. No
                 # later tick may send the previous selection, even when offline.
-                shares[key] = {**shares[key], "projects": [], "paused": False, "shareTargets": False}
+                shares[key] = {**shares[key], "projects": [], "paused": False, "shareTargets": False, "promptGrants": {}}
                 self.save(shares=shares)
                 self.tick(cloud, account)
             return self.status()
         if action not in {"review", "confirm"}:
             raise CloudError(404, "NOT_FOUND", "Unknown monitoring action.")
+        if shares.get(key, {}).get("revoked"):
+            raise CloudError(403, "RESEARCH_CREDENTIAL_REVOKED", "Sign out and sign in again before reviewing this workspace.")
         share_targets = payload.get("shareTargets", False)
         if type(share_targets) is not bool:
             raise CloudError(400, "RESEARCH_SELECTION", "Choose whether to share compute targets.")
+        share_prompts = payload.get("sharePrompts", False)
+        if type(share_prompts) is not bool:
+            raise CloudError(400, "RESEARCH_SELECTION", "Choose whether to share new prompts.")
         cloud.refresh_access(account)
         spaces = cloud.status()["user"]["spaces"]
         space = next((space for space in spaces if space["id"] == key), None)
@@ -226,11 +362,15 @@ class ResearchMonitor:
                 not all(isinstance(i, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,96}", i) for i in ids)
                 or len(set(ids)) != len(ids)):
             raise CloudError(400, "RESEARCH_SELECTION", "Select between 1 and 200 projects.")
+        if share_prompts and any(set(ids).intersection(other.get("promptGrants", {}))
+                                 for name, other in shares.items() if name != key):
+            raise CloudError(409, "RESEARCH_PROMPT_SCOPE",
+                             "Disable prompt sharing for these projects in the other workspace first.")
         projects = selected_projects(self.services, ids)
         if len(projects) != len(ids):
             raise CloudError(409, "RESEARCH_CHANGED", "Project selection changed. Review it again.")
         summary = {"accountId": account, "workspace": key, "workspaceName": space["name"],
-                   "shareTargets": share_targets,
+                   "shareTargets": share_targets, "sharePrompts": share_prompts,
                    "projects": [{"id": item["id"], "name": item["name"]} for item in projects]}
         selection = {**summary, "membership": space["membership"]}
         if action == "review":
@@ -241,7 +381,16 @@ class ResearchMonitor:
         if (not review or review["selection"] != selection or review["deadline"] <= time.monotonic()
                 or payload.get("confirmation") != review["code"]):
             raise CloudError(409, "RESEARCH_CHANGED", "The selection or membership changed. Review monitoring again.")
-        shares[key] = {"projects": ids, "membership": space["membership"], "shareTargets": share_targets}
+        previous = shares.get(key, {})
+        grants = {}
+        if share_prompts:
+            continuing = (previous.get("membership") == space["membership"]
+                          and previous.get("device") == self.device and not previous.get("paused"))
+            for project in ids:
+                current = previous.get("promptGrants", {}).get(project) if continuing else None
+                grants[project] = current or {"id": secrets.token_hex(16), "since": time.time_ns()}
+        shares[key] = {"projects": ids, "membership": space["membership"], "shareTargets": share_targets,
+                       "device": self.device, "promptGrants": grants}
         self.save(shares=shares)
         self.sent.pop(key, None)
         self.tick(cloud, account)
@@ -257,15 +406,17 @@ class ResearchMonitor:
             if share.get("paused"):
                 continue
             if memberships.get(key) != share["membership"]:
-                self.save(shares={**self.saved["shares"], key: {**share, "paused": True}})
+                self._deny(key, share)
                 continue
             if share["projects"] and processes is None:
                 processes = self.running_processes()
             # Monitoring approved before 0.1.35 has no target permission.
             projects = selected_projects(self.services, share["projects"], processes,
-                                         share_targets=share.get("shareTargets") is True)
+                                         share_targets=share.get("shareTargets") is True,
+                                         prompt_grants=share.get("promptGrants"))
             previous, latest = self.sent.get(key, (0, None))
-            if projects == latest and time.monotonic() - previous < 30:
+            fingerprint = hashlib.sha256(json.dumps(projects, ensure_ascii=False).encode()).digest()
+            if fingerprint == latest and time.monotonic() - previous < 30:
                 continue
             sequence = max(self.saved["sequence"] + 1, time.time_ns() // 1_000_000)
             self.save(sequence=sequence)
@@ -276,15 +427,17 @@ class ResearchMonitor:
                     raise CloudError(502, "REPORT_FAILED", "Research did not acknowledge this report.")
             except CloudError as exc:
                 if exc.status == 403:
-                    self.save(shares={**self.saved["shares"], key: {**share, "paused": True}})
+                    self._deny(key, share, revoked=exc.code == "RESEARCH_CREDENTIAL_REVOKED")
                 else:
                     self.errors[key] = "offline"
                 continue
             self.errors.pop(key, None)
-            self.sent[key] = (time.monotonic(), projects)
+            self.sent[key] = (time.monotonic(), fingerprint)
             shares = dict(self.saved["shares"])
             if projects:
-                shares[key] = {**share, "projects": [p["id"] for p in projects], "lastSentAt": utc_now()}
+                ids = [p["id"] for p in projects]
+                grants = {pid: grant for pid, grant in share.get("promptGrants", {}).items() if pid in ids}
+                shares[key] = {**share, "projects": ids, "promptGrants": grants, "lastSentAt": utc_now()}
             else:
                 shares.pop(key)
             self.save(shares=shares)

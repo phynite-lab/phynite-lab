@@ -1,0 +1,15 @@
+/* Hallmark · component: prompt sharing · genre: modern-minimal · theme: Phynite Lab · states: 8 · v2.0.0 */
+/* Keep keyboard focus clear and preserve the destination on narrow screens. */
+.local-monitor-choice input:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.local-monitor-choice:has(input:disabled) { color: var(--muted-ink); cursor: not-allowed; }
+.local-monitor-choice input:disabled { cursor: not-allowed; }
+.local-monitor-choice:has(input:enabled):active { color: var(--accent); }
+@media (hover: hover) {
+  .local-monitor-choice:has(input:enabled):hover input:not(:focus-visible) { outline: 1px solid var(--accent); outline-offset: 3px; }
+}
+@media (pointer: coarse) { .local-monitor-choice { min-height: 44px; } }
+.ai-prompt-sharing span { min-width: 0; overflow-wrap: anywhere; }
+.ai-prompt-sharing a { flex: none; text-decoration: underline; text-underline-offset: 2px; }
+.ai-prompt-sharing + .ai-composer-notices { max-height: min(120px, 24dvh); }
+.settings-page #cloud :is(a, button):focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.settings-row:has(.local-monitor-device) .ui-select-trigger { min-height: 32px; }

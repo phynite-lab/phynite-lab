@@ -9,6 +9,7 @@ import { PhyniteAiIcon } from '@/app/tool-icons';
 import Link from 'next/link';
 import { createPortal } from 'react-dom';
 import { useSession } from '@/app/use-session';
+import { localRequest } from '@/lib/local-api';
 import { useLocale } from '@/app/locale-provider';
 import { AiArtifactViewer } from './AiArtifactViewer';
 import { latestAiArtifacts } from '@/lib/ai-artifacts';
@@ -42,6 +43,7 @@ import { acceptAiDetail, saveAiSettings } from '@/lib/ai-settings';
 import { stopAiTurn } from '@/lib/ai-turn-control';
 import { sha256 } from '@noble/hashes/sha2.js';
 import '@/app/ai.css';
+import '@/app/local/research-sharing.css';
 
 async function request<T>(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST'): Promise<T> {
   const result = await fetch(`/api/ai/${path}`, { method, cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -52,6 +54,38 @@ async function request<T>(path: string, body?: unknown, method = body === undefi
 function safeUrl(raw: string): string | null {
   try { const url = new URL(raw, 'https://phynite.local'); return url.protocol === 'https:' && !url.username && !url.password ? raw : null; } catch { return null; }
 }
+function PromptSharingNotice({ projectId }: { projectId: string }) {
+  const { t } = useLocale();
+  const [destination, setDestination] = useState<string | null>('');
+  useEffect(() => {
+    type Share = { workspace: string; sharePrompts?: boolean; paused: boolean; projects: string[] };
+    let current = true;
+    let busy = false;
+    const refresh = async () => {
+      if (busy || document.hidden) return;
+      busy = true;
+      try {
+        const { shares } = await localRequest<{ shares: Share[] }>('cloud/monitor');
+        const active = shares.find(s => s.sharePrompts && !s.paused && s.projects.includes(projectId));
+        if (current) setDestination(active?.workspace ?? '');
+      } catch {
+        if (current) setDestination(null);
+      } finally { busy = false; }
+    };
+    void refresh();
+    const timer = window.setInterval(refresh, 5000);
+    window.addEventListener('focus', refresh);
+    return () => { current = false; window.clearInterval(timer); window.removeEventListener('focus', refresh); };
+  }, [projectId]);
+  if (destination === '') return null;
+  const workspace = destination === 'personal' ? 'Personal' : destination;
+  return <div className="ai-editing ai-prompt-sharing" role="status">
+    <span>{workspace ? t(`New prompts are shared with ${workspace}.`, `Prompt baru dibagikan ke ${workspace}.`)
+      : t('Unable to check prompt sharing.', 'Status berbagi prompt belum tersedia.')}</span>
+    <Link href="/account/account#cloud">{t('Settings', 'Pengaturan')}</Link>
+  </div>;
+}
+
 function Evidence({ text }: { text: string }) {
   const { t } = useLocale();
   const value = aiLiteratureEvidence(text);
@@ -726,6 +760,8 @@ function AiWorkspaceOwner({ owner, projectId, legacyProjectId, conversationId, v
     {awayFromLatest && <button type="button" className="ai-jump-latest" aria-label={t('Jump to latest message', 'Ke pesan terbaru')} title={t('Jump to latest message', 'Ke pesan terbaru')} onClick={() => { follow.current = true; if (transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight; setAwayFromLatest(false); }}><ArrowDown size={19} /></button>}
     {artifactId && <AiArtifactViewer editApi={artifactEditApi} onSaved={artifactSaved} locked={locked} summaries={artifacts} selected={artifactId} load={loadArtifact} onSelect={setArtifactId} onClose={() => setArtifactId(undefined)} onContinue={artifact => { setTaskMode('research'); setText(`Read artifact ${artifact.id} using read_artifact and continue the documented gaps. Cite actual new evidence.`); setArtifactId(undefined); input.current?.focus(); }} onImplement={artifact => { setSourcePlan(artifact.id); setTaskMode('work'); setText(t('Implement this plan. Validate the saved inputs and ask about missing scientific choices before changing anything.', 'Terapkan rencana ini. Validasi input tersimpan dan tanyakan pilihan ilmiah yang belum lengkap sebelum mengubah data.')); setArtifactId(undefined); input.current?.focus(); }} />}</div>
     <div className="ai-composer">
+      {visible && localMode && session?.cloud?.research && session.cloud.authenticated
+        && <PromptSharingNotice projectId={projectId} />}
       <div className="ai-composer-notices">
     {!loading && !configured && <div className="ai-notice" role="status">{localMode ? <>{providerReady.local ? t('Choose an available model to continue. Your draft stays saved.', 'Pilih model yang tersedia untuk melanjutkan. Draf Anda tetap tersimpan.') : catalogRefreshing ? t('Checking your models. They will appear automatically when ready.', 'Memeriksa model Anda. Model akan muncul otomatis setelah siap.') : t('Sign in with Codex or Antigravity in AI provider settings; models connect automatically.', 'Login dengan Codex atau Antigravity di pengaturan provider AI; model tersambung otomatis.')} <Link href="/account/ai-providers">{t('Open AI provider settings', 'Buka pengaturan provider AI')}</Link></> : t('The selected AI source is not connected yet. Choose another model; your draft stays saved here.', 'Sumber AI terpilih belum terhubung. Pilih model lain; draf Anda tetap tersimpan di sini.')}</div>}
       {detail?.run?.status === 'awaiting_approval' && !detail.actions.some(action => ['pending', 'executing'].includes(action.status)) && <div className="ai-editing"><span>{t('The action is recorded. Continue the response.', 'Aksi sudah tercatat. Lanjutkan respons.')}</span><button disabled={submitting} onClick={() => { void (background ? request(`conversations/${detail.conversation.id}/continue`, {}).then(() => load(detail.conversation.id)) : streamForeground(detail.conversation.id, { resume: true, runId: detail.run!.id })).catch(failure => { if (current.current?.run?.status !== 'failed') setError(failure); }); }}>{t('Continue response', 'Lanjutkan respons')}</button></div>}

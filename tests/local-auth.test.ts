@@ -169,8 +169,8 @@ test('Materials Project settings reject foreign origins, hidden endpoints and ho
 test('Google handoff and reviewed sync mutations stay on the loopback transport without a hosted cookie', async t => {
   fixture(t);
   const attempts = [
-    ['cloud/monitor/review', { accountId: 'owner', workspace: 'personal', projects: ['p1'], shareTargets: true }, { confirmation: 'test-only', shareTargets: true }],
-    ['cloud/monitor/confirm', { accountId: 'owner', workspace: 'personal', projects: ['p1'], shareTargets: true, confirmation: 'test-only' }, { shares: [] }],
+    ['cloud/monitor/review', { accountId: 'owner', workspace: 'personal', projects: ['p1'], shareTargets: true, sharePrompts: true }, { confirmation: 'test-only', shareTargets: true, sharePrompts: true }],
+    ['cloud/monitor/confirm', { accountId: 'owner', workspace: 'personal', projects: ['p1'], shareTargets: true, sharePrompts: true, confirmation: 'test-only' }, { shares: [] }],
     ['cloud/monitor/stop', { accountId: 'owner', workspace: 'personal' }, { shares: [] }],
     ['cloud/google/start', {}, { userCode: 'FGHKM234', verificationUrl: 'https://phynitelab.com/auth/device?request=' + 'a'.repeat(43) }],
     ['cloud/google/status', { userCode: 'FGHKM234' }, { status: 'pending' }],

@@ -210,7 +210,7 @@ Real local demo workspace. Start with New project; Cloud login is optional.
 
 The local launcher opens the workspace on your computer.
 
-The current published package is phynite-lab@0.1.35. Node.js version >=22.13.0 is required. npm installs the launcher and the matching optional native application package for the host OS and CPU.
+This guide covers phynite-lab@0.1.36. Node.js version >=22.13.0 is required. npm installs the launcher and the matching optional native application package for the host OS and CPU.
 
 Keep npm optional dependencies enabled. If a package manager was configured with --omit=optional or the selected platform package was removed, the launcher reports a missing runtime instead of silently using a development fixture.
 
@@ -241,6 +241,8 @@ phynite-lab
 The default command starts the service in the foreground. --no-open prints the loopback URL without opening a browser. --port requests a port; if it is already used, the launcher selects an available loopback port and reports the actual origin. --data-dir gives each workspace its own database, projects, runtimes, and logs.
 
 status reports the healthy instance for that data directory. stop asks the instance owned by that workspace to shut down cleanly. doctor checks distribution identity, service readiness, data paths, and startup diagnostics. Launching the same workspace again reuses its healthy instance instead of starting a duplicate.
+
+For optional Research monitoring, start phynite-lab --research and open Settings → Account. Choose a workspace and projects. Share new prompts is off by default. Enable it only if you want current and future members to read new prompts from those projects. Confirm the review to start sharing. Earlier chats, AI replies and attachments remain local.
 
 ```text
 phynite-lab --no-open --port 3000 --data-dir /path/to/workspace
@@ -2475,7 +2477,7 @@ phynite-lab --no-open --port 3000 --data-dir ~/.phynite-lab
 
 ### Release identity, license, and update verification
 
-The documentation release metadata currently resolves phynite-lab@0.1.35. The first command reports your installed launcher; the second reads npm registry metadata. A newer registry version does not update an already running process.
+The documentation release metadata currently resolves phynite-lab@0.1.36. The first command reports your installed launcher; the second reads npm registry metadata. A newer registry version does not update an already running process.
 
 Open Source code and license in the app for its corresponding source. A published distribution records its exact public source commit and source archive; release assets provide package checksums and qualification evidence. Phynite-owned local code is AGPL-3.0-only; third-party solvers and potential files retain their own licenses.
 
