@@ -73,7 +73,7 @@ const cli = join(install, 'node_modules', 'phynite-lab', 'bin', 'phynite-lab.mjs
 
 async function stop() {
   if (!current) return;
-  await checked(process.execPath, [cli, 'stop', '--data-dir', dataDir], { env: childEnv }, 'stop');
+  await checked(process.execPath, [cli, 'stop', '--data-dir', current.dataDir], { env: childEnv }, 'stop');
   const timeout = new AbortController();
   let ended;
   try { ended = await Promise.race([current.finished, delay(15000, undefined, { signal: timeout.signal }).then(() => null)]); }
@@ -84,12 +84,14 @@ async function stop() {
   current = undefined;
 }
 
-async function start() {
-  current = command(process.execPath, [cli, '--no-open', '--port', '3000', '--data-dir', dataDir], { env: childEnv });
+async function start({ research = false } = {}) {
+  const directory = research ? join(output, 'research-data') : dataDir;
+  current = command(process.execPath, [cli, '--no-open', '--port', '3000', '--data-dir', directory, ...(research ? ['--research'] : [])], { env: childEnv });
+  current.dataDir = directory;
   for (let count = 0; count < 600; count++) {
     assert.equal(current.child.exitCode, null, 'Packaged launcher stopped before readiness.');
     try {
-      const instance = JSON.parse(await readFile(join(dataDir, 'runtime', 'instance.json'), 'utf8'));
+      const instance = JSON.parse(await readFile(join(directory, 'runtime', 'instance.json'), 'utf8'));
       assert.match(instance.url, /^http:\/\/127\.0\.0\.1:[0-9]+$/);
       const response = await fetch(instance.url + '/api/auth/session', { signal: AbortSignal.timeout(3000) });
       if (response.ok) return { origin: instance.url, session: await response.json() };
@@ -130,6 +132,23 @@ async function visit(page, origin, path) {
   if (path === '/account/compute') await expect(page.getByRole('heading', { name: 'Compute', exact: true })).toBeVisible();
   if (path === '/account/account') await expect(page.getByRole('heading', { name: 'Phynite Cloud', exact: true })).toBeVisible();
   if (path === '/workspace') await expect(page.getByRole('button', { name: 'New project', exact: true })).toBeEnabled();
+}
+
+async function verifyAccountEntry(page, origin, { research, configured }) {
+  for (const path of ['/login', '/register']) {
+    await page.goto(origin + path, { waitUntil: 'domcontentloaded' });
+    await expect(page).toHaveURL(origin + '/account/account#cloud');
+    await expect(page.getByRole('heading', { name: 'Phynite Cloud', exact: true })).toBeInViewport();
+    const open = page.getByRole('button', { name: 'Open Research workspace', exact: true });
+    const google = page.locator('.local-cloud-login-form').getByRole('button', { name: 'Sign in with Google', exact: true });
+    if (research) {
+      await expect(google).toBeEnabled({ enabled: configured });
+      await expect(open).toHaveCount(0);
+    } else {
+      await expect(open).toBeEnabled();
+      await expect(google).toHaveCount(0);
+    }
+  }
 }
 
 async function verifyComposer(page, origin, projectPath) {
@@ -234,6 +253,7 @@ try {
   const initial = await start();
   assert.equal(initial.session.mode, 'local'); assert.equal(initial.session.authenticated, false);
   assert.equal(initial.session.cloud.authenticated, false);
+  assert.equal(initial.session.cloud.research, false);
   assert.equal(initial.session.cloud.configured, Boolean(manifest.cloud));
   const owner = initial.session.user.id;
   const spoofed = await new Promise((accept, reject) => {
@@ -257,12 +277,7 @@ try {
   await settingsAction.click();
   await expect(page).toHaveURL(initial.origin + '/account/appearance');
   await expect(page.getByRole('heading', { name: 'Appearance & language', exact: true })).toBeVisible();
-  for (const path of ['/login', '/register']) {
-    await page.goto(initial.origin + path, { waitUntil: 'domcontentloaded' });
-    await expect(page).toHaveURL(initial.origin + '/account/account#cloud');
-    await expect(page.getByRole('heading', { name: 'Phynite Cloud', exact: true })).toBeInViewport();
-    await expect(page.locator('.local-cloud-login-form').getByRole('button', { name: 'Sign in with Google', exact: true })).toBeEnabled({ enabled: Boolean(manifest.cloud) });
-  }
+  await verifyAccountEntry(page, initial.origin, initial.session.cloud);
   await page.goto(initial.origin + '/account/ai-providers', { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: 'AI provider connections', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /Login with Codex|Open Claude Code login|Open Antigravity login|Check CLI and sign in/, exact: false })).toHaveCount(3);
@@ -432,7 +447,25 @@ try {
   report.checks.push('Feature-branch Download/Simple/Manual/Run toolbar on desktop/mobile; grouped menu; distinct ZIP paths and visible result-fetch errors. Explicit synthetic UI fixtures; no solver execution.');
   await desktop.context.close(); await mobile.context.close();
   await stop();
+  const research = await start({ research: true });
+  assert.equal(research.session.mode, 'local');
+  assert.equal(research.session.authenticated, false);
+  assert.equal(research.session.cloud.authenticated, false);
+  assert.equal(research.session.cloud.research, true);
+  assert.equal(research.session.cloud.configured, Boolean(manifest.cloud));
+  assert.notEqual(research.session.user.id, owner, 'Research must use its own workspace identity.');
+  const isolated = await contextFor(research.origin, { width: 1440, height: 900 });
+  const researchPage = await isolated.context.newPage();
+  activePage = researchPage;
+  await verifyAccountEntry(researchPage, research.origin, research.session.cloud);
+  assert.deepEqual((await api(researchPage, '/api/phynite/v1/projects')).projects, []);
+  assert.deepEqual(isolated.externalRequests, []);
+  await isolated.context.close();
+  await stop();
+  report.checkIds.push('research-workspace');
+  report.checks.push('Login and registration point to a separate Research workspace. It starts empty, offers optional Google sign-in and makes no external browser requests.');
   const restarted = await start();
+  assert.equal(restarted.session.cloud.research, false);
   assert.equal(restarted.session.user.id, owner, 'Workspace identity must survive restart.');
   const fresh = await contextFor(restarted.origin, { width: 1440, height: 900 });
   const freshPage = await fresh.context.newPage();
