@@ -11,7 +11,7 @@ type Handoff = { userCode: string; verificationUrl: string };
 type LoginStatus = { status: 'pending' | 'cancelled' | 'expired' | 'setup-required' | 'approved' };
 export type Connection = {
   authenticated?: boolean; configured?: boolean; account?: string; accountId?: string;
-  persistent?: boolean; reconnectRequired?: boolean; provider?: string | null; user?: { pilotAccess?: boolean };
+  persistent?: boolean; reconnectRequired?: boolean; provider?: string | null; research?: boolean; user?: { pilotAccess?: boolean; spaces?: Project[] };
 };
 export type Project = { id: string; name: string };
 type SyncProject = { project: string; enabled: boolean; state: string; message?: string; revision: number };
@@ -91,7 +91,7 @@ export function GoogleConnection({ configured, reconnect }: { configured: boolea
       <span className="local-cloud-login-mark"><Cloud size={18} aria-hidden="true" /></span>
       <div>
         <h3>{reconnect ? t('Reconnect this computer', 'Hubungkan ulang komputer ini') : t('Connect this computer', 'Hubungkan komputer ini')}</h3>
-        <p>{reconnect ? t('Your sign-in expired. Sync is paused. Sign in with the same account to resume.', 'Sesi Anda berakhir. Sinkronisasi dijeda. Login dengan akun yang sama untuk melanjutkan.') : t('You can keep working locally without an account.', 'Anda tetap bisa bekerja secara lokal tanpa akun.')}</p>
+        <p>{reconnect ? t('Sign in again with the same account, then review your monitoring choices.', 'Login lagi dengan akun yang sama, lalu tinjau pilihan pemantauan Anda.') : t('You can keep working locally without an account.', 'Anda tetap bisa bekerja secara lokal tanpa akun.')}</p>
       </div>
     </header>
     <div className="local-settings-actions local-cloud-login-form">

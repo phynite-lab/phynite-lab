@@ -2,7 +2,7 @@ import { waitExecutor } from './executor-ready.mjs';
 import { teamQualificationEnvironment } from './team-qualification.mjs';
 import { execFile as execFileCallback, spawn } from 'node:child_process';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { chmod, mkdir, open, readFile, realpath, stat, unlink, utimes, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, open, readFile, readdir, realpath, stat, unlink, utimes, writeFile } from 'node:fs/promises';
 import { createServer, request as httpRequest } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
 import { arch, homedir, platform } from 'node:os';
@@ -28,10 +28,13 @@ const PARENT_HEARTBEAT_TIMEOUT = 15000;
 export function parseArguments(args, home = homedir()) {
   const options = { command: 'start', port: 3000, dataDir: join(home, '.phynite-lab'), open: true };
   let commandSeen = false;
+  const research = args.includes('--research');
+  if (research) { options.dataDir = join(home, '.phynite-lab-research'); options.port = 3024; options.research = true; }
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === '--help' || arg === '-h') return { ...options, help: true };
     if (arg === '--version' || arg === '-v') return { ...options, version: true };
+    if (arg === '--research') continue;
     if (arg === '--no-open') { options.open = false; continue; }
     if (arg === '--port' || arg === '--data-dir') {
       const value = args[++i];
@@ -330,10 +333,49 @@ async function stopChild(child) {
   if (child.exitCode === null && child.signalCode === null) signal('SIGKILL');
 }
 
+// Research never adopts an existing local workspace, even when --data-dir
+// points at one. Remember this profile across starts independently of the CLI.
+export async function researchProfile(dataDir, requested) {
+  const marker = join(dataDir, 'research-profile-v1.json');
+  const profile = await readJson(marker);
+  if (profile?.version === 1 && /^[a-f0-9]{32}$/.test(profile.deviceId)) return true;
+  if (profile !== null) throw new Error('Unexpected Research profile. Your data was retained.');
+  if (!requested) return false;
+  if ((await readdir(dataDir)).length) throw new Error('Research needs an empty directory. Use --research with a new --data-dir. Existing files were retained.');
+  await writeFile(marker, JSON.stringify({ version: 1, deviceId: randomBytes(16).toString('hex') }), { flag: 'wx', mode: 0o600 });
+  return true;
+}
+
+// Launch a second independent workspace without stopping a running solver.
+// The only available destination is the launcher's default Research profile.
+async function startResearch(packageRoot) {
+  const dataDir = parseArguments(['--research']).dataDir;
+  const file = join(dataDir, 'runtime', INSTANCE_NAME);
+  const ready = async () => {
+    const instance = await control(await readJson(file), 'status');
+    return instance?.ready && await researchProfile(dataDir, false) ? localOrigin(instance.url) : null;
+  };
+  const existing = await ready();
+  if (existing) return existing;
+  const child = spawn(process.execPath, [join(packageRoot, 'bin', 'phynite-lab.mjs'), '--research', '--no-open'], {
+    cwd: packageRoot, detached: true, stdio: 'ignore',
+  });
+  let failed = false;
+  child.on('error', () => { failed = true; });
+  child.unref();
+  for (let attempt = 0; attempt < 240; attempt++) {
+    await delay(250);
+    const url = await ready();
+    if (url) return url;
+    if (failed || child.exitCode !== null || child.signalCode !== null) break;
+  }
+  throw new Error('Start the Research workspace with phynite-lab --research.');
+}
+
 export async function runCli(args = process.argv.slice(2), { packageRoot = PACKAGE_ROOT } = {}) {
   const options = parseArguments(args);
   if (options.help) {
-    console.log('Usage: phynite-lab [start|status|stop|doctor] [--no-open] [--port 3000] [--data-dir PATH]\nStart a private local workspace. Windows users run this command inside WSL2.');
+    console.log('Usage: phynite-lab [start|status|stop|doctor] [--no-open] [--port 3000] [--research] [--data-dir PATH]\nStart a private local workspace. --research opens the separate Research directory. Windows users run this command inside WSL2.');
     return;
   }
   if (options.version) { console.log((await readJson(join(packageRoot, 'package.json'))).version); return; }
@@ -378,6 +420,7 @@ export async function runCli(args = process.argv.slice(2), { packageRoot = PACKA
   const target = distributionPlatform();
   await mkdir(options.dataDir, { recursive: true, mode: 0o700 });
   const dataDir = await realpath(options.dataDir);
+  const research = await researchProfile(dataDir, options.research);
   await chmod(dataDir, 0o700);
   const runtimeDir = join(dataDir, 'runtime');
   await mkdir(runtimeDir, { recursive: true, mode: 0o700 });
@@ -443,7 +486,9 @@ export async function runCli(args = process.argv.slice(2), { packageRoot = PACKA
   process.once('SIGINT', onSignal); process.once('SIGTERM', onSignal);
   try {
     const logsDir = join(dataDir, 'logs'); await mkdir(logsDir, { recursive: true, mode: 0o700 });
-    aiServer = await createLocalAiServer({ dataDir });
+    let opening;
+    aiServer = await createLocalAiServer({ dataDir, openResearch: research ? undefined :
+      () => opening ??= startResearch(packageRoot).finally(() => { opening = undefined; }) });
     let url;
     for (let attempt = 0; attempt < 3; attempt++) {
       const attemptedChildren = [];

@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { distributionPlatform, parseArguments, requestJson, startupFailure, verifyDistribution } from '../packages/phynite-lab/lib/launcher.mjs';
+import { distributionPlatform, parseArguments, researchProfile, requestJson, startupFailure, verifyDistribution } from '../packages/phynite-lab/lib/launcher.mjs';
 import { checkDistribution, prohibitedDistributionPath } from '../packages/phynite-lab/lib/check-distribution.mjs';
 import { validateCloudConfig } from '../packages/phynite-lab/lib/cloud-config.mjs';
 import { DISTRIBUTION_TARGETS, platformPackageName, releaseSource, verifyRuntimePackage } from '../packages/phynite-lab/lib/distribution.mjs';
@@ -87,6 +87,27 @@ test('CLI accepts documented options and rejects unsupported arguments', () => {
   for (const args of [['--port', '0'], ['--port', '3000x'], ['--data-dir'], ['--host', '0.0.0.0'], ['start', 'stop']]) assert.throws(() => parseArguments(args));
   assert.equal(distributionPlatform('linux', 'x64'), 'linux-x64');
   assert.throws(() => distributionPlatform('win32', 'x64'), /WSL2/);
+});
+
+test('Research opens an independent stable profile and refuses existing local data', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'phynite-research-profile-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const existing = parseArguments([], directory);
+  const research = parseArguments(['--research'], directory);
+  assert.notEqual(existing.port, research.port);
+  assert.notEqual(existing.dataDir, research.dataDir);
+  assert.equal(parseArguments(['status', '--research'], directory).dataDir, research.dataDir);
+  await mkdir(existing.dataDir); await mkdir(research.dataDir);
+  await writeFile(join(existing.dataDir, 'metadata.sqlite'), 'existing local data');
+  assert.equal(await researchProfile(existing.dataDir, false), false);
+  await assert.rejects(researchProfile(existing.dataDir, true), /empty directory/);
+  assert.equal(await readFile(join(existing.dataDir, 'metadata.sqlite'), 'utf8'), 'existing local data');
+  assert.equal(await researchProfile(research.dataDir, true), true);
+  const marker = join(research.dataDir, 'research-profile-v1.json');
+  const first = JSON.parse(await readFile(marker, 'utf8'));
+  assert.match(first.deviceId, /^[a-f0-9]{32}$/);
+  assert.equal(await researchProfile(research.dataDir, false), true);
+  assert.deepEqual(JSON.parse(await readFile(marker, 'utf8')), first);
 });
 
 test('startup diagnostics identify the failed service and preserve actionable log context', async t => {

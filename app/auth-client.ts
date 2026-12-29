@@ -9,7 +9,7 @@ export const SESSION_EVENT = "phynite:session-change";
 
 export type PhyniteSession = {
   mode?: 'local';
-  cloud?: { authenticated: boolean; account?: string; accountId?: string };
+  cloud?: { authenticated: boolean; account?: string; accountId?: string; research?: boolean };
   user: {
     id: string;
     email: string;

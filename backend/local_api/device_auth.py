@@ -51,6 +51,7 @@ def _claims(token: Any, use: str, issuer: str, client: str) -> dict[str, Any]:
 class GoogleDevice:
     def __init__(self, request: Callable[..., dict[str, Any]], origin: str, region: str):
         self.request, self.origin, self.region = request, origin, region
+        self.research = False
         self.pending: dict[str, Any] | None = None
 
     def _config(self, data: dict[str, Any]) -> dict[str, str]:
@@ -141,8 +142,27 @@ class GoogleDevice:
         self._oauth(self._config(saved), "revoke", token=saved["refreshToken"])
 
     def user(self, token: str, subject: str, owner: str | None = None) -> dict[str, Any]:
-        me = self.request(self.origin + "/federated/v1/me", "GET", headers={"Authorization": "Bearer " + token})
+        endpoint = "/federated/v1/research/me" if self.research else "/federated/v1/me"
+        me = self.request(self.origin + endpoint, "GET", headers={"Authorization": "Bearer " + token})
         user = me.get("user")
+        if self.research:
+            spaces = me.get("spaces")
+            if (not isinstance(user, dict) or user.get("subject") != subject
+                    or not _matches(r"r_[0-9a-f]{32}", user.get("id"))
+                    or owner is not None and owner != user["id"]
+                    or not isinstance(spaces, list) or not spaces):
+                raise _invalid()
+            if me.get("onboarded") is not True:
+                raise CloudError(409, "ACCOUNT_SETUP_REQUIRED", "Complete setup in Research before connecting.")
+            cleaned = []
+            for space in spaces:
+                if (not isinstance(space, dict) or not _matches(r"[a-z0-9-]{3,48}", space.get("id"))
+                        or not _matches(r"[a-f0-9]{32}", space.get("membership"))
+                        or not isinstance(space.get("name"), str) or not space["name"]):
+                    raise _invalid()
+                cleaned.append({k: space[k] for k in ("id", "name", "membership")})
+            return {**{k: user.get(k) for k in ("id", "subject", "email", "name")},
+                    "pilotAccess": False, "spaces": cleaned}
         if (not isinstance(user, dict) or user.get("subject") != subject
                 or not _matches(r"[A-Za-z0-9_-]{1,128}", user.get("id"))
                 or type(user.get("pilotAccess")) is not bool or (owner is not None and user["id"] != owner)):

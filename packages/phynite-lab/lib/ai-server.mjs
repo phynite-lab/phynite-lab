@@ -5,7 +5,7 @@ import { NativeAiRegistry } from './native-ai.mjs';
 import { LocalMcpRegistry } from './local-mcp.mjs';
 
 const equal = (a, b) => typeof a === 'string' && Buffer.byteLength(a) === Buffer.byteLength(b) && timingSafeEqual(Buffer.from(a), Buffer.from(b));
-export async function createLocalAiServer({ dataDir, registry = new NativeAiRegistry({ dataDir }), mcp = new LocalMcpRegistry({ dataDir }) }) {
+export async function createLocalAiServer({ dataDir, openResearch, registry = new NativeAiRegistry({ dataDir }), mcp = new LocalMcpRegistry({ dataDir }) }) {
   const token = randomBytes(32).toString('hex');
   const active = new Set();
   let origin;
@@ -21,6 +21,11 @@ export async function createLocalAiServer({ dataDir, registry = new NativeAiRegi
     request.once('aborted', interrupted); response.once('close', interrupted);
     active.add(abort);
     try {
+      if (openResearch && request.method === 'POST' && request.url === '/research/open') {
+        try { json(200, { origin: await openResearch() }); }
+        catch { json(503, { error: 'Open a terminal and run phynite-lab --research.', code: 'RESEARCH_LAUNCH_FAILED' }); }
+        return;
+      }
       if (request.method === 'GET' && request.url === '/status') { json(200, await registry.status()); return; }
       if (request.method === 'GET' && request.url === '/usage') { json(200, await registry.usage()); return; }
       if (request.method === 'GET' && request.url === '/mcp/servers') { json(200, await mcp.list({ signal: abort.signal })); return; }

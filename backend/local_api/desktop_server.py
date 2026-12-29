@@ -521,6 +521,8 @@ class DesktopApplication:
             if type(memory) is int and memory < minimum:
                 raise ApiError(400, f"Set RAM to at least {minimum} MiB so a job can start.", "INVALID_RESOURCES")
             return response(200, {"resources": self.scheduler.configure(payload)})
+        if path == "/__local/cloud/google/start" and not self.connections.monitor:
+            raise ApiError(409, "Open a separate workspace with phynite-lab --research.", "RESEARCH_PROFILE_REQUIRED")
         if path.startswith(("/__local/cloud", "/__local/sync")):
             return self.connections.handle(method, path, payload, query, internal=False)
         if path.startswith(("/public/", "/internal/", "/v1/developer/")):

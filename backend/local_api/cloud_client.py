@@ -66,7 +66,7 @@ class CloudClient:
                 data = {}
             if not isinstance(data, dict):
                 data = {}
-            if "/public/auth/device/" in url or "/oauth2/" in url or url.endswith("/federated/v1/me"):
+            if "/public/auth/device/" in url or "/oauth2/" in url or url.endswith(("/federated/v1/me", "/federated/v1/research/me")):
                 code = "ACCOUNT_SETUP_REQUIRED" if data.get("code") == "ACCOUNT_SETUP_REQUIRED" else "CLOUD_AUTH_FAILED"
                 raise CloudError(exc.code, code, "Google sign-in could not be completed. Try again.") from None
             raise CloudError(exc.code, str(data.get("code") or "CLOUD_REQUEST_FAILED"), str(data.get("error") or "Cloud request could not be completed.")) from None
@@ -147,7 +147,12 @@ class CloudClient:
 
     def _authorized(self, account: str, path: str) -> tuple[str, dict[str, str]]:
         session = self._session(account)
-        if session.get("provider") == "google":
+        if self.google.research:
+            if (session.get("provider") != "google" or not session["user"].get("spaces")
+                    or path != "/v1/research/report"):
+                raise CloudError(403, "RESEARCH_ONLY", "Research only accepts approved monitoring reports.")
+            path = "/federated" + path
+        elif session.get("provider") == "google":
             if path != "/v1/me" and not session["user"]["pilotAccess"]:
                 raise CloudError(403, "CLOUD_ACCESS_REQUIRED", "Cloud sync and compute are not available for this account.")
             path = "/federated" + path

@@ -1,3 +1,4 @@
+import { researchProfile } from '../packages/phynite-lab/lib/launcher.mjs';
 import { waitExecutor } from '../packages/phynite-lab/lib/executor-ready.mjs';
 import { teamQualificationEnvironment } from '../packages/phynite-lab/lib/team-qualification.mjs';
 /** Start the SQLite/filesystem desktop core, local AI bridge and Vite UI for source testing. */
@@ -12,11 +13,13 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createLocalAiServer } from '../packages/phynite-lab/lib/ai-server.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const usage = 'Usage: npm run dev:local -- [--data-dir PATH] [--api-port PORT] [--port PORT]';
-const options = { dataDir: join(homedir(), '.phynite-lab-dev'), apiPort: 8792, port: 3001 };
+const usage = 'Usage: npm run dev:local -- [--research] [--data-dir PATH] [--api-port PORT] [--port PORT]';
+const research = process.argv.slice(2).includes('--research');
+const options = { dataDir: join(homedir(), research ? '.phynite-lab-research-dev' : '.phynite-lab-dev'), apiPort: research ? 8794 : 8792, port: research ? 3025 : 3001 };
 
 for (let index = 2; index < process.argv.length; index += 1) {
   const name = process.argv[index];
+  if (name === '--research') continue;
   if (name === '--help' || name === '-h') { console.log(usage); process.exit(0); }
   if (!['--data-dir', '--api-port', '--port'].includes(name)) throw new Error(usage);
   const value = process.argv[++index];
@@ -119,6 +122,7 @@ process.once('SIGTERM', () => { void shutdown(); });
 
 try {
   await mkdir(options.dataDir, { recursive: true, mode: 0o700 });
+  await researchProfile(options.dataDir, research);
   if (!(await portAvailable(options.apiPort))) throw new Error(`API port ${options.apiPort} is already in use. Use --api-port with another port.`);
   if (!(await portAvailable(options.port))) throw new Error(`UI port ${options.port} is already in use. Use --port with another port.`);
 

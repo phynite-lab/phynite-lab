@@ -10,6 +10,10 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   try {
     const failure = mutationFailure(request); if (failure) throw failure;
     const { path } = await context.params;
+    if (path.length === 2 && path[0] === 'cloud' && path[1] === 'open-research' && request.method === 'POST') {
+      const upstream = await localAiFetch('/research/open', { method: 'POST', signal: request.signal });
+      return new NextResponse(upstream.body, { status: upstream.status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+    }
     if (path.length === 1 && path[0] === 'updates' && request.method === 'GET') {
       return NextResponse.json(await checkLocalUpdate(process.env.PHYNITE_RELEASE_VERSION), { headers: { 'Cache-Control': 'no-store' } });
     }
@@ -37,7 +41,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
     // A device approval verifies an OAuth exchange and the owner at the
     // authenticated API. Reviewing multiple local snapshots can also take
     // longer than the normal single-request deadline.
-    const device = path.length === 3 && path[0] === 'cloud' && path[1] === 'google' && request.method === 'POST';
+    const device = path.length === 3 && path[0] === 'cloud' && ['google', 'monitor'].includes(path[1]) && request.method === 'POST';
     const snapshots = path.length === 2 && path[0] === 'sync' && ['review', 'confirm'].includes(path[1]) && request.method === 'POST';
     const stop = request.method === 'POST' && (path[0] === 'cloud' && path[1] === 'logout' || path[0] === 'sync' && path[2] === 'disable');
     const upstream = await backendFetch(`/__local/${path.join('/')}${request.nextUrl.search}`, accessTokenFrom(request), {

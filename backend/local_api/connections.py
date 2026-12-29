@@ -15,6 +15,7 @@ from .cloud_client import CloudClient, CloudError
 from .cloud_compute import CloudCompute
 from .gateway import GatewayRegistry
 from .snapshots import build_project_snapshot
+from .research_monitor import ResearchMonitor, profile_id
 from .sync import SyncEngine, SyncStore
 from .vault import CredentialVault
 
@@ -37,6 +38,10 @@ class DesktopConnections:
         self.store = SyncStore(self.root)
         config = cloud_config or {"apiOrigin": os.environ.get("PHYNITE_CLOUD_API_URL", ""), "region": os.environ.get("PHYNITE_CLOUD_AWS_REGION", ""), "clientId": os.environ.get("PHYNITE_CLOUD_COGNITO_CLIENT_ID", "")}
         self.cloud = CloudClient(self.vault, config["apiOrigin"], region=config["region"], client_id=config["clientId"], on_expired=self._expired) if all(config.get(key) for key in ("apiOrigin", "region", "clientId")) else None
+        device = profile_id(self.root)
+        self.monitor = ResearchMonitor(services, device) if device else None
+        if self.cloud:
+            self.cloud.google.research = bool(self.monitor)
         self.sync = SyncEngine(self.store, self.cloud, stopping=self._stopping) if self.cloud else None
         self.compute = CloudCompute(self.root, self.cloud) if self.cloud else None
         self.closed = threading.Event()
@@ -45,7 +50,9 @@ class DesktopConnections:
         self.stop_lock = threading.Lock()
         self.stops: dict[object, tuple[str, str | None]] = {}
         self.reconnect_required = False
-        self.state_path = self.root / "cloud-connection.json"
+        # Never auto-resume a pre-Research connection or consume its outbox.
+        # The old state file, keychain entry and snapshots remain untouched.
+        self.state_path = self.root / ("research-connection.json" if self.monitor else "cloud-connection-v2.json")
         self.resume_account: str | None = None
         self.resume_attempt = 0.0
         if self.state_path.exists():
@@ -55,6 +62,8 @@ class DesktopConnections:
                 self.resume_account = value["account"]
 
     def _expired(self) -> None:
+        if self.monitor:
+            self.monitor.pause()
         self._save_account(None, reconnect=True)
 
     def _save_account(self, account: str | None, *, reconnect: bool = False) -> None:
@@ -74,13 +83,16 @@ class DesktopConnections:
         status = self.cloud.status()
         if not self.cloud.account or not status["connected"]:
             raise CloudError(401, "CLOUD_LOGIN_REQUIRED", "Sign in to Phynite Cloud to use this connection. Local work remains available.")
-        if _dashboard_only(status):
+        if self.monitor or _dashboard_only(status):
             raise CloudError(403, "CLOUD_ACCESS_REQUIRED", "Cloud sync and compute are not available for this account.")
         return self.cloud, self.cloud.account
 
     def cloud_status(self) -> dict[str, Any]:
         state = self.cloud.status() if self.cloud else {"connected": False, "accountId": None, "credentialStorage": "os-keychain" if self.vault.persistent else "session-only"}
-        return {**state, "reconnectRequired": self.reconnect_required, "configured": self.cloud is not None, "authenticated": state["connected"], "account": state.get("user", {}).get("email") if state.get("user") else state.get("accountId"), "persistent": self.vault.persistent}
+        if self.monitor and state.get("user"):
+            user = state["user"]
+            state["user"] = {**user, "spaces": [{"id": space["id"], "name": space["name"]} for space in user["spaces"]]}
+        return {**state, "research": self.monitor is not None, "reconnectRequired": self.reconnect_required, "configured": self.cloud is not None, "authenticated": state["connected"], "account": state.get("user", {}).get("email") if state.get("user") else state.get("accountId"), "persistent": self.vault.persistent}
 
     def gateway_status(self) -> dict[str, Any]:
         state = self.gateway.status()
@@ -178,7 +190,7 @@ class DesktopConnections:
             self.thread.start()
 
     def _run(self) -> None:
-        while not self.closed.wait(5):
+        while not self.closed.wait(2 if self.monitor else 5):
             try:
                 self.tick()
             except Exception:
@@ -193,6 +205,10 @@ class DesktopConnections:
             if not self.cloud.account and self.resume_account and not self.cloud.google.current() and time.time() - self.resume_attempt >= 60:
                 self.resume_attempt = time.time()
                 self.cloud.resume(self.resume_account)
+            if self.monitor:
+                if self.cloud.account and not self._stopping(self.cloud.account):
+                    self.monitor.tick(self.cloud, self.cloud.account)
+                return
             if not self.cloud.account or _dashboard_only(self.cloud.status()):
                 return
             account = self.cloud.account
@@ -341,6 +357,14 @@ class DesktopConnections:
     def _handle(self, method: str, path: str, payload: dict[str, Any], query: dict[str, str], internal: bool) -> dict[str, Any]:
         if path == "/__local/cloud" and method == "GET":
             return self.cloud_status()
+        if path.startswith("/__local/cloud/monitor"):
+            if not self.monitor or not self.cloud or not self.cloud.account:
+                raise CloudError(403, "RESEARCH_REQUIRED", "Connect your Research workspace first.")
+            if method == "GET" and path == "/__local/cloud/monitor":
+                return self.monitor.status()
+            if method == "POST" and path in {"/__local/cloud/monitor/" + action for action in ("review", "confirm", "stop")}:
+                return self.monitor.action(self.cloud, self.cloud.account, path.split("/")[-1], payload)
+            raise CloudError(404, "NOT_FOUND", "Unknown monitoring action.")
         if method == "POST" and path == "/__local/cloud/google/access":
             if not self.cloud or not self.cloud.account or payload.get("accountId") != self.cloud.account:
                 raise CloudError(409, "CLOUD_ACCOUNT_CHANGED", "The connected account changed. Refresh settings.")
@@ -355,15 +379,28 @@ class DesktopConnections:
                 return self.cloud.google.start()
             status = self.cloud.finish_google(payload.get("userCode"), cancel=path.endswith("/cancel"))
             if status == "approved":
+                if self.monitor:
+                    try:
+                        self.monitor.bind(self.cloud.account)
+                        # A fresh device approval, including a session-only
+                        # restart, always requires a new monitoring review.
+                        self.monitor.pause()
+                    except Exception:
+                        self.cloud.logout()
+                        raise
                 self._save_account(self.cloud.account)
             return {"status": status}
         if path == "/__local/cloud/login" and method == "POST":
+            if self.monitor:
+                raise CloudError(403, "RESEARCH_ONLY", "Use Google to sign in to Research.")
             if not self.cloud:
                 raise CloudError(503, "CLOUD_NOT_CONFIGURED", "Phynite Cloud connection is not configured in this build.")
             self.cloud.login(payload.get("identifier"), payload.get("password"))
             self._save_account(self.cloud.account)
             return self.cloud_status()
         if path == "/__local/cloud/logout" and method == "POST":
+            if self.monitor:
+                self.monitor.pause()
             self.resume_account = None
             self._save_account(None)
             result = self.cloud.logout() if self.cloud else {"connected": False}

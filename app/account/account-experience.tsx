@@ -126,6 +126,16 @@ export function AccountExperience({ section = 'profile' }: { section?: AccountSe
 function AccountOverview({ session, cloudAccount }: { session: NonNullable<ReturnType<typeof useSession>['session']>; cloudAccount?: string }) {
   const { t } = useLocale();
   const local = session.mode === 'local';
+  if (local && session.cloud?.research) {
+    return <SettingsSection id="account-billing" title={t('Billing', 'Tagihan')}>
+      <SettingsRow title={t('Quanta and storage', 'Quanta dan penyimpanan')}
+        description={t('Check your Personal balance in Research.', 'Lihat saldo Personal Anda di Research.')}>
+        <a className="lab-button" href="https://research.phynitelab.com/research#personal/billing" target="_blank" rel="noreferrer">
+          {t('Open billing', 'Buka billing')}
+        </a>
+      </SettingsRow>
+    </SettingsSection>;
+  }
   return <>
     <SettingsSection id="account-identity" title={t('Phynite account', 'Akun Phynite')} description={local ? t('The local workspace identity is independent from an optional Phynite Cloud login.', 'Identitas workspace lokal terpisah dari login Phynite Cloud yang bersifat opsional.') : t('Your signed-in Phynite Cloud account and workspace access.', 'Akun Phynite Cloud yang sedang masuk dan akses workspace Anda.')}>
       <SettingsRow title={local ? t('Cloud connection', 'Koneksi cloud') : t('Signed-in account', 'Akun yang sedang masuk')} description={local ? (cloudAccount ? t(`Connected as ${cloudAccount}. Local projects remain local until Cloud Sync is enabled per project.`, `Terhubung sebagai ${cloudAccount}. Project lokal tetap lokal sampai Cloud Sync diaktifkan per project.`) : t('No Phynite Cloud account is connected. You can still use local projects and compute.', 'Belum ada akun Phynite Cloud yang terhubung. Project dan compute lokal tetap dapat digunakan.')) : session.user.email}>
