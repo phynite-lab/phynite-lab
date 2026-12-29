@@ -2,9 +2,13 @@
 from __future__ import annotations
 
 import io
+import importlib
 import json
+import os
 from pathlib import Path
+import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import Mock, patch
 
@@ -12,6 +16,7 @@ from backend.local_api.cloud_client import CloudError
 from backend.local_api.connections import DesktopConnections
 from backend.local_api.domain.api import PhyniteApi
 from backend.local_api.domain.phynite_core import ApiError, owner_partition
+from backend.local_api.scheduler import ResourceScheduler
 from backend.local_api.services import LocalServices
 from backend.tests import test_local_google as google
 
@@ -146,7 +151,10 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(len(self.reports), 1)
         self.services.update_item(self.owner, "MD_SIMULATION", "run_0", {"progress": 24})
         self.app.tick()
-        self.assertEqual(self.reports[-1]["projects"][0]["runs"][0]["progress"], 24)
+        self.assertEqual(len(self.reports), 1)
+        self.services.update_item(self.owner, "MD_SIMULATION", "run_0", {"updatedAt": "2026-11-04T08:02:20Z"})
+        self.app.tick()
+        self.assertEqual(self.reports[-1]["projects"][0]["runs"][0]["elapsedSeconds"], 20)
         self.assertGreater(self.reports[-1]["sequence"], report["sequence"])
         with patch("backend.local_api.research_monitor.time.monotonic", return_value=10**12):
             self.app.tick()
@@ -157,6 +165,74 @@ class ResearchTests(unittest.TestCase):
         self.app.tick()
         self.assertEqual(self.reports[-1]["projects"], [])
         self.assertFalse(self.app.monitor.status()["shares"])
+
+    def test_no_phase_estimate_or_synthetic_terminal_percentage(self):
+        self.login()
+        phases = [("QUEUED", 0), ("RUNNING", 12), ("RUNNING", 35), ("RUNNING", 95),
+                  ("CANCELLED", 100), ("FAILED", 100), ("COMPLETED", 100)]
+        for index, (status, progress) in enumerate(phases):
+            name = f"qe_{index}"
+            self.services.put_item({"PK": owner_partition(self.owner), "SK": "CALCULATION#" + name,
+                                    "id": name, "entityType": "CALCULATION", "ownerId": self.owner,
+                                    "projectId": self.project, "status": status, "computeBackend": "LOCAL_MAC",
+                                    "progress": progress, "logTail": "Solver step 5/10"})
+        self.app.monitor.running_processes = lambda: {"qe_2": time.time()}
+        self.confirm()
+        runs = self.reports[-1]["projects"][0]["runs"]
+        self.assertEqual(len(runs), len(phases))
+        self.assertTrue(all("progress" not in run for run in runs))
+
+    def test_elapsed_and_measured_analysis_progress_require_a_live_runner(self):
+        self.login()
+        self.services.put_item({"PK": owner_partition(self.owner), "SK": "MD_ANALYSIS#frames", "id": "frames",
+                                "ownerId": self.owner, "projectId": self.project, "entityType": "MD_ANALYSIS",
+                                "status": "RUNNING", "computeBackend": "LOCAL_MAC", "progress": 35,
+                                "startedAt": "2026-11-04T08:00:00Z", "updatedAt": "2026-11-04T08:00:01Z"})
+        work = self.root / "work" / "worker-1" / "frames"
+        work.mkdir(parents=True)
+        # Exercise the runner callback without importing OVITO or generating results.
+        with patch.dict(sys.modules, {"backend.md_local.analysis_engine": Mock()}):
+            runner = importlib.import_module("backend.md_local.analysis_runner")
+            with patch.object(runner, "WORK", work):
+                runner.frame_counter()(3, 8, 14)
+        counter = work / ".analysis-frames"
+        created = counter.stat().st_mtime - 1
+        self.app.monitor.running_processes = lambda: {"frames": created}
+        def latest():
+            return self.reports[-1]["projects"][0]["runs"][0]
+        with patch("backend.local_api.research_monitor.utc_now", return_value="2026-11-04T08:00:30Z"):
+            self.confirm()
+            self.assertEqual(latest()["progress"], 37.5)
+            self.assertEqual(latest()["elapsedSeconds"], 30)
+            self.assertNotIn("3/8", json.dumps(self.reports))
+            for data in ("4/0", "2/1", "PRIVATE", "0/0"):
+                counter.write_text(data)
+                self.app.tick()
+                self.assertNotIn("progress", latest())
+            counter.write_text("1/5")
+            os.utime(counter, (created - 5, created - 5))
+            self.app.tick()
+            self.assertNotIn("progress", latest())
+            counter.write_text("4/5")
+            self.app.monitor.running_processes = dict
+            self.app.tick()
+            self.assertNotIn("progress", latest())
+            self.assertEqual(latest()["elapsedSeconds"], 1)
+
+    def test_scheduler_rejects_stale_pid_for_elapsed_time(self):
+        with ResourceScheduler(self.root) as scheduler:
+            scheduler.reserve("fixture")
+            self.assertEqual(scheduler.running_processes(), {})
+            import psutil
+            process = psutil.Process()
+            with scheduler._db() as db:
+                db.execute("UPDATE jobs SET pid=?,created=?", (os.getpid(), process.create_time() - 60))
+            self.assertEqual(scheduler.running_processes(), {})
+            with scheduler._db() as db:
+                db.execute("UPDATE jobs SET created=?", (process.create_time(),))
+            self.assertEqual(scheduler.running_processes(), {"fixture": process.create_time()})
+            scheduler.release("fixture", "completed")
+            self.assertEqual(scheduler.running_processes(), {})
 
     def test_session_only_restart_needs_fresh_consent(self):
         self.login()

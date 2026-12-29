@@ -172,6 +172,12 @@ class ResourceScheduler:
         value["memoryMiB"] = value.pop("memory")
         return value
 
+    def running_processes(self) -> dict[str, float]:
+        """Creation times for jobs with a matching live native process."""
+        with self._db() as db:
+            rows = db.execute("SELECT id,pid,created FROM jobs WHERE status='running' AND pid IS NOT NULL").fetchall()
+        return {row["id"]: row["created"] for row in rows if self._process(dict(row)) is not None}
+
     def attach(self, job_id: str, pid: int) -> None:
         if type(pid) is not int or pid <= 1 or pid == os.getpid():
             raise ResourceError("A solver process must be a separate child with a valid PID.")

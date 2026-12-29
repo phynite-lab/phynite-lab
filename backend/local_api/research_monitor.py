@@ -3,17 +3,17 @@ from __future__ import annotations
 
 from contextlib import closing
 from datetime import datetime
-from decimal import Decimal
 import json
-import math
+import os
 from pathlib import Path
 import re
 import secrets
+import stat
 import time
-from typing import Any
+from typing import Any, Callable
 
 from .cloud_client import CloudClient, CloudError
-from .domain.phynite_core import owner_partition, utc_now
+from .domain.phynite_core import ApiError, owner_partition, utc_now
 from .sqlite_store import unpack
 
 
@@ -42,7 +42,32 @@ def _timestamp(value: Any) -> str | None:
     return None
 
 
-def _run(item: dict, kind: str) -> dict | None:
+def _frame_progress(root: Path, job_id: str, created: float) -> float | None:
+    """Read only the current trajectory runner's small, atomic frame counter."""
+    from .result_recovery import workspace
+
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", job_id):
+        return None
+    try:
+        path = workspace(root, job_id) / ".analysis-frames"
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_mtime < created or info.st_size > 24:
+                return None
+            counts = re.fullmatch(rb"([0-9]{1,10})/([0-9]{1,10})", os.read(fd, 25))
+        finally:
+            os.close(fd)
+    except (ApiError, OSError):
+        return None
+    if counts:
+        completed, total = map(int, counts.groups())
+        if 0 < completed <= total:
+            return 100 * completed / total
+    return None
+
+
+def _run(item: dict, kind: str, root: Path, processes: dict[str, float]) -> dict | None:
     status = item.get("status")
     if status not in ACTIVE | TERMINAL:
         return None
@@ -51,10 +76,17 @@ def _run(item: dict, kind: str) -> dict | None:
     for field in ("startedAt", "createdAt", "updatedAt", "completedAt"):
         if stamp := _timestamp(item.get(field)):
             result["finishedAt" if field == "completedAt" else field] = stamp
-    progress = item.get("progress")
-    if type(progress) in (Decimal, int, float) and math.isfinite(progress) and 0 <= progress <= 100:
-        result["progress"] = float(progress)
     start, end = result.get("startedAt"), result.get("finishedAt") or result.get("updatedAt")
+    # Generic progress is a UI phase estimate, including 12 at claim and
+    # 100 on failure/cancellation. Never transmit it as a solver measurement.
+    created = processes.get(item["id"])
+    if (status == "RUNNING" and created is not None and item.get("computeBackend") == "LOCAL_MAC"
+            and not item.get("executionAffinity") and not result.get("finishedAt")):
+        end = utc_now()
+        if kind == "MD_ANALYSIS":
+            progress = _frame_progress(root, item["id"], created)
+            if progress is not None:
+                result["progress"] = progress
     if start and end:
         seconds = (datetime.fromisoformat(end.replace("Z", "+00:00")) -
                    datetime.fromisoformat(start.replace("Z", "+00:00"))).total_seconds()
@@ -67,7 +99,7 @@ def _size(value: Any) -> int:
     return len(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode())
 
 
-def selected_projects(services: Any, selected: list[str]) -> list[dict]:
+def selected_projects(services: Any, selected: list[str], processes: dict[str, float] | None = None) -> list[dict]:
     """Use a single read transaction. Do not scan unrelated notes and structures."""
     if not selected:
         return []
@@ -92,7 +124,7 @@ def selected_projects(services: Any, selected: list[str]) -> list[dict]:
                 item = unpack(row[0])
                 if item.get("ownerId") != owner or item.get("projectId") not in projects:
                     continue
-                run = _run(item, kind)
+                run = _run(item, kind, services.data_dir, processes or {})
                 if run:
                     candidates.append((item["projectId"], run))
     # Prioritize active runs and recent history under the hosted snapshot limits.
@@ -116,6 +148,7 @@ class ResearchMonitor:
         self.review: dict | None = None
         self.sent: dict[str, tuple[float, list]] = {}
         self.errors: dict[str, str] = {}
+        self.running_processes: Callable[[], dict[str, float]] = dict
 
     def save(self, **fields: Any) -> None:
         updated = {**self.saved, **fields}
@@ -190,6 +223,7 @@ class ResearchMonitor:
     def tick(self, cloud: CloudClient, account: str) -> None:
         self.bind(account)
         memberships = {row["id"]: row["membership"] for row in cloud.status()["user"]["spaces"]}
+        processes = None
         for key, share in list(self.saved["shares"].items()):
             if cloud.account != account:
                 return
@@ -198,7 +232,9 @@ class ResearchMonitor:
             if memberships.get(key) != share["membership"]:
                 self.save(shares={**self.saved["shares"], key: {**share, "paused": True}})
                 continue
-            projects = selected_projects(self.services, share["projects"])
+            if share["projects"] and processes is None:
+                processes = self.running_processes()
+            projects = selected_projects(self.services, share["projects"], processes)
             previous, latest = self.sent.get(key, (0, None))
             if projects == latest and time.monotonic() - previous < 30:
                 continue

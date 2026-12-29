@@ -102,6 +102,8 @@ class DesktopApplication:
 
             self.services.discovery_runtime = self.runtime
             self.scheduler = ResourceScheduler(self.data_dir)
+            if self.connections.monitor:
+                self.connections.monitor.running_processes = self.scheduler.running_processes
 
     def worker_job(self, headers, job_id: str) -> dict:
         if not hmac.compare_digest(headers.get('X-Phynite-Worker-Token', ''), self.services.worker_token):

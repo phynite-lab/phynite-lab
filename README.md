@@ -199,6 +199,11 @@ The profile is bound to the first Research identity you connect. For a different
 identity, add `--data-dir` with an empty directory. Legacy sync queues and old
 cloud balances are separate. Research does not resume those transfers.
 
+Elapsed time advances while the scheduler verifies the active local process.
+Otherwise it reflects the last reported timestamp. Local MD trajectory analysis
+reports the percentage of selected frames processed. Jobs without a measured
+progress signal show their status and timing only.
+
 To use AI, install the official Codex, Claude Code or Antigravity CLI and connect
 your own provider account. This is separate from Cloud login. See
 [AI provider setup](https://phynitelab.com/guide/ai-providers) and the
