@@ -9,7 +9,7 @@ export const SESSION_EVENT = "phynite:session-change";
 
 export type PhyniteSession = {
   mode?: 'local';
-  cloud?: { authenticated: boolean; account?: string };
+  cloud?: { authenticated: boolean; account?: string; accountId?: string };
   user: {
     id: string;
     email: string;
@@ -43,7 +43,7 @@ export function subscribeToSession(listener: () => void) {
   return () => window.removeEventListener(SESSION_EVENT, changed);
 }
 
-export async function signOut(options: { mode?: PhyniteSession['mode'] } = {}) {
+export async function signOut(options: { mode?: PhyniteSession['mode']; accountId?: string } = {}) {
   // A local workspace is already authenticated by its loopback launcher. Its
   // sign-out action only disconnects the optional Phynite Cloud account; it
   // must not redirect to the hosted login page or invalidate local storage.
@@ -53,7 +53,7 @@ export async function signOut(options: { mode?: PhyniteSession['mode'] } = {}) {
     method: "POST",
     credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({}),
+    body: JSON.stringify(local && options.accountId ? { accountId: options.accountId } : {}),
   });
   const result = await response.json() as { signedOut?: boolean; connected?: boolean } | null;
   const acknowledged = local ? result?.connected === false : result?.signedOut === true;

@@ -22,6 +22,12 @@ from backend.local_api.domain.phynite_core import ApiError, response
 from backend.local_api.domain.project_sync import canonical
 
 
+def _dashboard_only(status: dict[str, Any]) -> bool:
+    # A cached native account can have paid compute without a pilot grant.
+    # Only the federated identity endpoint uses this flag as an access gate.
+    return status.get("provider") == "google" and (status.get("user") or {}).get("pilotAccess") is not True
+
+
 class DesktopConnections:
     def __init__(self, data_dir: Path, services: Any, *, cloud_config: dict[str, str] | None = None):
         self.root = Path(data_dir).resolve()
@@ -30,40 +36,51 @@ class DesktopConnections:
         self.gateway = GatewayRegistry(self.root, self.vault)
         self.store = SyncStore(self.root)
         config = cloud_config or {"apiOrigin": os.environ.get("PHYNITE_CLOUD_API_URL", ""), "region": os.environ.get("PHYNITE_CLOUD_AWS_REGION", ""), "clientId": os.environ.get("PHYNITE_CLOUD_COGNITO_CLIENT_ID", "")}
-        self.cloud = CloudClient(self.vault, config["apiOrigin"], region=config["region"], client_id=config["clientId"]) if all(config.get(key) for key in ("apiOrigin", "region", "clientId")) else None
-        self.sync = SyncEngine(self.store, self.cloud) if self.cloud else None
+        self.cloud = CloudClient(self.vault, config["apiOrigin"], region=config["region"], client_id=config["clientId"], on_expired=self._expired) if all(config.get(key) for key in ("apiOrigin", "region", "clientId")) else None
+        self.sync = SyncEngine(self.store, self.cloud, stopping=self._stopping) if self.cloud else None
         self.compute = CloudCompute(self.root, self.cloud) if self.cloud else None
         self.closed = threading.Event()
         self.thread: threading.Thread | None = None
         self.lock = threading.RLock()
+        self.stop_lock = threading.Lock()
+        self.stops: dict[object, tuple[str, str | None]] = {}
+        self.reconnect_required = False
         self.state_path = self.root / "cloud-connection.json"
         self.resume_account: str | None = None
         self.resume_attempt = 0.0
         if self.state_path.exists():
             value = json.loads(self.state_path.read_text())
-            if isinstance(value.get("account"), str) and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", value["account"]):
+            self.reconnect_required = value.get("reconnectRequired") is True
+            if not self.reconnect_required and isinstance(value.get("account"), str) and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", value["account"]):
                 self.resume_account = value["account"]
 
-    def _save_account(self, account: str | None) -> None:
+    def _expired(self) -> None:
+        self._save_account(None, reconnect=True)
+
+    def _save_account(self, account: str | None, *, reconnect: bool = False) -> None:
         temporary = self.state_path.with_suffix(".tmp")
         with temporary.open("w") as handle:
-            json.dump({"account": account}, handle)
+            json.dump({"account": account, **({"reconnectRequired": True} if reconnect else {})}, handle)
             handle.flush()
             os.fsync(handle.fileno())
         temporary.chmod(0o600)
         os.replace(temporary, self.state_path)
         self.resume_account = account
+        self.reconnect_required = reconnect
 
     def _connected(self) -> tuple[CloudClient, str]:
         if not self.cloud:
             raise CloudError(503, "CLOUD_NOT_CONFIGURED", "This build needs its Phynite Cloud service configuration before connecting.")
-        if not self.cloud.account or not self.cloud.status()["connected"]:
+        status = self.cloud.status()
+        if not self.cloud.account or not status["connected"]:
             raise CloudError(401, "CLOUD_LOGIN_REQUIRED", "Sign in to Phynite Cloud to use this connection. Local work remains available.")
+        if _dashboard_only(status):
+            raise CloudError(403, "CLOUD_ACCESS_REQUIRED", "Cloud sync and compute are not available for this account.")
         return self.cloud, self.cloud.account
 
     def cloud_status(self) -> dict[str, Any]:
         state = self.cloud.status() if self.cloud else {"connected": False, "accountId": None, "credentialStorage": "os-keychain" if self.vault.persistent else "session-only"}
-        return {**state, "configured": self.cloud is not None, "authenticated": state["connected"], "account": state.get("user", {}).get("email") if state.get("user") else state.get("accountId"), "persistent": self.vault.persistent}
+        return {**state, "reconnectRequired": self.reconnect_required, "configured": self.cloud is not None, "authenticated": state["connected"], "account": state.get("user", {}).get("email") if state.get("user") else state.get("accountId"), "persistent": self.vault.persistent}
 
     def gateway_status(self) -> dict[str, Any]:
         state = self.gateway.status()
@@ -173,14 +190,16 @@ class DesktopConnections:
         with self.lock:
             if not self.cloud or not self.sync:
                 return
-            if not self.cloud.account and self.resume_account and time.time() - self.resume_attempt >= 60:
+            if not self.cloud.account and self.resume_account and not self.cloud.google.current() and time.time() - self.resume_attempt >= 60:
                 self.resume_attempt = time.time()
                 self.cloud.resume(self.resume_account)
-            if not self.cloud.account:
+            if not self.cloud.account or _dashboard_only(self.cloud.status()):
                 return
             account = self.cloud.account
             for mapping in self.store.list(account):
-                if self.closed.is_set() or not mapping["enabled"] or mapping["state"] == "conflict":
+                if self.cloud.account != account or self._stopping(account):
+                    return
+                if not mapping["enabled"] or mapping["state"] == "conflict":
                     continue
                 project_id = mapping["project"]
                 try:
@@ -207,18 +226,114 @@ class DesktopConnections:
                         head = self.cloud.request(account, "GET", f"/v1/sync/projects/{mapping['remote']}/head")
                         if head["revision"] != mapping["revision"]:
                             self.sync.pull(account, project_id, lambda value, paths: self._apply_clean(account, project_id, digest, value, paths))
+                        elif mapping["state"] != "synced" and not self.store.pending(account, project_id):
+                            self.store.mark(account, project_id, "synced")
                 except CloudError as exc:
-                    if exc.code != "SYNC_PROJECT_BUSY":
-                        self.store.mark(account, project_id, "conflict" if exc.code == "SYNC_CONFLICT" else "error", str(exc))
+                    state = {"SYNC_CONFLICT": "conflict", "SYNC_PROJECT_BUSY": "pending", "SYNC_PAUSED": "pending",
+                             "CLOUD_UNAVAILABLE": "offline", "CLOUD_UPLOAD_FAILED": "offline",
+                             "CLOUD_DOWNLOAD_FAILED": "offline"}.get(exc.code, "quota" if "QUOTA" in exc.code else "error")
+                    self.store.mark(account, project_id, "pending" if self.reconnect_required else state, str(exc))
+
+    @staticmethod
+    def _capacity(cloud: CloudClient, account: str) -> dict[str, Any]:
+        storage = cloud.request(account, "GET", "/v1/account/usage")["usage"]["storage"]
+        limit = storage.get("cloudQuotaBytes", storage.get("researchQuotaBytes"))
+        capacity = {**storage, "limitBytes": limit}
+        if type(limit) is int:
+            capacity["availableBytes"] = max(0, limit - int(storage.get("bytes", 0)) - int(storage.get("uploadReservedBytes", 0)))
+        return capacity
+
+    @staticmethod
+    def _preview(project_id: str, snapshot: dict[str, Any], mapping: dict[str, Any], chunks: dict[str, int]) -> dict[str, Any]:
+        artifacts = snapshot["artifacts"]
+        raw = canonical(snapshot)
+        digest = hashlib.sha256(raw).hexdigest()
+        unchanged = mapping.get("sha256") == digest
+        transfer = 0
+        # An acknowledged snapshot resumes with a head check. For changed
+        # projects count each distinct chunk once across this owner's selection.
+        # The server may already hold additional chunks, so this is an upper bound.
+        if not unchanged:
+            for item in artifacts:
+                sha, size = item["sha256"], item["sizeBytes"]
+                if sha not in chunks:
+                    chunks[sha] = size
+                    transfer += size
+                elif chunks[sha] != size:
+                    raise CloudError(409, "SYNC_LOCAL_INTEGRITY", "A shared transfer chunk has inconsistent sizes.")
+        return {"projectId": project_id, "snapshotSha256": digest, "artifactCount": len(artifacts),
+                "transferBytes": transfer, "metadataBytes": 0 if unchanged else len(raw), "unchanged": unchanged,
+                "missingAssets": snapshot["document"].get("missingAssets", []),
+                "scope": "Project configuration, inputs, conversations and completed results. A complete local copy is retained."}
+
+    def _review(self, cloud: CloudClient, account: str, selection: Any, *, confirm: bool) -> dict[str, Any]:
+        if not isinstance(selection, list) or not selection:
+            raise CloudError(400, "SYNC_SELECTION_REQUIRED", "Select at least one project to review.")
+        previews, staged = {}, {}
+        chunks: dict[str, int] = {}
+        for item in selection:
+            project = item.get("projectId") if isinstance(item, dict) else None
+            if not isinstance(project, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", project) or project in previews:
+                raise CloudError(400, "SYNC_SELECTION_INVALID", "Choose each project only once.")
+            mapping = self.store.status(account, project)
+            if mapping["enabled"]:
+                raise CloudError(409, "SYNC_MAPPING_CHANGED", "Sync settings changed. Review the selected projects again.")
+            snapshot, sources = self.build(project)
+            previews[project] = self._preview(project, snapshot, mapping, chunks)
+            if confirm:
+                if item.get("confirmSha256") != previews[project]["snapshotSha256"]:
+                    raise CloudError(409, "SYNC_CONFIRMATION_REQUIRED", "A project changed. Review the selection again before uploading.")
+                staged[project] = self.store.stage_snapshot(project, snapshot, sources)
+        capacity = self._capacity(cloud, account)
+        total = sum(row["transferBytes"] + row["metadataBytes"] for row in previews.values())
+        if confirm:
+            if capacity.get("availableBytes") is not None and total > capacity["availableBytes"]:
+                raise CloudError(409, "SYNC_QUOTA", "The selection exceeds the available storage. Select fewer projects.")
+            self.store.enable_reviewed(account, staged)
+        return {"accountId": account, "projects": list(previews.values()), "totalBytes": total, "cloudStorage": capacity}
 
     def close(self) -> None:
         self.closed.set()
         if self.thread:
             self.thread.join(timeout=2)
 
-    def handle(self, method: str, path: str, payload: dict[str, Any], query: dict[str, str] | None = None, *, internal: bool = False) -> dict[str, Any]:
+    def _stopping(self, account: str, project: str | None = None) -> bool:
+        # The transfer itself holds self.lock. This independent, short-lived
+        # lock lets a waiting stop request interrupt it at a safe boundary.
+        with self.stop_lock:
+            return self.closed.is_set() or any(
+                owner == account and (project is None or target is None or target == project)
+                for owner, target in self.stops.values()
+            )
+
+    @contextmanager
+    def _serialized(self, method: str, path: str, payload: dict[str, Any]):
+        disable = re.fullmatch(r"/__local/sync/([A-Za-z0-9_-]{1,100})/disable", path)
+        if method != "POST" or not self.cloud or (not disable and path != "/__local/cloud/logout"):
+            with self.lock:
+                yield
+            return
+        account = self.cloud.account
+        # Legacy sign-out sends an empty body. Bind it to the account that
+        # was connected at entry and recheck after waiting for the lock.
+        if payload.get("accountId", account) != account:
+            raise CloudError(409, "CLOUD_ACCOUNT_CHANGED", "The connected account changed. Refresh settings.")
+        ticket = object()
+        if account and (not disable or payload.get("accountId") == account):
+            with self.stop_lock:
+                self.stops[ticket] = (account, disable.group(1) if disable else None)
         try:
             with self.lock:
+                if self.cloud.account != account:
+                    raise CloudError(409, "CLOUD_ACCOUNT_CHANGED", "The connected account changed. Refresh settings.")
+                yield
+        finally:
+            with self.stop_lock:
+                self.stops.pop(ticket, None)
+
+    def handle(self, method: str, path: str, payload: dict[str, Any], query: dict[str, str] | None = None, *, internal: bool = False) -> dict[str, Any]:
+        try:
+            with self._serialized(method, path, payload):
                 return response(200, self._handle(method, path, payload, query or {}, internal))
         except CloudError as exc:
             raise ApiError(exc.status, str(exc), exc.code) from None
@@ -226,6 +341,22 @@ class DesktopConnections:
     def _handle(self, method: str, path: str, payload: dict[str, Any], query: dict[str, str], internal: bool) -> dict[str, Any]:
         if path == "/__local/cloud" and method == "GET":
             return self.cloud_status()
+        if method == "POST" and path == "/__local/cloud/google/access":
+            if not self.cloud or not self.cloud.account or payload.get("accountId") != self.cloud.account:
+                raise CloudError(409, "CLOUD_ACCOUNT_CHANGED", "The connected account changed. Refresh settings.")
+            self.cloud.refresh_access(self.cloud.account)
+            return self.cloud_status()
+        if method == "POST" and path in {"/__local/cloud/google/start", "/__local/cloud/google/status", "/__local/cloud/google/cancel"}:
+            if not self.cloud:
+                raise CloudError(503, "CLOUD_NOT_CONFIGURED", "Phynite Cloud connection is not configured in this build.")
+            if self.cloud.account:
+                raise CloudError(409, "CLOUD_CONNECTED", "Sign out before connecting a different account.")
+            if path.endswith("/start"):
+                return self.cloud.google.start()
+            status = self.cloud.finish_google(payload.get("userCode"), cancel=path.endswith("/cancel"))
+            if status == "approved":
+                self._save_account(self.cloud.account)
+            return {"status": status}
         if path == "/__local/cloud/login" and method == "POST":
             if not self.cloud:
                 raise CloudError(503, "CLOUD_NOT_CONFIGURED", "Phynite Cloud connection is not configured in this build.")
@@ -258,27 +389,38 @@ class DesktopConnections:
             return self.gateway_status()
         if path == "/__local/sync" and method == "GET":
             cloud, account = self._connected()
-            return {"projects": self.store.list(account), "cloudProjects": cloud.request(account, "GET", "/v1/sync/projects")["projects"]}
+            inventory = {"accountId": account, "projects": self.store.list(account)}
+            try:
+                return {**inventory, "cloudProjects": cloud.request(account, "GET", "/v1/sync/projects")["projects"]}
+            except CloudError as exc:
+                if self.reconnect_required or exc.code == "CLOUD_ACCESS_REQUIRED":
+                    raise
+                return {**inventory, "cloudProjects": [], "error": str(exc)}
+        if method == "POST" and path in {"/__local/sync/review", "/__local/sync/confirm"}:
+            cloud, account = self._connected()
+            if payload.get("accountId") != account:
+                raise CloudError(409, "CLOUD_ACCOUNT_CHANGED", "The connected account changed. Review these projects again.")
+            return self._review(cloud, account, payload.get("projects"), confirm=path.endswith("/confirm"))
         match = re.fullmatch(r"/__local/sync/([A-Za-z0-9_-]{1,100})(?:/(preview|enable|disable|download|flush|resolve|restore))?", path)
         if match:
             cloud, account = self._connected()
             project_id, action = match.groups()
+            if method == "POST" and ("accountId" in payload or cloud.status().get("provider") == "google") and payload.get("accountId") != account:
+                raise CloudError(409, "CLOUD_ACCOUNT_CHANGED", "The connected account changed. Review this project again.")
             if method == "GET" and not action:
                 return self.store.status(account, project_id)
             if action == "preview" and method == "POST":
                 snapshot, _ = self.build(project_id)
-                storage = cloud.request(account, "GET", "/v1/account/usage")["usage"]["storage"]
-                limit = storage.get("cloudQuotaBytes", storage.get("researchQuotaBytes"))
-                capacity = {**storage, "limitBytes": limit}
-                if type(limit) is int:
-                    capacity["availableBytes"] = max(0, limit - int(storage.get("bytes", 0)) - int(storage.get("uploadReservedBytes", 0)))
-                return {"projectId": project_id, "snapshotSha256": hashlib.sha256(canonical(snapshot)).hexdigest(), "artifactCount": len(snapshot["artifacts"]), "transferBytes": sum({item["sha256"]: item["sizeBytes"] for item in snapshot["artifacts"]}.values()), "missingAssets": snapshot["document"]["missingAssets"], "cloudStorage": capacity, "scope": "Project configuration, inputs, conversations and completed results. A complete local copy is retained."}
+                preview = self._preview(project_id, snapshot, self.store.status(account, project_id), {})
+                return {**preview, "cloudStorage": self._capacity(cloud, account)}
             if action == "enable" and method == "POST":
+                if cloud.status().get("provider") == "google":
+                    self._review(cloud, account, [{"projectId": project_id, "confirmSha256": payload.get("confirmSha256")}], confirm=True)
+                    return self.store.status(account, project_id)
                 snapshot, sources = self.build(project_id)
                 if payload.get("confirmSha256") != hashlib.sha256(canonical(snapshot)).hexdigest():
                     raise CloudError(409, "SYNC_CONFIRMATION_REQUIRED", "Preview and confirm this project's upload scope before enabling Cloud Sync.")
-                self.store.enable(account, project_id)
-                self.store.enqueue(account, project_id, snapshot, sources)
+                self.store.enable_reviewed(account, {project_id: self.store.stage_snapshot(project_id, snapshot, sources)})
                 return self.store.status(account, project_id)
             if action == "disable" and method == "POST":
                 self.store.disable(account, project_id)

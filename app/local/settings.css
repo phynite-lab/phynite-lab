@@ -35,3 +35,9 @@
 .local-ai-provider-card > .settings-row { margin: 18px -20px -20px; border-top: 1px solid var(--line); }
 @media (max-width: 600px) { .local-ai-bridge-warning, .local-ai-provider-card > header, .local-cloud-login-card > header { align-items: stretch; flex-direction: column; } .local-ai-provider-status { width: fit-content; } .local-ai-bridge-warning .lab-button { align-self: flex-start; } .local-cloud-login-card { margin-inline: 12px; padding: 16px; } .local-cloud-login-form { padding-top: 16px; } }
 @media (max-width: 600px) { .local-settings-form { flex-direction: column; align-items: stretch; } .local-settings-form label { flex-basis: auto; } }
+.local-device-code { flex-basis: 100%; display: grid; gap: 8px; color: var(--muted-ink); font-size: 13px; }
+.local-device-code code { color: var(--ink); font-size: 22px; font-weight: 600; letter-spacing: .15em; user-select: all; }
+.local-sync-choice { display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: 13px; cursor: pointer; }
+.local-sync-choice input { width: 16px; height: 16px; accent-color: var(--accent); }
+.local-sync-review { display: grid; gap: 12px; overflow-wrap: anywhere; font-size: 13px; line-height: 1.55; border-color: var(--line); }
+.local-sync-review p { color: var(--muted-ink); }

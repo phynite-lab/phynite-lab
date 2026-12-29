@@ -102,7 +102,7 @@ export function AccountMenu({ session, variant = 'header', onNavigate }: { sessi
             setBusy(true);
             setError('');
             try {
-              await signOut({ mode: 'local' });
+              await signOut({ mode: 'local', accountId: session.cloud?.accountId });
               setOpen(false);
               onNavigate?.();
             } catch {
