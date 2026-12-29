@@ -182,6 +182,8 @@ class AiRuntime:
                         if row['id'] == item['id']:
                             item = updated
                     self.services.put_item(message, 'attribute_not_exists(PK)')
+                if monitor := getattr(self.services, 'research_monitor', None):
+                    monitor.index_prompt(conversation, message, item)
             else:
                 fail(405, 'This queue operation is not supported.')
             return response(200, {'message': clean(item)})
@@ -245,6 +247,8 @@ class AiRuntime:
                 self.ai.update(owner, kind, item, {'status': 'claimed', 'runId': run_id})
             if not self.services.get_item(owner, 'AI_MESSAGE#' + conversation['id'], message_id):
                 self.services.put_item(message, 'attribute_not_exists(PK)')
+        if monitor := getattr(self.services, 'research_monitor', None):
+            monitor.index_prompt(conversation, message, item)
         return {**self.ai.detail(owner, conversation), 'lease': lease}
 
     def finish(self, owner, conversation, run, status):

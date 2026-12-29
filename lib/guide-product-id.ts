@@ -6,7 +6,7 @@ export const productGuideSectionsId: GuideSection[] = [
     intro: 'Aplikasi npm publik adalah jalur local-first untuk menjalankan workspace, DFT, MD, dan analisis native di komputer Anda. Login Phynite, Docker, checkout source, dan Python global tidak diperlukan.',
     blocks: [
       { title: 'Instal dan jalankan', visuals: [{ kind: 'screenshot', src: '/docs/guide/onboarding-workspace-desktop-dark.png', alt: 'Workspace lokal Phynite Lab saat pertama dibuka', caption: 'Workspace lokal terbuka tanpa login Cloud.' }, { kind: 'icon', src: '/brand/phynite-mark-dark.png', alt: 'Logo Phynite Lab', caption: 'Launcher lokal membuka workspace di komputer Anda.' }], code: 'npm install -g phynite-lab@latest\nphynite-lab', paragraphs: [
-        'Paket publik saat ini adalah phynite-lab@{{LOCAL_NPM_VERSION}}. Gunakan Node.js dengan versi yang memenuhi {{NODE_REQUIREMENT}}. npm memasang launcher dan paket aplikasi native opsional yang sesuai dengan OS serta CPU.',
+        'Panduan ini membahas phynite-lab@{{LOCAL_NPM_VERSION}}. Gunakan Node.js dengan versi yang memenuhi {{NODE_REQUIREMENT}}. npm memasang launcher dan paket aplikasi native opsional yang sesuai dengan OS serta CPU.',
         'Pastikan optional dependencies npm tidak dinonaktifkan. Jika paket dipasang dengan --omit=optional atau paket platform dihapus, launcher menampilkan error runtime yang hilang dan tidak diam-diam memakai fixture development.',
         'Launcher mengikat layanan ke loopback, membuka browser, dan menyimpan workspace lokal di ~/.phynite-lab. Project serta runtime pengguna berada di luar direktori instalasi npm.',
       ] },
@@ -19,6 +19,7 @@ export const productGuideSectionsId: GuideSection[] = [
       { title: 'Perintah launcher dan identitas workspace', code: 'phynite-lab --no-open --port 3000 --data-dir /path/to/workspace\nphynite-lab status --data-dir /path/to/workspace\nphynite-lab doctor --data-dir /path/to/workspace\nphynite-lab stop --data-dir /path/to/workspace', paragraphs: [
         'Perintah biasa menjalankan service di foreground. --no-open mencetak URL loopback tanpa membuka browser. --port meminta port tertentu; bila sudah dipakai, launcher memilih port loopback yang tersedia dan mencetak origin aktual. --data-dir memberi setiap workspace database, project, runtime, dan log sendiri.',
         'status melaporkan instance sehat untuk data directory tersebut. stop meminta instance workspace berhenti dengan tertib. doctor memeriksa identitas distribusi, kesiapan service, path data, dan diagnosis startup. Menjalankan workspace yang sama lagi memakai instance sehat yang ada, bukan membuat duplikat.',
+        'Untuk pemantauan opsional di Research, jalankan phynite-lab --research dan buka Pengaturan → Akun. Pilih workspace dan proyek. Opsi Bagikan prompt baru awalnya nonaktif. Aktifkan hanya jika anggota sekarang dan mendatang boleh membaca prompt baru dari proyek tersebut. Konfirmasi pilihan untuk mulai berbagi. Chat sebelumnya, balasan AI dan lampiran tetap lokal.',
       ] },
       { title: 'Perbarui tanpa menghapus project', code: 'npm install -g phynite-lab@latest\nphynite-lab --version', steps: [
         'Selesaikan atau batalkan job aktif lalu hentikan instance.',

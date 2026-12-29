@@ -6,7 +6,7 @@ export const productGuideSections: GuideSection[] = [
     intro: 'The published npm app is the local-first path for running the workspace, native DFT, MD, and analysis on your computer. It does not require a Phynite login, Docker, a source checkout, or global Python.',
     blocks: [
       { title: 'Install and start', visuals: [{ kind: 'screenshot', src: '/docs/guide/onboarding-workspace-desktop-dark.png', alt: 'Phynite Lab local workspace on first launch', caption: 'The local workspace opens without a Cloud login.' }, { kind: 'icon', src: '/brand/phynite-mark-dark.png', alt: 'Phynite Lab mark', caption: 'The local launcher opens the workspace on your computer.' }], code: 'npm install -g phynite-lab@latest\nphynite-lab', paragraphs: [
-        'The current published package is phynite-lab@{{LOCAL_NPM_VERSION}}. Node.js version {{NODE_REQUIREMENT}} is required. npm installs the launcher and the matching optional native application package for the host OS and CPU.',
+        'This guide covers phynite-lab@{{LOCAL_NPM_VERSION}}. Node.js version {{NODE_REQUIREMENT}} is required. npm installs the launcher and the matching optional native application package for the host OS and CPU.',
         'Keep npm optional dependencies enabled. If a package manager was configured with --omit=optional or the selected platform package was removed, the launcher reports a missing runtime instead of silently using a development fixture.',
         'The launcher binds services to loopback, opens a browser, and stores the local workspace under ~/.phynite-lab. User projects and runtimes remain outside the npm installation directory.',
       ] },
@@ -19,6 +19,7 @@ export const productGuideSections: GuideSection[] = [
       { title: 'Launcher commands and workspace identity', code: 'phynite-lab --no-open --port 3000 --data-dir /path/to/workspace\nphynite-lab status --data-dir /path/to/workspace\nphynite-lab doctor --data-dir /path/to/workspace\nphynite-lab stop --data-dir /path/to/workspace', paragraphs: [
         'The default command starts the service in the foreground. --no-open prints the loopback URL without opening a browser. --port requests a port; if it is already used, the launcher selects an available loopback port and reports the actual origin. --data-dir gives each workspace its own database, projects, runtimes, and logs.',
         'status reports the healthy instance for that data directory. stop asks the instance owned by that workspace to shut down cleanly. doctor checks distribution identity, service readiness, data paths, and startup diagnostics. Launching the same workspace again reuses its healthy instance instead of starting a duplicate.',
+        'For optional Research monitoring, start phynite-lab --research and open Settings → Account. Choose a workspace and projects. Share new prompts is off by default. Enable it only if you want current and future members to read new prompts from those projects. Confirm the review to start sharing. Earlier chats, AI replies and attachments remain local.',
       ] },
       { title: 'Update without losing projects', code: 'npm install -g phynite-lab@latest\nphynite-lab --version', steps: [
         'Finish or cancel active jobs and stop the current instance.',

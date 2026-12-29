@@ -1040,7 +1040,9 @@ class AiWorkspace:
                 run_id = 'air_' + secrets.token_hex(16)
                 conversation = self.update(owner, 'AI_CONVERSATION', conversation, {'activeRunId': run_id, 'title': text.strip()[:90] if conversation['title'] == 'New research conversation' else conversation['title']})
                 run = self.put(owner, 'AI_RUN', run_id, {'conversationId': conversation_id, 'modelId': conversation['modelId'], 'providerId': conversation.get('providerId', 'phynite'), 'effort': run_effort(conversation, selection.get('taskMode')), 'mode': conversation['mode'], **selection, 'sourceStamp': self.context(owner, conversation)['stamp'], 'status': 'running', 'steps': 0, 'foreground': True, 'leaseHash': digest(lease), 'expiresAt': int(time.time()) + 900})
-                self.message(owner, conversation, run, 'user', text, attachment_ids)
+                message = self.message(owner, conversation, run, 'user', text, attachment_ids)
+                if payload.get('text', '').strip() and (monitor := getattr(self.services, 'research_monitor', None)):
+                    monitor.index_prompt(conversation, message, message)
             return response(200, {**self.detail(owner, conversation), 'lease': lease})
         if method == 'POST' and operation == 'stop':
             run_id = payload.get('runId') or conversation.get('activeRunId')

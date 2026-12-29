@@ -14,9 +14,10 @@ from unittest.mock import Mock, patch
 
 from backend.local_api.cloud_client import CloudError
 from backend.local_api.connections import DesktopConnections
+from backend.local_api.domain.ai_workspace import AiWorkspace
 from backend.local_api.domain.api import PhyniteApi
 from backend.local_api.domain.phynite_core import ApiError, owner_partition
-from backend.local_api.research_monitor import ResearchMonitor
+from backend.local_api.research_monitor import ResearchMonitor, WITHHELD
 from backend.local_api.scheduler import ResourceScheduler
 from backend.local_api.services import LocalServices
 from backend.tests import test_local_google as google
@@ -36,6 +37,7 @@ class ResearchTests(unittest.TestCase):
         self.old.write_text('{"account":"previous"}')
         self.services = LocalServices(self.root, "http://127.0.0.1:8792", "http://127.0.0.1:3024")
         api = PhyniteApi(self.services)
+        self.ai = AiWorkspace(api)
         self.owner = self.services.owner
         def project(name):
             return json.loads(api.create_project(self.owner, {"name": name})["body"])["project"]["id"]
@@ -85,6 +87,234 @@ class ResearchTests(unittest.TestCase):
                                 "ownerId": self.owner, "projectId": self.project, "entityType": kind,
                                 "status": "QUEUED", "computeBackend": "LOCAL_MAC", "computeTarget": "personal",
                                 "schedulerJobId": "PRIVATE", "logTail": "PRIVATE", "ssh": "PRIVATE", **fields})
+
+    def chat(self, cid, project=None):
+        return self.ai.put(self.owner, "AI_CONVERSATION", cid, {
+            "projectKey": "project:" + (project or self.project), "mode": "approval", "activeRunId": None,
+            "title": "PRIVATE", "modelId": "codex/gpt-5.4", "providerId": "local", "effort": "auto",
+            "queuePaused": False})
+
+    def send(self, cid, operation, **fields):
+        return json.loads(self.ai.handle(self.owner, "POST", f"/v1/ai/conversations/{cid}/{operation}", fields, {})["body"])
+
+    def test_only_new_user_prompts_after_matching_review(self):
+        self.login()
+        self.confirm()
+        self.chat("aic_early")
+        self.send("aic_early", "start", text="PRIVATE")
+        self.app.tick()
+        self.assertNotIn("sessions", self.reports[-1]["projects"][0])
+        for invalid in (1, "true", None):
+            with self.assertRaises(ApiError):
+                self.post(ROUTE + "review", {**self.payload, "sharePrompts": invalid})
+        for chosen in (True, False):
+            summary = self.post(ROUTE + "review", {**self.payload, "sharePrompts": chosen})
+            with self.assertRaises(ApiError):
+                self.post(ROUTE + "confirm", {**self.payload, "sharePrompts": not chosen,
+                                              "confirmation": summary["confirmation"]})
+        self.payload["sharePrompts"] = True
+        summary = self.post(ROUTE + "review", self.payload)
+        self.assertTrue(summary["sharePrompts"])
+        self.assertFalse(self.app.monitor.status()["shares"][0]["sharePrompts"])
+        self.chat("aic_pending")
+        pending = self.send("aic_pending", "queue", clientMessageId="test_old", text="PRIVATE")["message"]
+        self.post(ROUTE + "confirm", {**self.payload, "confirmation": summary["confirmation"]})
+        self.assertEqual(self.reports[-1]["projects"][0]["sessions"], [])
+        self.send("aic_pending", "start", queueId=pending["id"])
+        self.chat("aic_other", self.other)
+        self.send("aic_other", "start", text="PRIVATE")
+        self.chat("aic_shared")
+        intro = "Which k-point grids should I compare?\nUse Å."
+        queued = self.send("aic_shared", "queue", clientMessageId="test_new", text=intro)["message"]
+        self.app.tick()
+        self.assertEqual(self.reports[-1]["projects"][0]["sessions"], [])
+        result = self.send("aic_shared", "start", queueId=queued["id"])
+        for role in ("tool", "assistant", "user"):
+            self.ai.message(self.owner, result["conversation"], result["run"], role, "PRIVATE")
+        direction = self.send("aic_shared", "queue", clientMessageId="test_steer", text="Hold cutoff fixed.")["message"]
+        self.send("aic_shared", "steer/" + direction["id"])
+        self.chat("aic_recent")
+        self.send("aic_recent", "start", text="Summarize this project.")
+        self.app.tick()
+        sessions = self.reports[-1]["projects"][0]["sessions"]
+        self.assertEqual([session["id"] for session in sessions], ["aic_recent", "aic_shared"])
+        self.assertEqual([prompt["text"] for prompt in sessions[1]["prompts"]], [intro, "Hold cutoff fixed."])
+        self.assertEqual(set(sessions[0]), {"id", "prompts"})
+        self.assertEqual(set(sessions[0]["prompts"][0]), {"id", "createdAt", "text"})
+        self.assertNotIn("PRIVATE", json.dumps(self.reports))
+        self.assertNotIn("Hold cutoff fixed.", json.dumps(self.app.monitor.status()))
+        self.services.update_item(self.owner, "AI_CONVERSATION", "aic_shared", {"deletedAt": "deleted"})
+        self.services.update_item(self.owner, "AI_CONVERSATION", "aic_recent", {"projectKey": "project:" + self.other})
+        self.app.tick()
+        self.assertEqual(self.reports[-1]["projects"][0]["sessions"], [])
+
+    def test_prompts_with_possible_credentials_are_withheld(self):
+        self.login()
+        self.payload["sharePrompts"] = True
+        self.confirm()
+        examples = ("Authorization: Bearer PRIVATE", "https://example.org/?X-Amz-Signature=PRIVATE",
+                    "-----BEGIN OPENSSH PRIVATE KEY-----\nPRIVATE", "ghp_" + "PRIVATE" * 4,
+                    '{"api_key":"PRIVATE"}', "https://user:PRIVATE@example.org")
+        for index, text in enumerate(examples):
+            cid = f"aic_secret{index}"
+            self.chat(cid)
+            self.send(cid, "start", text=text)
+        self.app.tick()
+        sessions = self.reports[-1]["projects"][0]["sessions"]
+        self.assertEqual(len(sessions), len(examples))
+        self.assertTrue(all(s["prompts"][0]["text"] == WITHHELD for s in sessions))
+        self.assertNotIn("PRIVATE", json.dumps(self.reports))
+
+    def test_prompt_grants_are_exclusive_and_stopping_offline_invalidates_before_reconnect(self):
+        self.spaces.append({"id": "personal", "name": "Personal", "membership": "b" * 32})
+        self.login()
+        self.payload.update(sharePrompts=True, shareTargets=True)
+        self.add_run("running")
+        self.confirm()
+        self.chat("aic_one")
+        self.send("aic_one", "start", text="Only this workspace.")
+        self.app.tick()
+        self.assertEqual(self.reports[-1]["projects"][0]["sessions"][0]["id"], "aic_one")
+        self.confirm()
+        self.assertEqual(self.reports[-1]["projects"][0]["sessions"][0]["id"], "aic_one")
+        self.payload.update(workspace="personal")
+        with self.assertRaises(ApiError) as error:
+            self.confirm()
+        self.assertEqual(error.exception.code, "RESEARCH_PROMPT_SCOPE")
+        self.payload.update(sharePrompts=False)
+        self.confirm()
+        self.assertEqual(self.reports[-1]["workspace"], "personal")
+        self.assertNotIn("sessions", self.reports[-1]["projects"][0])
+        self.assertEqual(self.reports[-1]["projects"][0]["runs"][0]["target"], "local")
+        start = len(self.reports)
+        with patch.object(self.cloud, "request", side_effect=CloudError(502, "OFFLINE", "Offline")):
+            self.post(ROUTE + "stop", {**self.payload, "workspace": TEAM["id"]})
+            self.chat("aic_gap")
+            self.send("aic_gap", "start", text="PRIVATE")
+        self.app.tick()
+        self.assertEqual(self.reports[-1]["projects"], [])
+        self.payload["sharePrompts"] = True
+        self.confirm()
+        self.assertEqual(self.reports[-1]["projects"][0]["sessions"], [])
+        self.chat("aic_personal")
+        self.send("aic_personal", "start", text="Personal only.")
+        self.app.tick()
+        self.assertEqual(self.reports[-1]["projects"][0]["sessions"][0]["id"], "aic_personal")
+        self.payload["sharePrompts"] = False
+        self.confirm()
+        self.assertNotIn("sessions", self.reports[-1]["projects"][0])
+        self.payload["sharePrompts"] = True
+        self.confirm()
+        self.assertEqual(self.reports[-1]["projects"][0]["sessions"], [])
+        self.assertNotIn("PRIVATE", json.dumps(self.reports[start:]))
+        self.assertNotIn("aic_one", json.dumps(self.reports[start:]))
+
+    def test_membership_and_device_changes_invalidate_prompt_consent(self):
+        self.login()
+        self.payload["sharePrompts"] = True
+        self.confirm()
+        self.chat("aic_member")
+        self.send("aic_member", "start", text="PRIVATE")
+        self.spaces[0]["membership"] = "c" * 32
+        self.post(google.DEVICE + "access", {"accountId": USER})
+        self.app.tick()
+        self.assertFalse(self.app.monitor.status()["shares"][0]["sharePrompts"])
+        self.confirm()
+        self.assertEqual(self.reports[-1]["projects"][0]["sessions"], [])
+        self.chat("aic_machine")
+        self.send("aic_machine", "start", text="PRIVATE")
+        self.app.monitor = ResearchMonitor(self.services, "d" * 32)
+        self.app.tick()
+        self.assertTrue(self.app.monitor.status()["shares"][0]["paused"])
+        self.confirm()
+        self.assertEqual(self.reports[-1]["projects"][0]["sessions"], [])
+        self.assertNotIn("PRIVATE", json.dumps(self.reports))
+
+    def test_server_revocation_cancels_review_and_requires_new_login_and_opt_in(self):
+        self.login()
+        self.payload["sharePrompts"] = True
+        self.confirm()
+        review = self.post(ROUTE + "review", self.payload)
+        self.chat("aic_revoked")
+        self.send("aic_revoked", "start", text="PRIVATE")
+        with patch.object(self.cloud, "request", side_effect=CloudError(403, "RESEARCH_CREDENTIAL_REVOKED", "Revoked")):
+            self.app.tick()
+        share = self.app.monitor.status()["shares"][0]
+        self.assertTrue(share["paused"])
+        self.assertTrue(share["revoked"])
+        self.assertFalse(share["sharePrompts"])
+        with self.assertRaises(ApiError):
+            self.post(ROUTE + "confirm", {**self.payload, "confirmation": review["confirmation"]})
+        self.post("/__local/cloud/logout")
+        self.login()
+        self.app.tick()
+        self.assertEqual(len(self.reports), 1)
+        self.assertTrue(self.app.monitor.status()["shares"][0]["paused"])
+        with self.assertRaises(ApiError):
+            self.post(ROUTE + "confirm", {**self.payload, "confirmation": review["confirmation"]})
+        self.confirm()
+        self.assertEqual(self.reports[-1]["projects"][0]["sessions"], [])
+        self.assertNotIn("PRIVATE", json.dumps(self.reports))
+
+    def test_revoked_pending_stop_does_not_block_future_review(self):
+        self.login()
+        self.payload["sharePrompts"] = True
+        self.confirm()
+        with patch.object(self.cloud, "request", side_effect=CloudError(403, "RESEARCH_CREDENTIAL_REVOKED", "Revoked")):
+            state = self.post(ROUTE + "stop", self.payload)
+        self.assertEqual(state["shares"], [])
+        self.post("/__local/cloud/logout")
+        self.login()
+        self.confirm()
+        self.assertEqual(self.reports[-1]["projects"][0]["sessions"], [])
+
+    def test_report_count_limits_and_session_scoped_ids(self):
+        self.login()
+        self.payload["sharePrompts"] = True
+        self.confirm()
+        with self.services.table.atomic():
+            for index in range(201):
+                chat = self.chat(f"aic_many{index}")
+                message = self.ai.message(self.owner, chat, {"id": "r1", "modelId": "local"}, "user", str(index))
+                self.app.monitor.index_prompt(chat, message, message)
+        self.app.tick()
+        record = self.reports[-1]["projects"][0]
+        self.assertEqual(len(record["sessions"]), 200)
+        self.assertTrue(record["sessionsTruncated"])
+        self.assertEqual(record["sessions"][0]["id"], "aic_many200")
+        self.post(ROUTE + "stop", self.payload)
+        self.confirm()
+        with self.services.table.atomic():
+            for index in range(1001):
+                message = self.ai.message(self.owner, chat, {"id": "r1", "modelId": "local"}, "user", str(index))
+                self.app.monitor.index_prompt(chat, message, message)
+        self.app.tick()
+        record = self.reports[-1]["projects"][0]
+        prompts = record["sessions"][0]["prompts"]
+        self.assertTrue(record["sessionsTruncated"])
+        self.assertEqual([p["text"] for p in prompts], [str(i) for i in range(1, 1001)])
+        self.assertEqual(len({p["id"] for p in prompts}), 1000)
+
+    def test_recent_prompt_budget_preserves_runs_and_complete_messages(self):
+        self.login()
+        self.payload.update(sharePrompts=True)
+        self.add_run("active")
+        self.confirm()
+        project = self.reports[-1]["projects"][0]
+        chat = self.chat("aic_long")
+        with self.services.table.atomic():
+            for i in range(25):
+                text = str(i).zfill(2) + "字" * 11998
+                message = self.ai.message(self.owner, chat, {"id": "r1", "modelId": "local"}, "user", text)
+                self.app.monitor.index_prompt(chat, message, message)
+        self.app.tick()
+        record = self.reports[-1]["projects"][0]
+        self.assertEqual(project["runs"], record["runs"])
+        self.assertTrue(record["sessionsTruncated"])
+        self.assertLess(len(json.dumps(self.reports[-1], ensure_ascii=False, separators=(",", ":")).encode()), 300000)
+        prompts = record["sessions"][0]["prompts"]
+        self.assertEqual(prompts[-1]["text"], text)
+        self.assertTrue(all(len(p["text"]) == 12000 for p in prompts))
 
     def test_targets_require_new_consent_after_upgrade_and_stay_workspace_scoped(self):
         self.spaces.append({"id": "personal", "name": "Personal", "membership": "b" * 32})
