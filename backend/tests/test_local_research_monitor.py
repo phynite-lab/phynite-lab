@@ -16,6 +16,7 @@ from backend.local_api.cloud_client import CloudError
 from backend.local_api.connections import DesktopConnections
 from backend.local_api.domain.api import PhyniteApi
 from backend.local_api.domain.phynite_core import ApiError, owner_partition
+from backend.local_api.research_monitor import ResearchMonitor
 from backend.local_api.scheduler import ResourceScheduler
 from backend.local_api.services import LocalServices
 from backend.tests import test_local_google as google
@@ -78,6 +79,80 @@ class ResearchTests(unittest.TestCase):
     def confirm(self):
         summary = self.post(ROUTE + "review", self.payload)
         return self.post(ROUTE + "confirm", {**self.payload, "confirmation": summary["confirmation"]})
+
+    def add_run(self, name, kind="CALCULATION", **fields):
+        self.services.put_item({"PK": owner_partition(self.owner), "SK": kind + "#" + name, "id": name,
+                                "ownerId": self.owner, "projectId": self.project, "entityType": kind,
+                                "status": "QUEUED", "computeBackend": "LOCAL_MAC", "computeTarget": "personal",
+                                "schedulerJobId": "PRIVATE", "logTail": "PRIVATE", "ssh": "PRIVATE", **fields})
+
+    def test_targets_require_new_consent_after_upgrade_and_stay_workspace_scoped(self):
+        self.spaces.append({"id": "personal", "name": "Personal", "membership": "b" * 32})
+        self.login()
+        self.add_run("native")
+        # Hydrate the exact pre-0.1.35 selection without any target permission.
+        monitor = self.app.monitor
+        monitor.save(shares={TEAM["id"]: {"projects": [self.project], "membership": TEAM["membership"]}})
+        self.app.monitor = ResearchMonitor(self.services, monitor.device)
+        self.app.tick()
+        self.assertNotIn("target", self.reports[-1]["projects"][0]["runs"][0])
+        self.assertFalse(self.app.monitor.status()["shares"][0]["shareTargets"])
+        self.payload["shareTargets"] = True
+        summary = self.post(ROUTE + "review", self.payload)
+        self.assertTrue(summary["shareTargets"])
+        self.assertFalse(self.app.monitor.status()["shares"][0]["shareTargets"])
+        self.post(ROUTE + "confirm", {**self.payload, "confirmation": summary["confirmation"]})
+        self.assertEqual(self.reports[-1]["projects"][0]["runs"][0]["target"], "local")
+        self.payload["workspace"] = "personal"
+        del self.payload["shareTargets"]
+        self.confirm()
+        self.assertEqual(self.reports[-1]["workspace"], "personal")
+        self.assertNotIn("target", self.reports[-1]["projects"][0]["runs"][0])
+        self.payload.update(workspace=TEAM["id"], shareTargets=False)
+        self.confirm()
+        self.assertEqual(self.reports[-1]["workspace"], TEAM["id"])
+        self.assertNotIn("target", self.reports[-1]["projects"][0]["runs"][0])
+
+    def test_target_permission_is_bound_to_the_review(self):
+        self.login()
+        for invalid in (1, "true", None):
+            with self.assertRaises(ApiError):
+                self.post(ROUTE + "review", {**self.payload, "shareTargets": invalid})
+        for chosen in (True, False):
+            summary = self.post(ROUTE + "review", {**self.payload, "shareTargets": chosen})
+            with self.assertRaises(ApiError):
+                self.post(ROUTE + "confirm", {**self.payload, "shareTargets": not chosen,
+                                              "confirmation": summary["confirmation"]})
+        self.assertFalse(self.reports)
+        self.assertFalse(self.app.monitor.status()["shares"])
+
+    def test_compute_target_uses_only_the_validated_local_destination(self):
+        self.login()
+        self.payload["shareTargets"] = True
+        self.add_run("qe")
+        self.add_run("trajectory", "MD_ANALYSIS")
+        self.add_run("simulation", "MD_SIMULATION")
+        affinity = {"scheduler": "slurm", "profileSha256": "d" * 64}
+        self.add_run("cluster_a", executionAffinity=affinity)
+        self.add_run("cluster_b", executionAffinity={**affinity, "scheduler": "pbs"})
+        self.add_run("imported", imported=True)
+        self.add_run("foreign", computeTarget="shared")
+        self.add_run("cloud", computeBackend="CLOUD_PAID_EC2")
+        self.add_run("remote_data", sourceCloudExecution={"accountId": "PRIVATE"})
+        self.add_run("unassigned", computeBackend=None)
+        self.add_run("invalid_md", "MD_SIMULATION", executionAffinity=affinity)
+        for index, invalid in enumerate(({}, None, "PRIVATE", {**affinity, "host": "PRIVATE"},
+                                         {**affinity, "scheduler": "PRIVATE"}, {**affinity, "profileSha256": "bad"})):
+            self.add_run(f"ambiguous{index}", executionAffinity=invalid)
+        self.confirm()
+        report = self.reports[-1]
+        runs = report["projects"][0]["runs"]
+        self.assertEqual(len(runs), 17)
+        self.assertEqual({run["id"]: run["target"] for run in runs if "target" in run},
+                         {"qe": "local", "simulation": "local", "trajectory": "local",
+                          "cluster_a": "slurm", "cluster_b": "pbs"})
+        for private in ("PRIVATE", "profileSha256", affinity["profileSha256"], "shareTargets", "schedulerJobId"):
+            self.assertNotIn(private, json.dumps(report))
 
     def test_previous_queues_dormant_and_local_work_not_uploaded_on_login(self):
         self.assertIsNone(self.app.resume_account)

@@ -9,9 +9,9 @@ import { useLocale } from '../locale-provider';
 import { notifySessionChange } from '../auth-client';
 import type { Project } from './cloud-connection';
 
-type Share = { workspace: string; projects: string[]; error?: string; lastSentAt?: string; paused: boolean };
+type Share = { workspace: string; projects: string[]; shareTargets?: boolean; error?: string; lastSentAt?: string; paused: boolean };
 type MonitorStatus = { machineName: string; shares: Share[] };
-type Review = { confirmation: string; workspaceName: string; projects: Project[] };
+type Review = { confirmation: string; workspaceName: string; projects: Project[]; shareTargets: boolean };
 
 export function OpenResearch() {
   const { t } = useLocale();
@@ -55,11 +55,13 @@ export function ResearchMonitor({ accountId, spaces, projects, busy, refreshSpac
   const [state, setState] = useState<MonitorStatus | null>(null);
   const [selectedSpace, setSpace] = useState('personal');
   const [selected, setSelected] = useState<string[] | null>(null);
+  const [targetChoice, setTargetChoice] = useState<boolean | null>(null);
   const [review, setReview] = useState<Review | null>(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const workspace = spaces.find(space => space.id === selectedSpace);
   const share = state?.shares.find(row => row.workspace === selectedSpace);
+  const shareTargets = targetChoice ?? (share?.shareTargets === true);
   const ids = selected ?? share?.projects.filter(id => projects.some(project => project.id === id)) ?? [];
   const disabled = busy || saving || !state;
   useEffect(() => {
@@ -89,11 +91,13 @@ export function ResearchMonitor({ accountId, spaces, projects, busy, refreshSpac
     setSaving(true);
     setError('');
     try {
-      const payload = { accountId, workspace: selectedSpace, projects: ids, confirmation: review?.confirmation };
+      const payload = { accountId, workspace: selectedSpace, projects: ids,
+        shareTargets: review ? review.shareTargets === true : shareTargets, confirmation: review?.confirmation };
       if (action === 'review') setReview(await localRequest<Review>('cloud/monitor/review', 'POST', payload));
       else {
         setState(await localRequest<MonitorStatus>('cloud/monitor/' + action, 'POST', payload));
         setSelected(null);
+        setTargetChoice(null);
         setReview(null);
       }
     } catch (reason) {
@@ -110,7 +114,7 @@ export function ResearchMonitor({ accountId, spaces, projects, busy, refreshSpac
       <UiSelect compact ariaLabel={t('Workspace', 'Workspace')} value={selectedSpace}
           options={spaces.map(space => ({ value: space.id, label: space.name }))}
           disabled={disabled || !!review || !spaces.length}
-          onChange={value => { setSpace(value); setSelected(null); setError(''); }} />
+          onChange={value => { setSpace(value); setSelected(null); setTargetChoice(null); setError(''); }} />
     </SettingsRow>
     {!workspace && <p className="settings-group-content" role="alert">{t('Select an available workspace.', 'Pilih workspace yang tersedia.')}</p>}
     {share && <SettingsRow title={share.paused ? t('Monitoring paused', 'Pemantauan dijeda')
@@ -118,7 +122,8 @@ export function ResearchMonitor({ accountId, spaces, projects, busy, refreshSpac
       : share.error ? t('Reconnecting…', 'Menghubungkan ulang…') : t('Monitoring enabled', 'Pemantauan aktif')}
       description={share.error ? t('Waiting for Research to confirm the change.', 'Menunggu konfirmasi perubahan dari Research.')
         : share.paused ? t('Review your selection to resume.', 'Tinjau pilihan untuk melanjutkan.')
-        : t('Only selected projects are visible here.', 'Hanya proyek pilihan yang terlihat di sini.')}>
+        : share.shareTargets ? t('Compute targets are visible to members.', 'Anggota bisa melihat tujuan komputasi.')
+        : t('Compute targets are private.', 'Tujuan komputasi bersifat privat.')}>
       {!!share.projects.length && <button className="lab-button" disabled={disabled || !!review} onClick={() => void update('stop')}>
         {t('Stop sharing', 'Berhenti berbagi')}
       </button>}
@@ -131,15 +136,30 @@ export function ResearchMonitor({ accountId, spaces, projects, busy, refreshSpac
         {t('Monitor', 'Pantau')}
       </label>
     </SettingsRow>)}
-    {workspace && !!ids.length && !review && <div className="settings-group-content local-settings-actions">
-      <button className="lab-button lab-button-primary" disabled={disabled} onClick={() => void update('review')}>
-        {t('Review monitoring', 'Tinjau pemantauan')} ({ids.length})
-      </button>
-    </div>}
+    {workspace && !!ids.length && !review && <>
+      <SettingsRow title={t('Compute targets', 'Tujuan komputasi')} description={t(
+        'Show members whether each run targets this computer, Slurm or OpenPBS.',
+        'Tampilkan tujuan tiap simulasi kepada anggota, yaitu komputer ini, Slurm, atau OpenPBS.',
+      )}>
+        <label className="local-sync-choice"><input type="checkbox" checked={shareTargets}
+          disabled={disabled} onChange={event => setTargetChoice(event.currentTarget.checked)} />
+          {t('Share compute targets', 'Bagikan tujuan komputasi')}
+        </label>
+      </SettingsRow>
+      <div className="settings-group-content local-settings-actions">
+        <button className="lab-button lab-button-primary" disabled={disabled} onClick={() => void update('review')}>
+          {t('Review monitoring', 'Tinjau pemantauan')} ({ids.length})
+        </button>
+      </div>
+    </>}
     {review && <div className="local-settings-preview local-sync-review local-monitor-review" role="region" aria-label={t('Review monitoring', 'Tinjau pemantauan')}>
       <h3>{t('Share with ', 'Bagikan ke ')}{review.workspaceName}</h3>
       <p>{t('Members can see the selected project names, current and future run types, status, progress, timing and computer connection. Files, inputs, results and logs stay private.',
         'Anggota bisa melihat nama proyek pilihan, jenis simulasi saat ini dan berikutnya, status, progres, waktu dan koneksi komputer. File, input, hasil dan log tetap privat.')}</p>
+      <p>{review.shareTargets
+        ? t('Members can also see whether runs target this computer, Slurm or OpenPBS. Cluster names and SSH details stay private.',
+          'Anggota juga bisa melihat apakah simulasi ditujukan ke komputer ini, Slurm, atau OpenPBS. Nama klaster dan detail SSH tetap privat.')
+        : t('Compute targets stay private.', 'Tujuan komputasi tetap privat.')}</p>
       {review.projects.map(project => <strong key={project.id}>{project.name}</strong>)}
       {share && <p>{t('This replaces the previous selection in this workspace.', 'Pilihan ini mengganti pilihan sebelumnya di workspace ini.')}</p>}
       <div className="local-settings-actions">

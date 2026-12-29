@@ -13,6 +13,7 @@ import time
 from typing import Any, Callable
 
 from .cloud_client import CloudClient, CloudError
+from .domain.api import normalize_execution_affinity
 from .domain.phynite_core import ApiError, owner_partition, utc_now
 from .sqlite_store import unpack
 
@@ -67,12 +68,32 @@ def _frame_progress(root: Path, job_id: str, created: float) -> float | None:
     return None
 
 
-def _run(item: dict, kind: str, root: Path, processes: dict[str, float]) -> dict | None:
+def _compute_target(item: dict, kind: str) -> str | None:
+    # The local dispatcher uses LOCAL_MAC for native jobs and for jobs
+    # forwarded over SSH. Only the frozen affinity distinguishes them.
+    if (item.get("entityType") != kind or item.get("computeTarget") != "personal"
+            or item.get("computeBackend") != "LOCAL_MAC" or item.get("imported")
+            or "sourceCloudExecution" in item):
+        return None
+    if "executionAffinity" not in item:
+        return "local"
+    if kind != "CALCULATION":
+        return None
+    try:
+        affinity = normalize_execution_affinity(item["executionAffinity"])
+    except ApiError:
+        return None
+    return affinity["scheduler"] if affinity else None
+
+
+def _run(item: dict, kind: str, root: Path, processes: dict[str, float], share_targets: bool) -> dict | None:
     status = item.get("status")
     if status not in ACTIVE | TERMINAL:
         return None
     # No payload, paths, status text, exception details, or solver log fields.
     result = {"id": item["id"], "kind": KINDS[kind], "status": status}
+    if share_targets and (target := _compute_target(item, kind)):
+        result["target"] = target
     for field in ("startedAt", "createdAt", "updatedAt", "completedAt"):
         if stamp := _timestamp(item.get(field)):
             result["finishedAt" if field == "completedAt" else field] = stamp
@@ -99,7 +120,8 @@ def _size(value: Any) -> int:
     return len(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode())
 
 
-def selected_projects(services: Any, selected: list[str], processes: dict[str, float] | None = None) -> list[dict]:
+def selected_projects(services: Any, selected: list[str], processes: dict[str, float] | None = None,
+                      *, share_targets: bool = False) -> list[dict]:
     """Use a single read transaction. Do not scan unrelated notes and structures."""
     if not selected:
         return []
@@ -124,7 +146,7 @@ def selected_projects(services: Any, selected: list[str], processes: dict[str, f
                 item = unpack(row[0])
                 if item.get("ownerId") != owner or item.get("projectId") not in projects:
                     continue
-                run = _run(item, kind, services.data_dir, processes or {})
+                run = _run(item, kind, services.data_dir, processes or {}, share_targets)
                 if run:
                     candidates.append((item["projectId"], run))
     # Prioritize active runs and recent history under the hosted snapshot limits.
@@ -169,6 +191,7 @@ class ResearchMonitor:
     def status(self) -> dict:
         return {"machineName": "Computer " + self.device[:6], "shares": [
             {"workspace": key, "projects": share["projects"], "error": self.errors.get(key),
+             "shareTargets": share.get("shareTargets") is True,
              "lastSentAt": share.get("lastSentAt"), "paused": bool(share.get("paused"))}
             for key, share in self.saved["shares"].items()
         ]}
@@ -184,12 +207,15 @@ class ResearchMonitor:
             if key in shares:
                 # Persist the empty replacement before any network request. No
                 # later tick may send the previous selection, even when offline.
-                shares[key] = {**shares[key], "projects": [], "paused": False}
+                shares[key] = {**shares[key], "projects": [], "paused": False, "shareTargets": False}
                 self.save(shares=shares)
                 self.tick(cloud, account)
             return self.status()
         if action not in {"review", "confirm"}:
             raise CloudError(404, "NOT_FOUND", "Unknown monitoring action.")
+        share_targets = payload.get("shareTargets", False)
+        if type(share_targets) is not bool:
+            raise CloudError(400, "RESEARCH_SELECTION", "Choose whether to share compute targets.")
         cloud.refresh_access(account)
         spaces = cloud.status()["user"]["spaces"]
         space = next((space for space in spaces if space["id"] == key), None)
@@ -204,6 +230,7 @@ class ResearchMonitor:
         if len(projects) != len(ids):
             raise CloudError(409, "RESEARCH_CHANGED", "Project selection changed. Review it again.")
         summary = {"accountId": account, "workspace": key, "workspaceName": space["name"],
+                   "shareTargets": share_targets,
                    "projects": [{"id": item["id"], "name": item["name"]} for item in projects]}
         selection = {**summary, "membership": space["membership"]}
         if action == "review":
@@ -214,7 +241,7 @@ class ResearchMonitor:
         if (not review or review["selection"] != selection or review["deadline"] <= time.monotonic()
                 or payload.get("confirmation") != review["code"]):
             raise CloudError(409, "RESEARCH_CHANGED", "The selection or membership changed. Review monitoring again.")
-        shares[key] = {"projects": ids, "membership": space["membership"]}
+        shares[key] = {"projects": ids, "membership": space["membership"], "shareTargets": share_targets}
         self.save(shares=shares)
         self.sent.pop(key, None)
         self.tick(cloud, account)
@@ -234,7 +261,9 @@ class ResearchMonitor:
                 continue
             if share["projects"] and processes is None:
                 processes = self.running_processes()
-            projects = selected_projects(self.services, share["projects"], processes)
+            # Monitoring approved before 0.1.35 has no target permission.
+            projects = selected_projects(self.services, share["projects"], processes,
+                                         share_targets=share.get("shareTargets") is True)
             previous, latest = self.sent.get(key, (0, None))
             if projects == latest and time.monotonic() - previous < 30:
                 continue
