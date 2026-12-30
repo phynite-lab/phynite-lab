@@ -94,7 +94,7 @@ export function workflowConnectionError(graph: ProjectWorkflow, edge: Pick<Workf
   if (source.kind === 'figure') return 'Figure is an output. Connect a calculation or analysis dataset.';
   if (source.id === target.id) return 'A node cannot connect to itself.';
   const out = workflowModules[source.kind].output, allowed = workflowAllowedInputs(target.kind);
-  if (!allowed.includes(edge.port) || !allowed.includes(out) || edge.port !== out) return 'These module inputs and outputs are incompatible.';
+  if (!allowed.includes(edge.port) || !allowed.includes(out) || edge.port !== out) return 'These node inputs and outputs are incompatible.';
   if (!workflowModules[target.kind].multiple && graph.edges.some(item => item.target === target.id)) return 'Disconnect the current input before selecting another source.';
   const pending = [target.id], seen = new Set<string>();
   while (pending.length) {
@@ -241,7 +241,7 @@ export function copyWorkflowNodes(graph: ProjectWorkflow, ids: string[], revisio
 }
 export function parseWorkflowClipboard(raw: unknown): WorkflowClipboardV2 {
   const value = record(raw) && 'phyniteWorkflow' in raw ? raw.phyniteWorkflow : raw;
-  if (!record(value) || (value.version !== 1 && value.version !== 2) || !identifier(value.projectId) || !Number.isSafeInteger(value.revision) || Number(value.revision) < 0 || !Array.isArray(value.nodes) || !value.nodes.length) throw new Error('Clipboard does not contain valid Phynite modules.');
+  if (!record(value) || (value.version !== 1 && value.version !== 2) || !identifier(value.projectId) || !Number.isSafeInteger(value.revision) || Number(value.revision) < 0 || !Array.isArray(value.nodes) || !value.nodes.length) throw new Error('Clipboard does not contain valid Phynite nodes.');
   const graph = parseProjectWorkflow({ version: 1, projectId: value.projectId, nodes: value.nodes.map(node => record(node) && value.version === 1 ? { ...node, groupId: undefined } : node), edges: value.edges, groups: value.version === 2 ? value.groups : [] });
   const anchors: WorkflowClipboardV2['edgeAnchors'] = {};
   if (value.version === 2 && record(value.edgeAnchors)) for (const edge of graph.edges) {

@@ -8,6 +8,7 @@ import { useInitialAnchor } from '../use-initial-anchor';
 import { useSession } from '../use-session';
 import { useWorkspaceCloudSync } from '../use-workspace-cloud-sync';
 import { WorkspaceHome, type WorkspaceProjectEntry } from '@/components/WorkspaceHome';
+import { useCanvasWorkspace, workspaceProjects } from '@/components/CanvasWorkspace';
 import { useResearchShell } from '@/components/ResearchShellContext';
 import { useSearchParams } from 'next/navigation';
 import { useLocale } from '../locale-provider';
@@ -21,6 +22,8 @@ import './projects.css';
 
 export function WorkspaceShell() {
   const shell = useResearchShell();
+  const canvas = useCanvasWorkspace();
+  const team = canvas.spaces.find(space => space.id === canvas.selected);
   const search = useSearchParams().toString();
   const { session, ready } = useSession();
   const cloud = useWorkspaceCloudSync(session?.user.id);
@@ -93,13 +96,22 @@ export function WorkspaceShell() {
   };
   const create = async (event: FormEvent) => {
     event.preventDefault();
-    if (!session || cloud.status !== 'synced' || creating) return;
+    if (!session || cloud.status !== 'synced' || !canvas.ready || creating) return;
     setCreating(true); setCreateError('');
     try {
       const { project } = await phyniteProjects.create({ name, description, tags: [] });
       setRemoteProjects(items => [project, ...items]);
-      dialog.current?.close();
       shell?.refreshProjects();
+      if (team) {
+        try { await canvas.assign(project.id, team.id); }
+        catch {
+          dialog.current?.close();
+          setProjectActionError(t('The project was created, but the team assignment could not be confirmed. Check the workspace before creating another project.',
+            'Project sudah dibuat, tetapi penempatan di tim belum terkonfirmasi. Periksa workspace sebelum membuat project lain.'));
+          return;
+        }
+      }
+      dialog.current?.close();
       if (shell) shell.navigate('projects', `/projects/${encodeURIComponent(project.id)}`);
       else window.location.assign(`/projects/${encodeURIComponent(project.id)}`);
     } catch { setCreateError(t('Project could not be created. Check the connection and device storage before trying again.', 'Project belum dapat dibuat. Periksa koneksi dan penyimpanan perangkat sebelum mencoba lagi.')); }
@@ -205,7 +217,7 @@ export function WorkspaceShell() {
   if (!ready || !session) return <WorkspaceLoading label={t('Opening workspace…', 'Membuka workspace…')} />;
   return <main className="v6-projects" id="studio-content">
     <WorkspaceResources open={resourcesOpen} onOpen={() => setResourcesOpen(true)} onClose={() => setResourcesOpen(false)} owner={session.user.id} scope="workspace" jobs={[]} />
-    <WorkspaceHome owner={session.user.id} projects={allProjectRows} canCreate={cloud.status === 'synced'} onCreate={openCreate}
+    <WorkspaceHome key={canvas.selected} owner={session.user.id} projects={workspaceProjects(allProjectRows, canvas)} canCreate={canvas.ready && cloud.status === 'synced'} onCreate={openCreate}
       onEdit={openEdit} onFiles={openProjectFiles} onDuplicate={duplicateProject} onTrash={() => { setProjectActionError(''); trashDialog.current?.showModal(); }}
       onDelete={project => project.remoteId ? openRemoteDelete(project) : project.local && openDelete(project.local)}
       trashCount={workspace.trashCount}>
@@ -216,7 +228,9 @@ export function WorkspaceShell() {
     <dialog ref={dialog} className="studio-dialog" aria-labelledby="create-project-title" onCancel={event => { if (creating) event.preventDefault(); }}>
       <form onSubmit={event => void create(event)}>
         <h2 id="create-project-title">{t('New project', 'Project baru')}</h2>
-        <p>{t('Choose a name for your local project.', 'Pilih nama untuk project lokal Anda.')}</p>
+        <p>{team ? t(`In ${team.name}, teammates can see your display name and cursor and move nodes while the canvas is open. Files and inputs stay local.`,
+          `Di ${team.name}, anggota tim bisa melihat nama tampilan dan kursor Anda serta memindahkan node saat kanvas terbuka. Berkas dan input tetap lokal.`)
+          : t('Choose a name for your local project.', 'Pilih nama untuk project lokal Anda.')}</p>
         <input aria-label={t('Project name', 'Nama project')} autoFocus required maxLength={100} value={name} onChange={event => setName(event.target.value)} placeholder={t('Project name', 'Nama project')} />
         <details><summary>{t('Description (optional)', 'Deskripsi (opsional)')}</summary>
           <textarea aria-label={t('Description', 'Deskripsi')} maxLength={500} rows={3} value={description} onChange={event => setDescription(event.target.value)} />
@@ -224,7 +238,7 @@ export function WorkspaceShell() {
         {createError && <p role="alert" className="lab-notice">{createError}</p>}
         <footer>
           <button type="button" className="v6-button" disabled={creating} onClick={() => dialog.current?.close()}>{t('Cancel', 'Batal')}</button>
-          <button className="v6-button" disabled={!name.trim() || cloud.status !== 'synced' || creating}>{t('Create project', 'Buat project')}</button>
+          <button className="v6-button" disabled={!name.trim() || !canvas.ready || cloud.status !== 'synced' || creating}>{creating ? t('Creating…', 'Membuat…') : t('Create project', 'Buat project')}</button>
         </footer>
       </form>
     </dialog>

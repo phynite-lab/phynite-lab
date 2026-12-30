@@ -43,13 +43,13 @@
 
 Connect a crystal structure to a Quantum ESPRESSO calculation or a LAMMPS
 simulation on the workflow canvas. Keep the inputs, execution logs and results
-in the same project, then pass the results to an analysis module.
+in the same project, then pass the results to an analysis node.
 
 | Work with | What you can do |
 | --- | --- |
 | Crystal structures | Import local files or search Materials Project. Inspect and edit structures in 3D and prepare primitive cells, conventional cells and supercells. |
 | Quantum ESPRESSO | Configure DFT workflows for SCF, relaxation, bands, density of states, phonons and transport. |
-| LAMMPS | Prepare guided or manual molecular dynamics runs, inspect trajectories and connect analysis modules. |
+| LAMMPS | Prepare guided or manual molecular dynamics runs, inspect trajectories and connect analysis nodes. |
 | Workflow canvas | Connect structures, calculations and analysis with explicit dependencies. |
 | Results & figures | Inspect execution history, logs and artifacts; create scientific figures and export data. |
 | HPC clusters | Submit QE jobs over SSH to Slurm or OpenPBS using your institution's installed scientific environment. |
@@ -113,12 +113,12 @@ package runs without Docker, a global Python installation or a source checkout.
 
 ### Before your first calculation
 
-1. In **Modules → Browse**, open **Quantum ESPRESSO** for DFT or **LAMMPS**
+1. In **Tools → Browse**, open **Quantum ESPRESSO** for DFT or **LAMMPS**
    for molecular dynamics. LAMMPS shares a runtime with **OVITO** for analysis.
    Where available, choose **Install**, check the target and disk budget, then
    **Install runtime**. Solver downloads are separate from npm installation.
-2. Check **Modules → Runtimes** for readiness. For manual LAMMPS, verify
-   **Modules → LAMMPS → Manual LAMMPS isolation**. Select potentials under their
+2. Check **Tools → Runtimes** for readiness. For manual LAMMPS, verify
+   **Tools → LAMMPS → Manual LAMMPS isolation**. Select potentials under their
    own licenses. For DFT, install the chosen pseudopotential library or supply
    the exact UPF files.
 3. Review CPU, RAM and parallel jobs under **Settings → Compute**. Create a
@@ -132,13 +132,13 @@ For the full setup and troubleshooting path, see
 <details>
 <summary>Pseudopotentials and failed runs</summary>
 
-For SSSP inputs, open **Modules → Quantum ESPRESSO → DFT pseudopotentials**
+For SSSP inputs, open **Tools → Quantum ESPRESSO → DFT pseudopotentials**
 and install **Precision** or **Efficiency**. Downloads use the pinned official Materials Cloud release,
 retain its license notices and are checked before activation. Installing a
 library preserves your selected physical settings. You can also upload UPF files
 without installing a library.
 
-If a run fails, open the module's **Execution result** for the reason,
+If a run fails, open the node's **Execution result** for the reason,
 **Execution log** and retained artifacts. A setup or preflight failure happens
 before the solver starts and has no solver output. A failure after startup has
 an execution log and any retained artifacts; inspect the first solver error
@@ -207,7 +207,8 @@ without a hosted account.
 ### Workspace in 0.1.37
 
 Open a project on Canvas, inspect saved structures in **Materials**, check
-runtime readiness in **Modules** and follow jobs in **Runs** and **Compute**.
+runtime readiness in **Tools** and follow jobs in **Runs** and **Compute**.
+**Settings → Tools** opens the same catalog.
 The workspace **Labbook** is a local board. The **Labbook** tab inside a
 project opens its versioned Notes editor. The [workspace guide](docs/workspace-experience.md)
 covers these controls and how to try them from this checkout. Check your
@@ -219,6 +220,13 @@ guide, check each installation path and install, disable or re-enable the guide
 for each tool. Each selected tool gets a text-only `SKILL.md`. This grants no
 project access, configures no MCP server and starts no sharing. The earlier AI
 backend remains for compatibility. There is no embedded chat in this workspace.
+
+In **Settings → Skills**, search or filter the local materials science
+library or write your own instructions. One switch per skill controls Codex,
+Claude Code and Antigravity together. Personal skills stay in the local
+library until you enable them. Disable a skill before editing or deleting it.
+Phynite Lab leaves modified files alone. See [managing skills](docs/local-ai.md#skills)
+for an example.
 
 ### Optional Research monitoring
 

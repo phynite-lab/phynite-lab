@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Activity, ArrowLeft, Blocks, Check, ChevronDown, CircleHelp, Cpu, Database, Folder, GraduationCap, Keyboard, Monitor, NotebookText, PanelLeft, Search } from 'lucide-react';
+import { Activity, ArrowLeft, Check, ChevronDown, CircleHelp, Cpu, Database, FlaskConical, Folder, GraduationCap, Keyboard, Monitor, NotebookText, PanelLeft, RefreshCw, Search, UsersRound } from 'lucide-react';
 import Link from 'next/link';
 import { useLocale } from '@/app/locale-provider';
 import { useSession } from '@/app/use-session';
 import { useAccountSettings } from '@/app/use-account-settings';
+import { useCanvasWorkspace, workspaceProjects } from './CanvasWorkspace';
 import { ProfileAvatar } from './AccountMenu';
 import { useResearchShell } from './ResearchShellContext';
 
@@ -16,7 +17,17 @@ export function WorkspaceSwitch() {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const root = useRef<HTMLDivElement>(null);
+  const shell = useResearchShell();
+  const { spaces, selected, select, refresh, failed, account } = useCanvasWorkspace();
+  const [renewing, setRenewing] = useState(false);
+  const team = spaces.find(space => space.id === selected);
   const research = session?.cloud?.research;
+  const choose = (workspace: string) => {
+    select(workspace);
+    setOpen(false);
+    trigger.current?.focus();
+    shell?.navigate('home', '/workspace');
+  };
   const label = research ? t('Personal', 'Pribadi') : t('Local workspace', 'Workspace lokal');
   useEffect(() => {
     if (!open) return;
@@ -32,11 +43,22 @@ export function WorkspaceSwitch() {
     if (open && event.key === 'Escape') { event.stopPropagation(); setOpen(false); trigger.current?.focus(); }
   }}>
     <button type="button" ref={trigger} aria-expanded={open} onClick={() => setOpen(!open)}>
-      {research ? <ProfileAvatar photo={settings.avatarDataUrl} name={settings.displayName || session?.cloud?.account || label} /> : <Monitor size={14} />}
-      <span>{label}</span><ChevronDown size={14} />
+      {team ? <UsersRound size={15} /> : research ? <ProfileAvatar photo={settings.avatarDataUrl} name={settings.displayName || session?.cloud?.account || label} /> : <Monitor size={14} />}
+      <span>{team?.name ?? label}</span><ChevronDown size={14} />
     </button>
     {open && <div className="v6-switch-menu">
-      <div>{label}<Check size={14}/></div>
+      {account ? <>
+        {[{ id: 'personal', name: label }, ...spaces].map(space => <button key={space.id} type="button"
+          aria-pressed={space.id === selected} onClick={() => choose(space.id)}>
+          {space.id === 'personal' ? <ProfileAvatar photo={settings.avatarDataUrl} name={settings.displayName || session?.cloud?.account || label} /> : <UsersRound size={15} />}
+          <span>{space.name}</span>{space.id === selected && <Check size={14}/>}
+        </button>)}
+        <button type="button" aria-disabled={renewing} onClick={() => {
+          if (renewing) return;
+          setRenewing(true);
+          void refresh(true).finally(() => setRenewing(false));
+        }}><RefreshCw size={14}/><span>{renewing ? t('Refreshing…', 'Memperbarui…') : failed ? t('Retry access', 'Coba lagi') : t('Refresh access', 'Perbarui akses')}</span></button>
+      </> : <div>{label}<Check size={14}/></div>}
       <Link href="/account/account#cloud" onClick={() => setOpen(false)}>{research ? t('Manage monitoring', 'Kelola pemantauan') : t('Open Research workspace', 'Buka workspace Research')}</Link>
       {research && <a href="https://research.phynitelab.com/" target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}>{t('Team workspaces', 'Workspace tim')}</a>}
     </div>}
@@ -53,7 +75,7 @@ export function ResearchDestinations({ project, replay, compact = false }: { pro
     ['compute', t('Compute','Komputasi'), Cpu],
     ['labbook', 'Labbook', NotebookText],
     ['materials', t('Materials','Material'), Database],
-    ['modules', t('Modules','Modul'), Blocks],
+    ['modules', t('Tools','Alat'), FlaskConical],
   ] as const;
   const primary = destinations.slice(0, 3);
   if (compact && !primary.some(([id]) => id === view)) return null;
@@ -104,9 +126,10 @@ export function SidebarHeading({ project, search }: { project: boolean; search?:
 export function ProjectSearch() {
   const shell = useResearchShell()!;
   const { t } = useLocale();
+  const workspace = useCanvasWorkspace();
   if (!shell.projectSearchOpen) return null;
   const browse = new URLSearchParams(shell.location.split('?')[1]).get('view');
-  const matches = browse && browse !== 'projects' ? shell.projects.filter(item => item.name.toLocaleLowerCase().includes(shell.projectQuery.toLocaleLowerCase())) : [];
+  const matches = browse && browse !== 'projects' ? workspaceProjects(shell.projects, workspace).filter(item => item.name.toLocaleLowerCase().includes(shell.projectQuery.toLocaleLowerCase())) : [];
   return <div className="v6-quick-search"><label id="research-project-search" className="research-sidebar-search">
     <Search size={14} /><input autoFocus type="search" aria-label={t('Search projects', 'Cari proyek')} placeholder={t('Search projects', 'Cari proyek')} value={shell.projectQuery} onChange={event => shell.setProjectQuery(event.target.value)} onKeyDown={event => {
       if (event.key === 'Escape') { event.stopPropagation(); shell.setProjectQuery(''); shell.closeSidebarSearch(); }

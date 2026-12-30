@@ -77,10 +77,10 @@ scientific reference tests pass. A cross-platform dependency solve is insufficie
 
 Use Node.js >=22.13 and npm from your preferred user-managed Node installation.
 Install with `npm install -g phynite-lab`, then run `phynite-lab` in the normal
-desktop session. After approving this computer, open **Modules → Browse**. Choose
+desktop session. After approving this computer, open **Tools → Browse**. Choose
 **Quantum ESPRESSO** for DFT or **LAMMPS** for the shared LAMMPS and OVITO
 runtime. Where available, choose **Install**, review the target and disk budget,
-then **Install runtime**. Follow progress in **Modules → Runtimes**.
+then **Install runtime**. Follow progress in **Tools → Runtimes**.
 No solver, Docker, global Python or administrator command runs during npm
 installation. Do not omit npm optional dependencies.
 
@@ -105,7 +105,7 @@ briefly, so it never blocks local work. Verify the installed launcher with
 update. The launcher does not silently downgrade or replace an active runtime.
 
 Unprivileged user namespaces must be available in the running kernel and policy.
-**Modules → LAMMPS → Manual LAMMPS isolation** shows the result of the real
+**Tools → LAMMPS → Manual LAMMPS isolation** shows the result of the real
 write/network confinement probe. A disabled namespace or security-policy
 restriction blocks manual MD and runtime setup with
 its actual diagnostic. The application never disables those restrictions. The
@@ -117,10 +117,10 @@ Direct testing across every Linux desktop environment is not part of this releas
 
 Check the [launch profile](#launch-profiles) first. Runtime installations
 belong to the selected data directory, just like its projects. Install the
-required DFT or MD/analysis runtime through **Modules** in the active profile.
+required DFT or MD/analysis runtime through **Tools** in the active profile.
 Copying a scientific environment across directories can break native library
 references to its installation location.
-DFT also requires its selected pseudopotential inputs. **Modules → Quantum
+DFT also requires its selected pseudopotential inputs. **Tools → Quantum
 ESPRESSO → DFT pseudopotentials** downloads the chosen SSSP Precision or
 Efficiency library from the official pinned archive and verifies its checksums
 before activation. The files and their licenses remain in this data directory;
@@ -130,7 +130,7 @@ review before creating an attempt.
 
 The run review checks the requested capability against the live local worker.
 Missing or offline solvers block Start before a run is created. Reusable results
-and modules that need no compute remain usable. Wait for installation and worker
+and nodes that need no compute remain usable. Wait for installation and worker
 validation to finish, then start a new run. A saved Cloud target cannot execute
 through the local workflow runner. Choose **Your computer** or, in an eligible
 local profile, open **Compute → Phynite Cloud** to review a saved DFT calculation.
@@ -223,7 +223,7 @@ and the Settings sidebar for device and account preferences.
 
 | Page | Local application |
 | --- | --- |
-| `/workspace?view=modules` | Solver downloads, runtime status, QE pseudopotentials, optional MACE setup and manual LAMMPS isolation |
+| `/workspace?view=modules` | Tools catalog, also available through Settings → Tools. Solver downloads, runtime status, QE pseudopotentials, optional MACE setup and manual LAMMPS isolation |
 | `/workspace?view=materials&tab=materials-project` | Database access and search for Materials Project, the only online database in the workspace |
 | `/workspace?view=compute` | Local readiness, HPC profiles, jobs and optional Phynite Cloud input review |
 | `/account/appearance` | Device system/light/dark theme, accent, custom colors, density, interface/code text size, reduced motion, language |
@@ -232,7 +232,8 @@ and the Settings sidebar for device and account preferences.
 | `/account/compute` | CPU, RAM (MiB), parallel jobs and HPC cluster profiles |
 | `/account` | Profile photo and research identity for a connected account |
 | `/account/account` | Connection, Research monitoring, web billing and per-project sync for eligible Cloud connections |
-| `/account/ai-agents` | AI agents, installation status and management of each external agent’s guide |
+| `/account/ai-agents` | Installation and status of the original Phynite Lab guide for each agent |
+| `/account/skills` | Search and filter materials science skills, manage personal skills and switch each skill on or off for all agents at once |
 | `/account/usage` | Recorded scientific-job time and resources |
 | `/account/storage` | Local project archives and storage inventory |
 | `/account/privacy` | Local privacy and session information |

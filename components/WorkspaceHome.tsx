@@ -1,5 +1,8 @@
 'use client';
 
+import { TeamProjects } from './LiveCanvas';
+import { useCanvasWorkspace } from './CanvasWorkspace';
+
 import { LoadingRows } from './WorkspaceLoading';
 
 import { SidebarExpand } from './ResearchDestinations';
@@ -72,6 +75,9 @@ export function WorkspaceHome({ projects, owner, canCreate, onCreate, onEdit, on
   onTrash: () => void; trashCount: number; children: ReactNode;
 }) {
   const shell = useResearchShell();
+  const workspace = useCanvasWorkspace();
+  const team = workspace.spaces.find(space => space.id === workspace.selected);
+  const projectReady = shell?.projectsReady && workspace.ready;
   const { t, intlLocale } = useLocale();
   const [sort, setSort] = useState<ProjectSort>({ column: 'updated', descending: true });
   const [filter, setFilter] = useState<ProjectFilter>('all');
@@ -172,13 +178,13 @@ export function WorkspaceHome({ projects, owner, canCreate, onCreate, onEdit, on
     {columns.map(key => <button key={key} role="menuitemradio" aria-checked={sort.column === key} onClick={() => toggleSort(key)}>
       {titles[key]}{sort.column === key && (sort.descending ? <ArrowDown aria-label={t('Descending', 'Menurun')} /> : <ArrowUp aria-label={t('Ascending', 'Menaik')} />)}
     </button>)}
-    <hr /><button role="menuitem" onClick={onTrash}><Trash2 />{t('Trash', 'Sampah')} {trashCount || ''}</button>
+    {!team && <><hr /><button role="menuitem" onClick={onTrash}><Trash2 />{t('Trash', 'Sampah')} {trashCount || ''}</button></>}
   </>;
-  const empty = shell.projectsReady && !shell.projectsError && !projects.length;
+  const empty = !team && projectReady && !shell.projectsError && !projects.length;
   return <>
     <header className="p6-heading">
       <SidebarExpand />
-      <h1>{t('Projects', 'Project')}</h1>{shell.projectsReady && <span>{projects.length}</span>}
+      <h1>{t('Projects', 'Project')}</h1>{projectReady && !team && <span>{projects.length}</span>}
       <div className="p6-spacer" />
       {!empty && <>
         {newButton}
@@ -197,10 +203,14 @@ export function WorkspaceHome({ projects, owner, canCreate, onCreate, onEdit, on
         </div>
       </>}
     </header>
+    {team && <TeamProjects key={team.id} workspace={team.id} name={team.name} exclude={workspace.projects.map(item => item.code)} />}
     {children}
+    {workspace.failed && <p role="alert" className="p6-message">{t('Could not load workspaces.', 'Workspace gagal dimuat.')} <button className="v6-button" onClick={() => void workspace.refresh()}>{t('Retry', 'Coba lagi')}</button></p>}
     {shell.projectsError && <p role="alert" className="p6-message">{shell.projectsError} <button className="v6-button" onClick={shell.refreshProjects}>{t('Retry', 'Coba lagi')}</button></p>}
     {message && <p role="status" className="p6-message">{message}</p>}
-    {empty ? <div className="p6-empty"><FolderOpen size={24} />
+    {workspace.failed ? null : team && projectReady && !projects.length ? <p className="p6-message p6-team-empty">
+      {t('New projects and live team canvases will appear here.', 'Project baru dan kanvas aktif tim akan muncul di sini.')}
+    </p> : empty ? <div className="p6-empty"><FolderOpen size={24} />
       <h2>{t('Create your first project', 'Buat project pertama Anda')}</h2>
       <p>{t('Start with a structure or build a workflow on the Canvas.', 'Mulai dengan struktur atau buat alur kerja di Canvas.')}</p>
       {newButton}<button type="button" className="v6-button" onClick={onTrash}><Trash2 size={14} />{t('Trash', 'Sampah')} {trashCount || ''}</button>
@@ -228,7 +238,7 @@ export function WorkspaceHome({ projects, owner, canCreate, onCreate, onEdit, on
           onChange={event => { shell.setProjectQuery(event.target.value); clear(); }} />
         <button className="p6-icon" aria-label={t('Close search', 'Tutup pencarian')} onClick={closeSearch}><X size={14} /></button>
       </div>}
-      <table className="p6-table" aria-label={t('Projects', 'Project')} aria-busy={!shell.projectsReady && !shell.projectsError}>
+      <table className="p6-table" aria-label={t('Projects', 'Project')} aria-busy={!projectReady && !shell.projectsError}>
         <thead><tr>
           <th aria-label={t('Select', 'Memilih')} />
           {columns.map(key => <th scope="col" key={key} aria-sort={sort.column !== key ? 'none' : sort.descending ? 'descending' : 'ascending'}>
@@ -236,7 +246,7 @@ export function WorkspaceHome({ projects, owner, canCreate, onCreate, onEdit, on
           </th>)}<th aria-label={t('Actions', 'Tindakan')} />
         </tr></thead>
         <tbody>
-          {!shell.projectsReady && !shell.projectsError && !rows.length && <LoadingRows columns={columns.length + 2} />}
+          {!projectReady && !shell.projectsError && !rows.length && <LoadingRows columns={columns.length + 2} />}
           {rows.map(row => {
             const selectedRow = selected.includes(row.key), pinned = pins?.includes(row.key);
             const id = row.remoteId ?? row.id;
@@ -263,7 +273,7 @@ export function WorkspaceHome({ projects, owner, canCreate, onCreate, onEdit, on
                 <button role="menuitem" onClick={() => onEdit(row)}><Pencil />{t('Rename & describe', 'Nama & deskripsi')}</button>
                 <button role="menuitem" onClick={() => pin(row.key, !pinned)}>{pinned ? <PinOff /> : <Pin />}{pinned ? t('Unpin', 'Lepas pin') : t('Pin to top', 'Sematkan')}</button>
                 <button role="menuitem" onClick={() => onFiles(row)}><FolderTree />{t('Project files', 'File project')}</button>
-                {row.local && <button role="menuitem" onClick={() => onDuplicate(row.local!)}><Copy />{t('Duplicate project', 'Duplikasi project')}</button>}
+                {row.local && !team && <button role="menuitem" onClick={() => onDuplicate(row.local!)}><Copy />{t('Duplicate project', 'Duplikasi project')}</button>}
                 <button role="menuitem" onClick={() => void copy([row])}><Link2 />{t('Copy link', 'Salin tautan')}</button>
                 <span><Palette />{t('Project color', 'Warna project')}</span>
                 <div className="p6-swatches">{projectColors.map(tint => <button type="button" role="menuitemradio" key={tint} aria-checked={tint === color}
@@ -278,7 +288,7 @@ export function WorkspaceHome({ projects, owner, canCreate, onCreate, onEdit, on
           })}
         </tbody>
       </table>
-      {shell.projectsReady && !rows.length && <p className="p6-message">{t('No matching projects.', 'Tidak ada project yang cocok.')}</p>}
+      {projectReady && !rows.length && <p className="p6-message">{t('No matching projects.', 'Tidak ada project yang cocok.')}</p>}
     </>}
   </>;
 }

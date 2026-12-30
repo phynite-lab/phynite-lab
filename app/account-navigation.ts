@@ -4,8 +4,10 @@ export const settingsSections = [
   { id: 'keyboard', href: '/account/keyboard', group: 'device', en: 'Keyboard shortcuts', idn: 'Pintasan keyboard', keywords: 'keyboard shortcut hotkey keys pintasan tombol' },
   { id: 'notifications', href: '/account/notifications', group: 'device', en: 'Notifications', idn: 'Notifikasi', keywords: 'email results jobs inbox notifications hasil pemberitahuan' },
   { id: 'compute', href: '/account/compute', group: 'research', en: 'Compute', idn: 'Komputasi', keywords: 'computer core cpu ram gpu vram resources cloud hardware duration komputer memori durasi sumber daya' },
-  { id: 'account', href: '/account/account', group: 'connections', en: 'Account', idn: 'Akun', keywords: 'account cloud login logout identity plan akun cloud masuk keluar identitas paket' },
-  { id: 'ai-agents', href: '/account/ai-agents', group: 'connections', en: 'AI agents', idn: 'Agen AI', keywords: 'external skills codex claude antigravity eksternal' },
+  { id: 'account', href: '/account/account', group: 'personal', en: 'Account', idn: 'Akun', keywords: 'account cloud login logout identity plan akun cloud masuk keluar identitas paket' },
+  { id: 'ai-agents', href: '/account/ai-agents', group: 'connections', en: 'AI agents', idn: 'Agen AI', keywords: 'external codex claude antigravity eksternal' },
+  { id: 'skills', href: '/account/skills', group: 'connections', en: 'Skills', idn: 'Skill', keywords: 'agent personal library create write instructions custom guide pribadi buat instruksi panduan' },
+  { id: 'tools', href: '/workspace?view=modules', group: 'connections', en: 'Tools', idn: 'Alat', keywords: 'modules modul solver runtimes install pasang quantum espresso lammps ovito boltztrap2' },
   { id: 'usage', href: '/account/usage', group: 'research', en: 'Usage', idn: 'Pemakaian', keywords: 'hours time runs receipts charge refund history jam waktu kalkulasi biaya riwayat' },
   { id: 'storage', href: '/account/storage', group: 'research', en: 'Storage', idn: 'Penyimpanan', keywords: 'files capacity quota trajectory figures data berkas kapasitas kuota' },
   { id: 'billing', href: '/billing', group: 'account', en: 'Billing', idn: 'Tagihan', keywords: 'quanta balance top up payments plans saldo pembayaran paket' },
@@ -13,7 +15,7 @@ export const settingsSections = [
 ] as const;
 
 export type SettingsSection = typeof settingsSections[number]['id'];
-export type AccountSection = Exclude<SettingsSection, 'billing'>;
+export type AccountSection = Exclude<SettingsSection, 'billing' | 'tools'>;
 export const settingsControls = [
   { section: 'profile', anchor: 'profile-photo', en: 'Profile photo', idn: 'Foto profil', keywords: 'avatar crop zoom rotate gambar foto' },
   { section: 'profile', anchor: 'research-identity', en: 'Research identity', idn: 'Identitas riset', keywords: 'display name institution role area nama institusi bidang peran' },
@@ -53,7 +55,7 @@ export function accountLinksFor() { return [...accountLinks]; }
 
 export function searchSettingsSections(query: string, mode: 'local' | 'hosted' = 'hosted') {
   const terms = query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
-  return settingsSections.filter(section => (mode === 'local' || section.id !== 'ai-agents') && terms.every(term => `${section.en} ${section.idn} ${section.keywords}`.toLocaleLowerCase().includes(term)));
+  return settingsSections.filter(section => (mode === 'local' || !['ai-agents', 'skills', 'tools'].includes(section.id)) && terms.every(term => `${section.en} ${section.idn} ${section.keywords}`.toLocaleLowerCase().includes(term)));
 }
 
 export function legacyAccountDestination(section: string, hash = '') {

@@ -4,6 +4,7 @@ import { localAppMode } from '@/lib/local-runtime';
 import { mutationFailure, readBodyBytes, requestBodyLimit } from '@/lib/request-security';
 import { localAiFetch } from '@/lib/local-ai';
 import { checkLocalUpdate } from '@/lib/local-updates';
+import { closeCanvasStreams, pruneCanvasHosts } from '@/lib/canvas-bridge';
 
 async function proxy(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
   if (!localAppMode()) return NextResponse.json({ error: 'Not found.', code: 'NOT_FOUND' }, { status: 404 });
@@ -22,8 +23,21 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
       const upstream = await localAiFetch(`/${path[1]}`, { method: request.method, body, headers: body ? { 'Content-Type': 'application/json' } : undefined, signal: request.signal });
       return new NextResponse(upstream.body, { status: upstream.status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
     }
+    if (path.length === 1 && path[0] === 'canvas-workspaces' && ['GET', 'POST'].includes(request.method) && !request.nextUrl.search) {
+      const changing = request.method === 'POST';
+      const upstream = await backendFetch('/__local/canvas-workspaces', accessTokenFrom(request), {
+        method: request.method, body: changing ? await readBodyBytes(request, 512) : undefined,
+        headers: { 'Content-Type': 'application/json' },
+      }, changing ? 60_000 : 5000);
+      const data = await upstream.json();
+      if (upstream.ok && changing) pruneCanvasHosts(data);
+      return NextResponse.json(data, { status: upstream.status, headers: { 'Cache-Control': 'no-store' } });
+    }
     if (!path.length || path.some(part => !/^[A-Za-z0-9_-]+$/.test(part)) || !['session', 'labbook', 'external-skills', 'runtime', 'resources', 'cloud', 'sync', 'projects', 'jobs', 'materials-project', 'crystals', 'hpc', 'mlip', 'orchestration'].includes(path[0])) {
       return NextResponse.json({ error: 'Invalid local route.' }, { status: 404 });
+    }
+    if (path[0] === 'external-skills' && (!(path.length === 1 || (path.length === 2 && path[1] === 'library')) || !['GET', 'POST'].includes(request.method))) {
+      return NextResponse.json({ error: 'Invalid skill operation.' }, { status: 404 });
     }
     if (path[0] === 'orchestration' && !(path.length === 3 && /^aic_[a-z0-9]+$/.test(path[1]) && (path[2] === 'status' && request.method === 'GET' || ['stop', 'retry', 'continue'].includes(path[2]) && request.method === 'POST'))) return NextResponse.json({ error: 'Invalid task operation.' }, { status: 404 });
     if (path[0] === 'mlip' && !(path.length === 1 && request.method === 'GET' || path.length === 2 && path[1] === 'install' && request.method === 'POST')) return NextResponse.json({ error: 'Invalid MLIP operation.' }, { status: 404 });
@@ -44,6 +58,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
     const device = path.length === 3 && path[0] === 'cloud' && ['google', 'monitor'].includes(path[1]) && request.method === 'POST';
     const snapshots = path.length === 2 && path[0] === 'sync' && ['review', 'confirm'].includes(path[1]) && request.method === 'POST';
     const stop = request.method === 'POST' && (path[0] === 'cloud' && path[1] === 'logout' || path[0] === 'sync' && path[2] === 'disable');
+    if (request.method === 'POST' && path.join('/') === 'cloud/logout') closeCanvasStreams();
     const upstream = await backendFetch(`/__local/${path.join('/')}${request.nextUrl.search}`, accessTokenFrom(request), {
       method: request.method, body, headers: body ? { 'Content-Type': request.headers.get('Content-Type') ?? 'application/json' } : undefined,
     }, setupVenv ? 400_000 : snapshots ? 300_000 : device || stop ? 100_000 : undefined);

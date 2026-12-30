@@ -197,3 +197,12 @@ test('Google handoff and reviewed sync mutations stay on the loopback transport 
     t.mock.restoreAll();
   }
 });
+
+test('the internal canvas grant cannot be read through the browser local API', async t => {
+  fixture(t);
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async () => { calls++; return Response.json({}); });
+  const ctx = { params: Promise.resolve({ path: ['canvas-grant'] }) };
+  assert.equal((await localRoute.POST(request('/api/local/canvas-grant'), ctx)).status, 404);
+  assert.equal(calls, 0);
+});

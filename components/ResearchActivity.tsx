@@ -5,7 +5,7 @@ import { LoadingRows } from './WorkspaceLoading';
 import { SidebarExpand } from './ResearchDestinations';
 import { ResearchStatusIcon } from './ResearchStatusIcon';
 import Link from 'next/link';
-import { Activity, ArrowDown, ArrowLeft, ArrowUp, ArrowUpRight, Blocks, Check, ChevronRight, Clock3, Cloud, Cpu, List, Monitor, Server, Settings } from 'lucide-react';
+import { Activity, ArrowDown, ArrowLeft, ArrowUp, ArrowUpRight, Check, ChevronRight, Clock3, Cloud, Cpu, FlaskConical, List, Monitor, Server, Settings } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useLocale } from '@/app/locale-provider';
 import { useSession } from '@/app/use-session';
@@ -161,7 +161,7 @@ function ComputeOverview({ running, queued }: { running?: number; queued?: numbe
   const unknown = t('Unavailable', 'Tidak tersedia');
   return <>
     <div className="ra-stats">
-      <div><Blocks size={16} />{t('Ready modules', 'Modul siap')}<strong>{state ? ready.length : '—'}</strong></div>
+      <div><FlaskConical size={16} />{t('Ready tools', 'Alat siap')}<strong>{state ? ready.length : '—'}</strong></div>
       <div><Activity size={16} />{t('Running', 'Berjalan')}<strong>{running ?? '—'}</strong></div>
       <div><Clock3 size={16} />{t('Queued', 'Dalam antrean')}<strong>{queued ?? '—'}</strong></div>
     </div>

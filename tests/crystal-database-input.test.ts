@@ -56,5 +56,5 @@ test('file replacement clears obsolete database identity without mutating the pr
   assert.equal(next.configuration.formula, 'C');
   assert.strictEqual(node.configuration.structure, input);
   assert.deepEqual(node.configuration.legacySource, { externalId: input.externalId, bandGap: 0 });
-  assert.throws(() => replaceWorkflowCrystalInput({ ...node, kind: 'scf' }, input), /Crystal structure module/);
+  assert.throws(() => replaceWorkflowCrystalInput({ ...node, kind: 'scf' }, input), /Crystal structure node/);
 });

@@ -426,6 +426,9 @@ class DesktopApplication:
                 raise ApiError(400, 'Invalid file operation.', 'FILES_INVALID')
             parts = path[len('/__local/files/'):].split('/')
             return response(200, self.connected_files.handle(parts[0], method, parts[1:], payload))
+        if path == '/__local/external-skills/library' and method in ('GET', 'POST'):
+            from backend.local_api.skill_library import handle
+            return response(200, handle(self.services, method, payload))
         if path == '/__local/external-skills' and method in ('GET', 'POST'):
             from backend.local_api.external_skills import handle
             return response(200, handle(method, payload))
@@ -545,6 +548,15 @@ class DesktopApplication:
             if type(memory) is int and memory < minimum:
                 raise ApiError(400, f"Set RAM to at least {minimum} MiB so a job can start.", "INVALID_RESOURCES")
             return response(200, {"resources": self.scheduler.configure(payload)})
+        if path == "/__local/canvas-workspaces":
+            if method not in {"GET", "POST"} or query or len(raw) > 512 or not isinstance(payload, dict):
+                raise ApiError(400, "Invalid project workspace request.", "CANVAS_INVALID")
+            return self.connections.handle(method, path, payload)
+        # Internal loopback route. No /api/local/* proxy exposes the grant.
+        if path == "/__local/canvas-grant":
+            if method != "POST" or query or len(raw) > 512:
+                raise ApiError(400, "Invalid canvas grant request.", "CANVAS_INVALID")
+            return self.connections.handle(method, path, payload, internal=True)
         if path == "/__local/cloud/google/start" and not self.connections.monitor:
             raise ApiError(409, "Open a separate workspace with phynite-lab --research.", "RESEARCH_PROFILE_REQUIRED")
         if path.startswith(("/__local/cloud", "/__local/sync")):

@@ -89,6 +89,7 @@ class ResearchAccessTests(unittest.TestCase):
             ("GET", "/__local/hpc/clusters"), ("GET", "/__local/labbook"),
             ("GET", "/__local/jobs/example/recovery"), ("POST", "/__local/jobs/example/recover"),
             ("GET", "/__local/runtime"), ("POST", "/__local/external-skills"),
+            ("GET", "/__local/external-skills/library"), ("POST", "/__local/external-skills/library"),
             ("POST", "/__local/cloud/login"), ("GET", "/__local/cloud/monitor"),
             ("POST", "/__local/projects/imports/" + "a"*32 + "/complete"),
             ("PUT", "/__local/projects/imports/" + "a"*32 + "/parts/1"),
@@ -211,3 +212,128 @@ class ResearchAccessTests(unittest.TestCase):
             "ownerId": owner, "workerId": "solver", "files": [{"path": "fixture.txt", "sizeBytes": 4}]}, worker)
         self.assertEqual(self.transfer("PUT", upload["uploads"][0]["url"], b"test"), 200)
         self.assertEqual(self.transfer("GET", services.s3.ticket("get_object", params)), 401)
+
+    def test_canvas_grants_are_for_a_bound_owner_and_current_team_only(self):
+        endpoint = "/__local/canvas-grant"
+        data = {"code": "0123456789AB", "workspace": "lab-1", "host": True}
+        for headers in ({}, self.headers):
+            with self.assertRaises(ApiError) as locked:
+                self.call("POST", endpoint, data, headers)
+            self.assertEqual(locked.exception.status, 401)
+        self.login()
+        with self.assertRaises(ApiError) as denied:
+            self.call("POST", endpoint, data)
+        self.assertEqual(denied.exception.status, 403)
+        self.me["spaces"].append({"id": "lab-1", "name": "Laboratory", "membership": "c" * 32})
+        for change in ({"workspace": "personal"}, {"workspace": "all"}, {"workspace": "no--team"},
+                       {"host": 1}, {"code": "xyz"},
+                       {"code": "a" * 12}, {"url": "https://example.test"}, {"project": "private"}):
+            with self.assertRaises(ApiError) as invalid:
+                self.call("POST", endpoint, {**data, **change})
+            self.assertEqual(invalid.exception.status, 400)
+        with self.assertRaises(ApiError) as denied:
+            self.conn.handle("POST", endpoint, data)
+        self.assertEqual(denied.exception.status, 404)
+
+        with self.assertRaises(ApiError) as unassigned:
+            self.call("POST", endpoint, data)
+        self.assertEqual(unassigned.exception.status, 403)
+        directory = {**data, "host": False, "code": "000000000000"}
+        with self.assertRaises(ApiError) as reserved:
+            self.call("POST", endpoint, {**directory, "host": True})
+        self.assertEqual(reserved.exception.status, 400)
+        project = self.call("POST", "/v1/projects", {"name": "Private project title"})["project"]
+        change = {"workspace": "lab-1", "id": project["id"]}
+        data["code"] = self.call("POST", "/__local/canvas-workspaces", change)["projects"][0]["code"]
+        sent = []
+
+        def relay(request, timeout):
+            if request.full_url == "https://research.phynitelab.com/api/research/canvas":
+                self.assertEqual(request.get_header("Authorization"), "Bearer " + self.fixture.access)
+                self.assertEqual(request.method, "POST")
+                sent.append(json.loads(request.data))
+                return io.BytesIO(json.dumps({"ticket": "d" * 32, "private": self.fixture.access}).encode())
+            return self.open(request, timeout)
+
+        self.conn.cloud.opener.open.side_effect = relay
+        self.assertEqual(self.call("POST", endpoint, directory), {"ticket": "d" * 32})
+        self.assertEqual(self.call("POST", endpoint, data), {"ticket": "d" * 32})
+        self.assertEqual(self.call("POST", endpoint, {**data, "host": False}), {"ticket": "d" * 32})
+        self.assertEqual(self.conn.monitor.status()["shares"], [])
+        self.me["spaces"].pop()
+        with self.assertRaises(ApiError) as revoked:
+            self.call("POST", endpoint, data)
+        self.assertEqual(revoked.exception.status, 403)
+        self.assertEqual(sent, [directory, data, {**data, "host": False}])
+        self.call("POST", "/__local/cloud/logout")
+        with self.assertRaises(ApiError) as locked:
+            self.call("POST", endpoint, data)
+        self.assertEqual(locked.exception.status, 401)
+
+    def test_canvas_assignments_are_local_stable_and_bound_to_active_membership(self):
+        from backend.local_api.snapshots import build_project_snapshot
+
+        endpoint = "/__local/canvas-workspaces"
+        empty = {"projects": []}
+        with self.assertRaises(ApiError):
+            self.call("GET", endpoint)
+        self.me["spaces"].extend([
+            {"id": "lab-1", "name": "One", "membership": "1" * 32},
+            {"id": "lab-2", "name": "Two", "membership": "2" * 32},
+        ])
+        self.login()
+        self.assertEqual(self.call("GET", endpoint), empty)
+        project = self.call("POST", "/v1/projects", {"name": "Local experiment"})["project"]["id"]
+        change = {"id": project, "workspace": "lab-1"}
+        for item, status in [({"id": "missing"}, 404), ({"workspace": "lab-3"}, 403), ({"code": "x"}, 400),
+                             ({"workspace": "all"}, 400), ({"id": []}, 400), ({"workspace": "trailing-"}, 400)]:
+            with self.assertRaises(ApiError) as invalid:
+                self.call("POST", endpoint, {**change, **item})
+            self.assertEqual(invalid.exception.status, status)
+        with patch("backend.local_api.connections.secrets.token_hex", side_effect=["0" * 12, "e" * 12]):
+            one = self.call("POST", endpoint, change)
+        self.assertEqual(one, {"projects": [{**change, "code": "E" * 12}]})
+        self.assertEqual(self.call("POST", endpoint, change), one)
+        self.assertEqual(self.call("GET", endpoint), one)
+        self.assertEqual(self.conn.monitor.status()["shares"], [])
+        snapshot, _ = build_project_snapshot(self.app.services, self.app.services.owner, project,
+                                             self.root / "snapshot", local_archive=True)
+        for private in ("lab-1", "E" * 12, "1" * 32):
+            self.assertNotIn(private, str(snapshot))
+        two = self.call("POST", endpoint, {**change, "workspace": "lab-2"})["projects"][0]
+        self.assertEqual(two["workspace"], "lab-2")
+        self.assertRegex(two["code"], "^[A-F0-9]{12}$")
+        self.assertNotEqual(two["code"], one["projects"][0]["code"])
+        self.me["spaces"][-1]["membership"] = "3" * 32
+        self.call("POST", "/__local/cloud/google/access", {"accountId": ACCOUNT})
+        self.assertEqual(self.call("GET", endpoint), empty)
+        with self.assertRaises(ApiError) as revoked:
+            self.call("POST", "/__local/canvas-grant", {"host": True, "code": two["code"], "workspace": "lab-2"})
+        self.assertEqual(revoked.exception.status, 403)
+        self.assertNotEqual(self.call("POST", endpoint, {**change, "workspace": "lab-2"})["projects"][0], two)
+        self.assertEqual(self.call("POST", endpoint, {**change, "workspace": "personal"}), empty)
+        self.assertEqual(self.call("GET", endpoint), empty)
+
+    def test_canvas_assignment_stops_on_trash_deletion_and_logout(self):
+        endpoint = "/__local/canvas-workspaces"
+        self.me["spaces"].append({"id": "lab-1", "name": "Laboratory", "membership": "c" * 32})
+        self.login()
+        project = self.call("POST", "/v1/projects", {"name": "Local experiment"})["project"]["id"]
+        change = {"id": project, "workspace": "lab-1"}
+        assigned = self.call("POST", endpoint, change)
+        self.call("POST", "/__local/cloud/logout")
+        with self.assertRaises(ApiError):
+            self.call("GET", endpoint)
+        self.login()
+        self.assertEqual(self.call("GET", endpoint), assigned)
+        services = self.app.services
+        services.update_item(services.owner, "PROJECT", project, {"trashed": True})
+        self.assertEqual(self.call("GET", endpoint), {"projects": []})
+        with self.assertRaises(ApiError):
+            self.call("POST", endpoint, change)
+        with self.assertRaises(ApiError):
+            self.call("POST", "/__local/canvas-grant", {
+                "workspace": "lab-1", "code": assigned["projects"][0]["code"], "host": True})
+        services.update_item(services.owner, "PROJECT", project, {"trashed": False})
+        self.call("DELETE", "/v1/projects/" + project)
+        self.assertEqual(self.call("GET", endpoint), {"projects": []})

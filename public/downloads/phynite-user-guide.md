@@ -82,7 +82,7 @@ phynite-lab
 This example shows the --local profile. In Research, approve this computer at phynitelab.com before opening the tour and workspace.
 
 1. Open Workspace and choose New project. Name the study by the question or material, such as Silicon ground state.
-2. Open the project. Canvas connects scientific modules; opening a module shows its editor. Keep one coherent study in a project and name material variants clearly.
+2. Open the project. On Canvas, connect the nodes and double-click a node to open its editor. Keep one coherent study in a project and name material variants clearly.
 3. Signing in does not upload projects, enable Cloud Sync or start monitoring. Use Settings → Account to review monitoring options. Signing out locks Research and keeps your saved work.
 
 - [Learn the tools and icons](<#tools-reference>)
@@ -92,10 +92,10 @@ This example shows the --local profile. In Research, approve this computer at ph
 
 ### 3. Prepare this computer for science
 
-1. In Modules, open Quantum ESPRESSO for DFT, LAMMPS for molecular dynamics or OVITO for trajectory analysis. Review the package, platform and disk requirements before installing.
-2. Select Install runtime. Wait for verification and activation, then check Modules → Runtimes. The node picker only offers tasks supported by enabled, ready modules. Existing workflows keep their saved nodes.
-3. Check Manual LAMMPS isolation under Modules → LAMMPS. If the probe fails, follow the operating system diagnostic. Leave confinement enabled.
-4. For DFT, install the explicitly selected SSSP Precision or Efficiency library in Modules → Quantum ESPRESSO → DFT pseudopotentials, or provide the exact UPF files required by the input. For MD, select a compatible force field and verify element mapping, license, and model source.
+1. In Tools, open Quantum ESPRESSO for DFT, LAMMPS for molecular dynamics or OVITO for trajectory analysis. Review the package, platform and disk requirements before installing.
+2. Select Install runtime. Wait for verification and activation, then check Tools → Runtimes. The node picker only offers tasks supported by enabled, ready tools. Existing workflows keep their saved nodes.
+3. Check Manual LAMMPS isolation under Tools → LAMMPS. If the probe fails, follow the operating system diagnostic. Leave confinement enabled.
+4. For DFT, install the explicitly selected SSSP Precision or Efficiency library in Tools → Quantum ESPRESSO → DFT pseudopotentials, or provide the exact UPF files required by the input. For MD, select a compatible force field and verify element mapping, license, and model source.
 5. In Settings → Compute, set a modest CPU, RAM and parallel job budget for the first exercise. This is also where you manage HPC cluster profiles. Leave room for the operating system and temporary files. More cores do not guarantee faster execution.
 
 > Each profile and custom --data-dir has its own runtimes. Check the active directory before installing a solver. Reopen the right profile instead of copying native environments.
@@ -105,10 +105,10 @@ This example shows the --local profile. In Research, approve this computer at ph
 ### 4. Run one small, reviewable calculation
 
 1. Import a known small structure, inspect species, atom count, cell vectors, coordinates, and units, and retain its original file. Use the silicon tutorial for DFT or the argon tutorial for MD.
-2. Add the required module and connect its source. For a first DFT exercise, use SCF / Total energy; for MD, review one short Simple stage before adding a larger chain.
+2. Add the required node and connect its source. For a first DFT exercise, use SCF / Total energy; for MD, review one short Simple stage before adding a larger chain.
 3. Inspect the exact generated input, method, pseudopotential or force field, sampling, and output settings. Presets are starting points, not evidence of scientific convergence.
 4. Choose Your computer, then Run. In Review run, inspect the Compute plan and prerequisite list. Resolve blocked runtime, potential, isolation, input, or resource checks before Start run.
-5. Follow Run history and open the module’s Execution result. Queued means waiting; Running means work has started; Completed means retained results are available. Open Execution log and inspect the numerical result before accepting it.
+5. Follow Run history and open the node’s Execution result. Queued means waiting; Running means work has started; Completed means retained results are available. Open Execution log and inspect the numerical result before accepting it.
 
 - [Silicon DFT tutorial](<#quickstart-silicon>)
 - [Argon MD tutorial](<#quickstart-md>)
@@ -156,7 +156,7 @@ Concept diagram: preserve each stage; a completed process still needs scientific
 3. Add a structure by importing a file, building a cell, or using Materials Project. Check units, lattice vectors, species, and atom count before calculating.
 4. Inspect the real-space structure. Choose periodic directions for the physical model; add vacuum explicitly where an isolated slab, wire, or molecule needs it.
 5. Open Calculate and add a Total energy or Structural relaxation setup. Review the generated inputs, occupation policy, pseudopotentials, cutoffs, and k-point mesh.
-6. Choose the compute destination. For Your computer in the npm app, install the solver from Modules. The hosted website uses a paired personal worker. Optional Phynite Cloud uses available paid Quanta or pilot grants and a supported CPU/RAM profile.
+6. Choose the compute destination. For Your computer in the npm app, install the solver from Tools. The hosted website uses a paired personal worker. Optional Phynite Cloud uses available paid Quanta or pilot grants and a supported CPU/RAM profile.
 7. Run the setup and follow its execution log. A completed process is not automatically a converged or scientifically adequate result: inspect energy, convergence, forces, and messages.
 8. Add band structure, DOS, phonon, or transport calculations as required. Use a completed compatible relaxation as a structure source when appropriate.
 9. Choose Open in Figure Lab on a completed plottable run. Its existing figure reopens, or its numerical data creates a new figure automatically.
@@ -267,7 +267,7 @@ The local app may show an update notice after checking https://registry.npmjs.or
 
 1. Finish or cancel active jobs and stop the current instance.
 2. Run the npm update command from the same Node installation that owns the global package.
-3. Reopen the app and check solver readiness under Modules → Runtimes.
+3. Reopen the app and check solver readiness under Tools → Runtimes.
 4. If startup fails, run phynite-lab doctor for Research or phynite-lab doctor --local for offline work. Inspect the logs in the selected data directory. Reinstalling the package preserves both profiles.
 
 ```text
@@ -301,7 +301,7 @@ phynite-lab --version
 
 ## Local npm compute and hosted workers
 
-The npm app runs DFT, MD and analysis through native runtimes. Connect this computer to your Phynite Lab account for Research or run phynite-lab --local for offline work. Install solvers in Modules and set resource limits in Settings → Compute. The hosted worker has a separate setup.
+The npm app runs DFT, MD and analysis through native runtimes. Connect this computer to your Phynite Lab account for Research or run phynite-lab --local for offline work. Install solvers in Tools and set resource limits in Settings → Compute. The Settings → Tools shortcut opens the same workspace catalog. The hosted worker has a separate setup.
 
 <a id="docs-local-compute-1"></a>
 
@@ -325,7 +325,7 @@ Use Node.js 22.13 or newer. The package includes the native core and needs no so
 
 For the offline profile, use phynite-lab --local on port 3000. Follow the printed URL if the default port is busy. This profile keeps your original projects and solver installations separate from Research.
 
-Check the platform and installed solvers under Modules → Runtimes. Open a module to review its disk and download requirements. Initial downloads need internet. Once the required runtimes and potentials are installed, --local can run offline.
+Check the platform and installed solvers under Tools → Runtimes. Open a tool to review its disk and download requirements. Initial downloads need internet. Once the required runtimes and potentials are installed, --local can run offline.
 
 Downloads use pinned versions and checksums, staging, and atomic activation. A failed update retains the previous runtime. Select potential files according to their license, exact identity, checksum, and element mapping.
 
@@ -334,7 +334,7 @@ npm install -g phynite-lab
 phynite-lab
 ```
 
-- [Open Modules](<https://phynitelab.com/workspace?view=modules>)
+- [Open Tools](<https://phynitelab.com/workspace?view=modules>)
 
 <a id="docs-local-compute-3"></a>
 
@@ -357,9 +357,9 @@ phynite-lab stop
 
 ### First local calculation: the shortest safe path
 
-1. Start the app. Open Modules → Quantum ESPRESSO for DFT, Modules → LAMMPS for molecular dynamics or Modules → OVITO for trajectory analysis.
+1. Start the app. Open Tools → Quantum ESPRESSO for DFT, Tools → LAMMPS for molecular dynamics or Tools → OVITO for trajectory analysis.
 2. Review the selected package and disk requirements. Choose Install runtime and wait for checksum verification and activation to finish.
-3. Check Modules → Runtimes for solver readiness. Check the isolation probe under Modules → LAMMPS. Manual LAMMPS stays unavailable when the probe fails.
+3. Check Tools → Runtimes for solver readiness. Check the isolation probe under Tools → LAMMPS. Manual LAMMPS stays unavailable when the probe fails.
 4. Install the pseudopotential or potential files required by the selected elements and record their exact identity and checksum.
 5. In the run review choose Your computer, submit a small reference calculation, and wait for a final state.
 6. Read the queue and execution status, the first solver error when one exists, the convergence markers, provenance, checksums, and numerical result before scaling up.
@@ -850,7 +850,7 @@ Complete a small ground-state calculation before attempting a large material stu
 Concept diagram: preserve each stage; a completed process still needs scientific review.
 
 - To open Research, connect this computer to your Phynite Lab account. For a previous offline project, launch phynite-lab --local.
-- In the npm app, install the DFT runtime from Modules → Quantum ESPRESSO and keep the CLI running. On the hosted website, connect Your computer through the paired worker and keep its Docker runtime active.
+- In the npm app, install the DFT runtime from Tools → Quantum ESPRESSO and keep the CLI running. On the hosted website, connect Your computer through the paired worker and keep its Docker runtime active.
 - Have a diamond-cubic silicon structure in CIF, POSCAR, or another supported format. Keep its source and lattice parameter with your notes.
 - Use a primitive two-atom cell for this exercise. A conventional eight-atom cell is physically valid but has different total energy, reciprocal vectors, and computational cost.
 
@@ -937,9 +937,9 @@ The Calculate panel separates DFT setups, the execution log, and reusable config
 
 ### Build a calculation stack
 
-![Scientific modules connected on Canvas](<https://phynitelab.com/docs/guide/workflow-canvas-desktop-light.png>)
+![Scientific nodes connected on Canvas](<https://phynitelab.com/docs/guide/workflow-canvas-desktop-light.png>)
 
-Connections describe dependencies. A draft module is not a completed run.
+Connections describe dependencies. A draft node still needs to run.
 
 1. Select a structure and open Calculate / DFT.
 2. Choose Add calculation and select the task.
@@ -1146,7 +1146,7 @@ Use a small argon system to learn the structure-to-settings-to-execution-to-resu
 
 ### Prepare your computer and structure
 
-1. In the npm app, open Modules → LAMMPS for MD and Modules → OVITO for analysis. Keep the CLI running. Research opens after you approve this computer at phynitelab.com. Use phynite-lab --local for offline work. The hosted website instead needs a signed-in account and a connected personal worker.
+1. In the npm app, open Tools → LAMMPS for MD and Tools → OVITO for analysis. Keep the CLI running. Research opens after you approve this computer at phynitelab.com. Use phynite-lab --local for offline work. The hosted website instead needs a signed-in account and a connected personal worker.
 2. Open MD Lab and create a project named Argon equilibration.
 3. Import or build a small argon structure with a physically suitable periodic box. Check atom count, element identity, coordinates, box lengths, units, and atomic masses. An XYZ with Ar species or a LAMMPS data file with Masses works; a type-only dump has no mass for dynamics.
 4. Retain the original structure file and record its source. A visual repeat does not add atoms to the simulation.
@@ -1198,7 +1198,7 @@ LAMMPS simulation changes the physical system; trajectory inspection and analysi
 
 ### Prerequisites and source mapping
 
-- Open Modules → LAMMPS for simulation and Modules → OVITO for analysis. Check runtime availability and native isolation before submitting. MD uses Your computer in the current workflow.
+- Open Tools → LAMMPS for simulation and Tools → OVITO for analysis. Check runtime availability and native isolation before submitting. MD uses Your computer in the current workflow.
 - Use a structure or trajectory with a valid simulation cell, known coordinates, particle identities, and masses. A type-only dump is not enough to infer chemical elements or masses.
 - Map every particle type before choosing a force field. Check that uploaded potential assets support all elements, the selected atom style, and the expected unit system.
 - Pause trajectory playback and finish frame analysis before submitting a simulation. Retain the original trajectory and model citation; a successful integrity/runtime check does not establish physical accuracy.
@@ -1211,7 +1211,7 @@ LAMMPS simulation changes the physical system; trajectory inspection and analysi
 
 Simple is the guided workflow in the current interface.
 
-1. Add an MD simulation module to the project and connect its structure, or open Simulation in MD Lab. Add stage chooses a recipe; keep the initial exercise short.
+1. Add an MD simulation node to the project and connect its structure, or open Simulation in MD Lab. Add stage chooses a recipe; keep the initial exercise short.
 2. Open the stage configuration and select Simple. Review the recipe, potential, periodic boundary condition, ensemble, timestep, total steps, temperatures, pressure controls where relevant, and random seed.
 3. Inspect Output & Trajectory. Thermo interval and Trajectory interval are step counts, so choose intervals that produce useful data within the planned duration without excessive disk use.
 4. Choose Inspect in.lammps. Verify the complete generated input, source and potential mapping, fixed timestep, stage order, and output commands. Save to library stores a reusable setup; it does not execute the solver.
@@ -1251,7 +1251,7 @@ Advanced is a managed LAMMPS workflow, not an unrestricted shell or a full stand
 Review source frames and analysis parameters before running.
 
 1. Open the completed simulation’s Execution result and choose Inspect trajectory when a retained trajectory is available. Alternatively, import a known trajectory and preserve its original file.
-2. In a project workflow, connect a trajectory to an MD analysis module. Choose Analysis: Radial distribution function, Common neighbor analysis, Polyhedral template matching, or Coordination number.
+2. In a project workflow, connect a trajectory to an MD analysis node. Choose Analysis: Radial distribution function, Common neighbor analysis, Polyhedral template matching, or Coordination number.
 3. Set the cutoff in Å where applicable and choose Start frame and Frame stride. Review run includes the actual source and analysis settings. MD Lab also offers a modifier pipeline; preserve modifier order when comparing results.
 4. Inspect the output table, distribution, structural classification, or retained analysis artifacts. Source time remains unknown if it was not declared; frame number alone is not elapsed physical time.
 5. Export the original numerical data and configuration along with any figure. Keep units, frame selection, cutoff, and potential identity in the method notes.
@@ -1300,7 +1300,7 @@ The optional phynite-lab skill is a text guide for Codex, Claude Code, or Antigr
 
 ### Review a calculation plan
 
-In the agent, ask the phynite-lab skill which Canvas nodes you need for a density of states calculation. Describe your available modules and the convergence checks you have already made.
+In the agent, ask the phynite-lab skill which Canvas nodes you need for a density of states calculation. Describe your available tools and the convergence checks you have already made.
 
 Compare the suggestion with your actual structure, input units and solver settings. Check the compute target before you submit a run in Phynite Lab.
 
@@ -1317,6 +1317,17 @@ Installing the skill does not configure MCP, grant access to projects or runs, o
 - Unavailable means the installer could not safely use this location. You can skip this step and continue working locally.
 
 <a id="docs-ai-providers-4"></a>
+
+### Manage materials science skills
+
+1. Open Settings → Skills. Search and filter the local library for a built-in skill such as a convergence check. Read its instructions before enabling it.
+2. To create a personal skill, enter a name, a short description and instructions. A band structure checklist might ask for the sampling path, energy reference and pseudopotential checksums. Leave credentials and private data out of the text.
+3. Saving keeps the skill in your local library. One switch per skill controls Codex, Claude Code and Antigravity together. Turn it on to install the same instructions in all three folders. This does not upload projects, start a chat or run a solver.
+4. Disable a personal skill for all agents with the same switch before you edit or delete it. Turn it back on to install the new version. Disabled copies remain on disk after deletion. Phynite Lab leaves modified files untouched.
+
+- [Skills](<https://phynitelab.com/account/skills>)
+
+<a id="docs-ai-providers-5"></a>
 
 ### Related topics
 
@@ -1400,7 +1411,9 @@ A profile appears only after Cloud authentication.
 | Notifications | Local job/runtime alerts and desktop permission; hosted delivery preferences on the website. |
 | Compute | Local CPU, RAM, parallel jobs and HPC cluster profiles. The hosted website manages worker and compute defaults. |
 | Account | Computer connection, monitoring, web billing and sign-out, or per-project sync for eligible Cloud connections. |
-| AI agents | Install, disable or re-enable the text guide for each external agent. |
+| Tools | Open the workspace catalog for solver setup and runtime status. |
+| AI agents | Install, disable or re-enable the Phynite Lab guide for each external agent. |
+| Skills | Find or create materials science skills and turn each one on or off for all agents at once. |
 | Usage / Storage | Recorded job measurements / project archives and storage inventory. |
 | Profile / Privacy & session | Local photo and research identity / privacy and session controls for this mode. |
 
@@ -1438,7 +1451,7 @@ The offline --local profile has device settings. In Research, connect this compu
 
 ### Configure compute where it runs
 
-In the local npm app, Settings → Compute sets CPU, RAM and parallel job limits for new jobs and manages HPC cluster profiles. Install solvers from Modules and check Modules → Runtimes before starting a job. Native local compute works without Docker or a paired cloud worker.
+In the local npm app, Settings → Compute sets CPU, RAM and parallel job limits for new jobs and manages HPC cluster profiles. Install solvers from Tools and check Tools → Runtimes before starting a job. Native local compute works without Docker or a paired cloud worker.
 
 Manage the API key under Materials → Materials Project. For remote compute, open Compute → Phynite Cloud in the workspace and review availability, job inputs and costs before submission.
 
@@ -1450,7 +1463,7 @@ On the hosted website, Compute retains account defaults for each workload, suppo
 
 In the tour, select Codex, Claude Code, or Antigravity and choose Install selected. You can also install the phynite-lab text guide from Settings → AI agents.
 
-Use the skill in the external agent. The guide grants no project access and does not set up MCP.
+In Settings → Skills, choose additional materials science skills or create your own. Use them in the external agent. These guides grant no project access and do not set up MCP.
 
 <a id="docs-account-7"></a>
 
@@ -1722,10 +1735,11 @@ Device preferences are separate from Cloud account settings.
 | Keyboard shortcuts | Supported application bindings. | This browser/device. |
 | Notifications | Job/runtime alerts and desktop permission. | This browser/device; hosted delivery follows account state. |
 | Settings → Compute | CPU, RAM and parallel job limits, plus HPC cluster profiles. | Local workspace. |
-| Modules | Install solvers, check runtime availability and manage pseudopotentials. | Local workspace. |
+| Tools | Install solvers, check runtime availability and manage pseudopotentials. | Local workspace. |
 | Materials → Materials Project | Set up or test the Materials Project API key. | OS credential store when available, otherwise the current session. |
 | Compute → Phynite Cloud | Check remote compute availability and review job transfers. | Cloud account, when available. |
-| AI agents | Install, disable or re-enable guides for external agents. | Selected local skill folders. |
+| AI agents | Install, disable or re-enable the Phynite Lab guide. | Selected local skill folders. |
+| Skills | Browse or create skills and turn each one on or off for all agents at once. | Local library and all three agent folders. |
 | Account | Computer connection, monitoring, web billing and sync on eligible Cloud connections. | Connection on this computer. |
 | Profile | Photo and research identity. | Local workspace in the npm app. |
 | Usage | Recorded scientific jobs. | Execution records. |
@@ -1877,9 +1891,9 @@ Use Run history for execution attempts and cancellation. Use Research context fo
 
 Inspect the selected project and first recorded cause; no solver output is invented.
 
-1. Open a project’s Canvas. Choose the clock/history icon labeled Run history to see runs, their creation times, per-module attempt states, and recorded errors.
-2. Inspect a specific module’s Execution result for numerical summaries, Execution log, artifact downloads, and trajectory preview when available.
-3. Use Cancel branch for an active module branch or Cancel run for an active workflow. Wait for the terminal state before resubmitting; a cancellation request is not yet a completed stop.
+1. Open a project’s Canvas. Choose the clock/history icon labeled Run history to see runs, their creation times, attempts for each node, and recorded errors.
+2. Inspect a specific node’s Execution result for numerical summaries, Execution log, artifact downloads, and trajectory preview when available.
+3. Use Cancel branch for an active workflow branch or Cancel run for an active workflow. Wait for the terminal state before resubmitting; a cancellation request is not yet a completed stop.
 4. Choose the activity-line icon labeled Research context. Refresh research context reloads recorded evidence for this project.
 
 <a id="docs-research-history-2"></a>
@@ -2372,7 +2386,7 @@ A Completed status means the process and required persistence steps finished; it
 
 | Stage | What it means | Where to look |
 | --- | --- | --- |
-| Before solver start | Setup, runtime, potential, input validation, isolation, or worker readiness rejected the job. No solver output exists. | Run review, Modules → Runtimes, Settings → Compute, phynite-lab doctor, and the selected data directory logs. |
+| Before solver start | Setup, runtime, potential, input validation, isolation, or worker readiness rejected the job. No solver output exists. | Run review, Tools → Runtimes, Settings → Compute, phynite-lab doctor, and the selected data directory logs. |
 | Queued | The job is waiting for a dependency or available local worker. | Job status, dependency record, worker status, and notification history. |
 | After solver start | The solver or analysis process returned an error or was interrupted. | Execution log, first meaningful solver error, saved input, provenance, and retained artifacts. |
 | Persistence/upload | The calculation may have finished but saving or transfer failed. | Result state, checksum/provenance, storage inventory, network, and Cloud transfer status. |
@@ -2385,7 +2399,7 @@ A Completed status means the process and required persistence steps finished; it
 2. Use doctor with the same profile and path. Record the distribution, port, runtime and data-path diagnostics.
 3. Read the latest service and worker log in the selected data directory.
 4. If the instance is healthy, open the printed loopback origin rather than starting another workspace.
-5. If an update or runtime activation failed, keep the previous active runtime, fix the reported cause, and retry from the relevant page in Modules.
+5. If an update or runtime activation failed, keep the previous active runtime, fix the reported cause, and retry from the relevant page in Tools.
 6. After a restart, inspect interrupted jobs; local jobs are not automatically rerun.
 
 <a id="docs-troubleshooting-3"></a>
@@ -2454,7 +2468,7 @@ phynite-lab --no-open
 
 ### Runtime and isolation
 
-1. Open Modules → Runtimes and verify that the requested DFT or MD/analysis runtime is installed, started, and capability-checked for this workspace.
+1. Open Tools → Runtimes and verify that the requested DFT or MD/analysis runtime is installed, started, and capability-checked for this workspace.
 2. If a sandbox probe is unavailable, follow the operating-system remediation shown by the app. Do not disable user namespaces, bypass bubblewrap, or switch to an unverified runtime.
 3. For DFT, verify the selected pseudopotential library or exact UPF assets and their checksums. For MD, verify mapped elements, potential integrity, runtime validation, and the selected unit system.
 4. Run a small reference job once the Compute plan is ready. Keep the failed attempt and its first cause if it still fails.
@@ -2577,7 +2591,7 @@ Icons identify an action or workspace, not scientific validity. Hover an icon fo
 
 ### Research workspaces
 
-![Module tools and Canvas navigation](<https://phynitelab.com/docs/guide/workflow-canvas-desktop-light.png>)
+![Node controls and Canvas navigation](<https://phynitelab.com/docs/guide/workflow-canvas-desktop-light.png>)
 
 Use tooltips and the tool reference to identify controls.
 
@@ -2593,13 +2607,13 @@ Use tooltips and the tool reference to identify controls.
 
 | Control | What it does |
 | --- | --- |
-| Plus — Add node | Search available nodes by name or two-letter code. Connect compatible ports. Manage solver availability in Modules. |
+| Plus — Add node | Search available nodes by name or two-letter code. Connect compatible ports. Manage solver availability in Tools. |
 | Curved arrows — Undo / Redo | Moves through supported editing history; it does not undo an already executed solver job. |
 | Play — Run / Run selected / Run all | Prepares Review run, includes prerequisites once, and reuses compatible retained results. Start run confirms the reviewed plan. |
-| Clock — Run history | Shows workflow attempts, per-module status, errors, and available cancellation actions. |
+| Clock — Run history | Shows workflow attempts, the status of each node, errors, and available cancellation actions. |
 | Activity line — Research context | Opens the project run ledger, timeline, and recent comparison. |
 
-> A disabled Run button needs its displayed validation or setup issue resolved. Adding a module does not install its solver or create a scientific result.
+> A disabled Run button needs its displayed validation or setup issue resolved. Adding a node does not install its solver or create a scientific result.
 
 <a id="docs-tools-reference-3"></a>
 

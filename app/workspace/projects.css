@@ -36,6 +36,7 @@
 .p6-search:focus-within { outline:1px solid var(--v6-focus); }
 .p6-search input { flex:1; min-width:0; color:var(--v6-ink); background:none; border:none; padding:0; outline:none; font:inherit; }
 .p6-message { justify-content:center; margin-top:12px; }
+.live-projects ~ .p6-team-empty { display:none; }
 .p6-table {
   color:var(--v6-mid); border-collapse:separate; border-spacing:0; table-layout:fixed;
   width:calc(100% - 48px); margin:0 24px; text-align:left; white-space:nowrap; font:inherit;

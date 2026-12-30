@@ -25,6 +25,7 @@ import { AppearanceForm, ProfileForm, SignInForm } from './profile-forms';
 import { ComputeDefaults } from './compute-defaults';
 import { ComputeMetrics, LocalStorageUsage, StorageUsage } from './resource-views';
 import './identity.css';
+import { SkillLibrary } from './skill-library';
 import { ExternalSkills } from '@/components/ExternalSkills';
 import { LocalSettings } from '../local/settings';
 import { LocalNotificationPreferences } from '@/components/LocalNotificationPreferences';
@@ -99,6 +100,7 @@ export function AccountExperience({ section = 'profile' }: { section?: AccountSe
     appearance: ['Customize this browser. Appearance and language stay on this device.', 'Sesuaikan browser ini. Tampilan dan bahasa hanya disimpan di perangkat ini.'],
     notifications: ['Choose which research updates you receive.', 'Pilih pembaruan riset yang Anda terima.'],
     keyboard: ['Customize shortcuts on this device. Changes stay in this browser.', 'Sesuaikan pintasan di perangkat ini. Perubahan hanya tersimpan di browser ini.'],
+    skills: ['Manage skills in the local app.', 'Kelola skill di aplikasi lokal.'],
     'ai-agents': ['Manage these skills in the local app.', 'Kelola skill ini di aplikasi lokal.'],
     account: ['Manage the optional Phynite Cloud account connected to this workspace.', 'Kelola akun Phynite Cloud opsional yang terhubung ke workspace ini.'],
     privacy: ['Manage browser privacy and your current sign-in session.', 'Kelola privasi browser dan sesi login Anda saat ini.'],
@@ -106,7 +108,7 @@ export function AccountExperience({ section = 'profile' }: { section?: AccountSe
   const isUsage = section === 'usage' || section === 'storage';
   if (section === 'profile' && !profileAvailable) return <WorkspaceLoading layout="page" label={t('Opening local settings…', 'Membuka pengaturan lokal…')} />;
   const local = session.mode === 'local';
-  const compact = local && ['profile', 'account', 'ai-agents', 'privacy'].includes(section);
+  const compact = local && ['profile', 'account', 'ai-agents', 'skills', 'privacy'].includes(section);
   const layout = compact ? 'settings-page--identity' : section === 'appearance' ? 'settings-page--appearance'
     : section === 'compute' && local ? 'settings-page--hardware' : undefined;
   return <SettingsPage className={layout} session={session}
@@ -145,6 +147,7 @@ export function AccountExperience({ section = 'profile' }: { section?: AccountSe
     </>}
     {section === 'compute' && <SettingsSection id="hpc-clusters" title={t('HPC clusters', 'Kluster HPC')} description={session.mode === 'local' ? undefined : t('Hosted Phynite does not store SSH profiles. Open the local application to use HPC clusters.', 'Phynite hosted tidak menyimpan profil SSH. Buka aplikasi lokal untuk memakai kluster HPC.')}><div className="settings-group-content"><HpcClustersSection localMode={session.mode === 'local'} /></div></SettingsSection>}
     {section === 'ai-agents' && local && <ExternalSkills />}
+    {section === 'skills' && local && <SkillLibrary />}
     {section === 'privacy' && <>
       {session.mode === 'local' ? <SettingsSection id="privacy" title={t('Local privacy', 'Privasi lokal')} description={t('Local analytics are disabled. You choose what to share with Phynite Cloud.', 'Analitik lokal dinonaktifkan. Anda memilih apa yang dibagikan ke Phynite Cloud.')}><SettingsRow title="Analytics"><span>{t('Disabled', 'Dinonaktifkan')}</span></SettingsRow></SettingsSection> : <SettingsSection id="privacy" title={t('Browser privacy', 'Privasi browser')} description={t('These choices apply immediately to this browser, including the workspace.', 'Pilihan ini langsung berlaku pada browser ini, termasuk workspace.')}><SettingsRow title={t('Cookies & analytics', 'Cookie & analytics')} description={t('Review or change your consent.', 'Periksa atau ubah persetujuan Anda.')}><button type="button" className="lab-button" data-cookie-preferences onClick={() => window.dispatchEvent(new Event(ANALYTICS_PREFERENCES_EVENT))}>{t('Manage preferences', 'Kelola preferensi')}</button></SettingsRow></SettingsSection>}
       {local ? <SettingsSection id="current-session" title={t('Session', 'Sesi')}>

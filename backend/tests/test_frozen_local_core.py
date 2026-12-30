@@ -90,7 +90,7 @@ class FrozenLocalCoreTests(unittest.TestCase):
         status, session = self.request('/__local/session')
         self.assertEqual(status, 200); self.assertEqual(session['mode'], 'local'); self.assertFalse(session['authenticated']); self.assertFalse(session['cloud']['authenticated'])
         owner = session['user']['id']
-        for route in ('/__local/labbook', '/__local/external-skills', '/__local/resources'):
+        for route in ('/__local/labbook', '/__local/external-skills', '/__local/external-skills/library', '/__local/resources'):
             self.assertEqual(self.request(route, authenticated=False)[0], 401)
         status, budget = self.request('/__local/resources')
         self.assertEqual(status, 200)
@@ -100,6 +100,15 @@ class FrozenLocalCoreTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual({agent['id'] for agent in guides['agents']}, {'codex', 'claude', 'antigravity'})
         self.assertFalse(any(agent['status'] == 'installed' for agent in guides['agents']))
+        status, library = self.request('/__local/external-skills/library')
+        self.assertEqual(status, 200)
+        self.assertIn('convergence', {item['id'] for item in library['skills']})
+        status, saved = self.request('/__local/external-skills/library', 'POST', {
+            'action': 'create', 'name': 'Local review', 'description': 'Check units',
+            'instructions': 'Preserve ΔE in eV.\n',
+        })
+        self.assertEqual(status, 200)
+        self.assertEqual(sum(item['scope'] == 'personal' for item in saved['skills']), 1)
         status, created_entry = self.request('/__local/labbook', 'POST', {
             'title': 'Check units', 'body': 'Verify ΔE in eV', 'project': '', 'state': 'open',
         })
@@ -110,6 +119,7 @@ class FrozenLocalCoreTests(unittest.TestCase):
         self.stop_core(); self.start_core()
         self.assertEqual(self.request('/__local/session')[1]['user']['id'], owner)
         self.assertEqual(self.request('/__local/labbook')[1]['entries'], [created_entry['entry']])
+        self.assertEqual(self.request('/__local/external-skills/library')[1], saved)
         projects = self.request('/v1/projects')[1]['projects']
         self.assertTrue(any(project['id'] == project_id for project in projects))
 

@@ -20,7 +20,7 @@ export async function workflowFigureDatasets(projectId: string, sources: Array<{
       datasets.push(...imported.datasets.map((dataset, index) => mdNumericalDataset(projectId, dataset, `md_${result.jobId}_${index}`)));
     } else throw new Error('Connect a completed DFT result or MD analysis to Figure.');
   }
-  if (!datasets.length) throw new Error('Run the connected modules before opening this Figure.');
+  if (!datasets.length) throw new Error('Run the connected nodes before opening this Figure.');
   return datasets;
 }
 

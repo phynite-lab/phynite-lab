@@ -81,7 +81,7 @@ def standardize_crystal(payload: dict[str, Any], runtime: Any) -> dict[str, Any]
     environment = runtime.environment() if runtime else {}
     python = environment.get("PHYNITE_RUNTIME_PYTHON_DFT")
     if not python:
-        raise ApiError(503, "Install the DFT runtime in Modules → Quantum ESPRESSO to create primitive or conventional cells. The source cell and supercells remain available.", "CRYSTAL_CELL_RUNTIME_REQUIRED")
+        raise ApiError(503, "Install the DFT runtime in Tools → Quantum ESPRESSO to create primitive or conventional cells. The source cell and supercells remain available.", "CRYSTAL_CELL_RUNTIME_REQUIRED")
     if not _SLOTS.acquire(blocking=False):
         raise ApiError(429, "Two cell conversions are already running. Wait before retrying.", "CRYSTAL_CELL_BUSY")
     try:
@@ -106,7 +106,7 @@ def standardize_crystal(payload: dict[str, Any], runtime: Any) -> dict[str, Any]
     except subprocess.TimeoutExpired:
         raise ApiError(504, "Cell conversion timed out. Use a smaller source cell or keep the original cell.", "CRYSTAL_CELL_TIMEOUT") from None
     except SandboxError:
-        raise ApiError(503, "Local runtime isolation is unavailable. Check Modules → Quantum ESPRESSO before converting this cell.", "CRYSTAL_CELL_ISOLATION") from None
+        raise ApiError(503, "Local runtime isolation is unavailable. Check Tools → Quantum ESPRESSO before converting this cell.", "CRYSTAL_CELL_ISOLATION") from None
     except (OSError, ValueError, TypeError, KeyError):
         raise ApiError(502, "The local runtime returned an invalid cell. The original structure was preserved.", "CRYSTAL_CELL_FAILED") from None
     finally:

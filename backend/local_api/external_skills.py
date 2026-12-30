@@ -1,4 +1,4 @@
-"""Manage a fixed, text-only guide in explicitly selected user skill directories."""
+"""Manage text-only Phynite Lab guides in explicitly selected user skill directories."""
 from __future__ import annotations
 
 import ctypes
@@ -28,7 +28,7 @@ Work from the project and inputs the user identifies. This guide grants no acces
 
 ## Map a question to Canvas
 
-Check Modules for enabled runtimes before recommending new nodes. A saved node may remain visible even when its solver is missing. On Canvas, use Add node or press N, search for a node and confirm with Enter. Double-click a node to review its inputs.
+Check Tools for enabled runtimes before recommending new nodes. A saved node may remain visible even when its solver is missing. On Canvas, use Add node or press N, search for a node and confirm with Enter. Double-click a node to review its inputs.
 
 - For a density of states calculation, connect Crystal structure to SCF / Total energy, then connect its electronic output to DOS / PDOS. Review convergence before interpreting a spectrum.
 - For dynamics, connect Crystal structure to MD simulation. Feed its trajectory or an Imported trajectory into MD analysis. Extract MD frame converts a trajectory frame to a structure.
@@ -38,6 +38,10 @@ Preserve units, cell conventions, atom order, exact numerical inputs, solver ver
 
 Before changing a project, launching a job or sharing data, verify the user authorized that action and its destination. Check the compute target and cost before submission. Never collect credentials or edit the application's internal database.
 """.encode('utf-8')
+
+
+# Exact guide shipped before the Tools rename. Never rewrite it on disk.
+_BASE_GUIDES = (_SKILL, _SKILL.replace(b'Check Tools', b'Check Modules', 1))
 
 
 def _entry(directory: int, name: str) -> os.stat_result | None:
@@ -60,7 +64,7 @@ def _move_exclusive(directory: int, source: str, destination: str) -> None:
         raise OSError(ctypes.get_errno(), 'Cannot change the guide without replacing a file.')
 
 
-def _check(directory: int, action: str | None) -> str:
+def _check(directory: int, action: str | None, guides: tuple[bytes, ...]) -> str:
     active, disabled = _entry(directory, _ACTIVE), _entry(directory, _DISABLED)
     if active is not None and disabled is None:
         name, entry = _ACTIVE, active
@@ -69,11 +73,11 @@ def _check(directory: int, action: str | None) -> str:
     else:
         return 'occupied'  # An existing folder must have exactly one guide.
     if (not stat.S_ISREG(entry.st_mode) or entry.st_uid != os.getuid() or entry.st_mode & 0o022
-            or entry.st_nlink != 1 or entry.st_size != len(_SKILL)):
+            or entry.st_nlink != 1 or not any(entry.st_size == len(guide) for guide in guides)):
         return 'occupied'
     fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
     with os.fdopen(fd, 'rb') as source:
-        if not os.path.samestat(entry, os.fstat(fd)) or source.read(len(_SKILL) + 1) != _SKILL:
+        if not os.path.samestat(entry, os.fstat(fd)) or source.read(entry.st_size + 1) not in guides:
             return 'occupied'
         if (active and action == 'disable') or (disabled and action == 'enable'):
             current = _entry(directory, name)
@@ -81,17 +85,17 @@ def _check(directory: int, action: str | None) -> str:
                     or current.st_ctime_ns != entry.st_ctime_ns or current.st_mtime_ns != entry.st_mtime_ns):
                 return 'occupied'
             _move_exclusive(directory, name, _DISABLED if active else _ACTIVE)
-            return _check(directory, None)
+            return _check(directory, None, guides)
     return 'installed' if active else 'disabled'
 
 
-def _publish(directory: int) -> str:
+def _publish(directory: int, guide: bytes) -> str:
     # Publish only complete content. link() fails if another file won the race.
     tmp = '.skill-' + secrets.token_hex(12)
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=directory)
     try:
         with os.fdopen(fd, 'wb') as file:
-            file.write(_SKILL)
+            file.write(guide)
             file.flush()
             os.fsync(file.fileno())
         os.link(tmp, _ACTIVE, src_dir_fd=directory, dst_dir_fd=directory, follow_symlinks=False)
@@ -100,8 +104,9 @@ def _publish(directory: int) -> str:
     return 'installed'
 
 
-def _status(parts: tuple[str, ...], action: str | None) -> str:
-    install = action == 'install'
+def _status(parts: tuple[str, ...], action: str | None, *, folder: str = 'phynite-lab',
+            guides: tuple[bytes, ...] = _BASE_GUIDES, install_missing: bool = False) -> str:
+    install = action == 'install' or (action == 'enable' and install_missing)
     if (os.name != 'posix' or not hasattr(os, 'O_NOFOLLOW') or not hasattr(os, 'O_DIRECTORY')
             or not {os.open, os.mkdir, os.stat, os.link, os.unlink} <= os.supports_dir_fd):
         return 'unsupported'
@@ -117,7 +122,7 @@ def _status(parts: tuple[str, ...], action: str | None) -> str:
                 child = os.open(name, flags, dir_fd=fd)
                 os.close(fd)
                 fd = child
-            for name in (*parts, 'phynite-lab'):
+            for name in (*parts, folder):
                 existing = os.fstat(fd)
                 if existing.st_uid != os.getuid() or existing.st_mode & 0o022:
                     return 'unsupported'
@@ -137,7 +142,7 @@ def _status(parts: tuple[str, ...], action: str | None) -> str:
             existing = os.fstat(fd)
             if existing.st_uid != os.getuid() or existing.st_mode & 0o022:
                 return 'unsupported'
-            return _publish(fd) if created else _check(fd, action)
+            return _publish(fd, guides[0]) if created else _check(fd, action, guides)
         finally:
             os.close(fd)
     except (OSError, RuntimeError, NotImplementedError):

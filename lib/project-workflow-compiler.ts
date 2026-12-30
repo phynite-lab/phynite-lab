@@ -40,10 +40,10 @@ export function workflowSavedQeDraft(graph: ProjectWorkflow, node: WorkflowNode)
 }
 export function compileWorkflowDft(graph: ProjectWorkflow, node: WorkflowNode, projectName: string): Record<string, unknown> {
   const calculation = workflowCalculationTypes[node.kind];
-  if (!calculation) throw new Error('This node is not a DFT module.');
+  if (!calculation) throw new Error('Choose a DFT node.');
   const structure = workflowStructure(graph, node.id), material = workflowMaterial(structure, projectName);
   const structureId = structure?.resources.find(ref => ref.kind === 'structure' && !ref.deviceOnly)?.id;
-  if (!material || !structureId) throw new Error('Save a crystal structure and connect it to this module.');
+  if (!material || !structureId) throw new Error('Save a crystal structure and connect it to this node.');
   if (graph.edges.some(edge => edge.target === node.id && edge.port === 'electronic') && String((node.configuration.draft as Partial<JobDraft> | undefined)?.rawInput ?? '').trim()) throw new Error('Manual branch input cannot alter shared SCF state. Create a separate SCF variant.');
   const draft = workflowQeDraft(graph, node);
   if (calculation === 'Band structure' && resolveReciprocalPathMode(draft) === 'custom') {

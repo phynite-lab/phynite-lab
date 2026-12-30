@@ -28,7 +28,7 @@ export const productGuideSectionsId: GuideSection[] = [
       { title: 'Perbarui tanpa menghapus project', code: 'npm install -g phynite-lab@latest\nphynite-lab --version', steps: [
         'Selesaikan atau batalkan job aktif lalu hentikan instance.',
         'Jalankan perintah update npm dari instalasi Node yang sama dengan pemilik paket global.',
-        'Buka kembali aplikasi dan periksa kesiapan solver di Modul → Runtimes.',
+        'Buka kembali aplikasi dan periksa kesiapan solver di Alat → Runtimes.',
         'Jika aplikasi gagal dibuka, jalankan phynite-lab doctor untuk Research atau phynite-lab doctor --local untuk profil offline. Periksa log di folder data yang dipilih. Instalasi ulang mempertahankan kedua profil.',
       ], paragraphs: [
         'Aplikasi lokal dapat menampilkan notifikasi update setelah memeriksa https://registry.npmjs.org/phynite-lab/latest. Pemeriksaan berhasil disimpan maksimal enam jam; response tidak tersedia atau tidak valid dicoba lagi sekitar lima menit. Pemeriksaan tidak mengirim data project atau kredensial, tidak memasang update otomatis, dan tidak memblokir pekerjaan lokal saat offline.',
@@ -53,7 +53,7 @@ export const productGuideSectionsId: GuideSection[] = [
         'Buka agen secara terpisah dan periksa apakah phynite-lab muncul di daftar skill. Kelola login dan izin di agen tersebut.',
       ], links: [{ label: 'Agen AI', href: '/account/ai-agents#external-skills' }] },
       { title: 'Tinjau rencana kalkulasi', paragraphs: [
-        'Di agen eksternal, tanyakan kepada skill phynite-lab node Canvas apa saja yang dibutuhkan untuk menghitung density of states. Sebutkan modul yang tersedia dan uji konvergensi yang sudah dilakukan.',
+        'Di agen eksternal, tanyakan kepada skill phynite-lab node Canvas apa saja yang dibutuhkan untuk menghitung density of states. Sebutkan alat yang tersedia dan uji konvergensi yang sudah dilakukan.',
         'Bandingkan saran tersebut dengan struktur, satuan input, dan pengaturan solver yang sebenarnya. Periksa target komputasi sebelum menjalankan kalkulasi di Phynite Lab.',
         'Pemasangan skill tidak mengonfigurasi MCP, memberi akses ke proyek atau eksekusi, maupun mengunggah berkas. Periksa izin yang sudah dimiliki agen sebelum membagikan data riset.',
       ] },
@@ -64,6 +64,12 @@ export const productGuideSectionsId: GuideSection[] = [
         'Terpakai berarti folder atau berkas yang sudah ada dibiarkan utuh. Periksa isinya sebelum menentukan langkah berikutnya.',
         'Tak tersedia berarti pemasang tidak dapat menggunakan lokasi ini dengan aman. Anda dapat melewati langkah ini dan tetap bekerja secara lokal.',
       ] },
+      { title: 'Kelola skill ilmu material', steps: [
+        'Buka Pengaturan → Skill. Gunakan pencarian dan filter di pustaka lokal untuk menemukan skill bawaan seperti pemeriksaan konvergensi. Baca petunjuknya sebelum mengaktifkan skill.',
+        'Untuk membuat skill pribadi, masukkan nama, deskripsi singkat, dan instruksi. Misalnya, minta agen memeriksa lintasan pengambilan sampel, acuan energi, dan checksum pseudopotensial untuk struktur pita. Jangan sertakan kredensial atau data pribadi.',
+        'Skill yang Anda simpan tetap di pustaka lokal. Tiap skill memiliki satu sakelar untuk Codex, Claude Code, dan Antigravity sekaligus. Nyalakan sakelar untuk memasang instruksi yang sama di ketiga folder agen. Langkah ini tidak mengunggah proyek, membuka obrolan, atau menjalankan solver.',
+        'Nonaktifkan skill pribadi untuk semua agen dengan sakelar yang sama sebelum mengedit atau menghapusnya. Nyalakan kembali sakelar untuk memasang versi baru. Salinan nonaktif tetap tersimpan di disk setelah penghapusan. Phynite Lab membiarkan berkas yang diubah di luar aplikasi tetap utuh.',
+      ], links: [{ label: 'Skill', href: '/account/skills' }] },
     ],
   },
   {
@@ -121,10 +127,11 @@ export const productGuideSectionsId: GuideSection[] = [
         ['Pintasan keyboard', 'Binding aplikasi yang didukung.', 'Browser/perangkat ini.'],
         ['Notifikasi', 'Alert job/runtime dan izin desktop.', 'Browser/perangkat ini; delivery hosted mengikuti akun.'],
         ['Pengaturan → Komputasi', 'Batas CPU, RAM, dan job paralel serta profil kluster HPC.', 'Workspace lokal.'],
-        ['Modul', 'Pasang solver, periksa ketersediaan runtime, dan kelola pseudopotensial.', 'Workspace lokal.'],
+        ['Alat', 'Pasang solver, periksa ketersediaan runtime, dan kelola pseudopotensial.', 'Workspace lokal.'],
         ['Material → Materials Project', 'Atur atau uji API key Materials Project.', 'Penyimpanan kredensial sistem operasi bila tersedia, atau sesi saat ini.'],
         ['Komputasi → Phynite Cloud', 'Periksa ketersediaan komputasi jarak jauh dan tinjau transfer job.', 'Akun Cloud bila tersedia.'],
-        ['Agen AI', 'Pasang, nonaktifkan, atau aktifkan kembali panduan agen eksternal.', 'Folder skill lokal yang dipilih.'],
+        ['Agen AI', 'Pasang, nonaktifkan, atau aktifkan kembali panduan Phynite Lab.', 'Folder skill lokal yang dipilih.'],
+        ['Skill', 'Telusuri atau buat skill, lalu aktifkan atau nonaktifkan tiap skill untuk semua agen sekaligus.', 'Pustaka lokal dan ketiga folder agen.'],
         ['Akun', 'Koneksi komputer, pemantauan, tagihan di web, serta sinkronisasi pada koneksi Cloud yang mendukungnya.', 'Koneksi di komputer ini.'],
         ['Profil', 'Foto dan identitas riset.', 'Workspace lokal di aplikasi npm.'],
         ['Pemakaian', 'Job ilmiah yang tercatat.', 'Catatan eksekusi.'],

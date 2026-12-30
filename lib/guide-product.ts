@@ -28,7 +28,7 @@ export const productGuideSections: GuideSection[] = [
       { title: 'Update without losing projects', code: 'npm install -g phynite-lab@latest\nphynite-lab --version', steps: [
         'Finish or cancel active jobs and stop the current instance.',
         'Run the npm update command from the same Node installation that owns the global package.',
-        'Reopen the app and check solver readiness under Modules → Runtimes.',
+        'Reopen the app and check solver readiness under Tools → Runtimes.',
         'If startup fails, run phynite-lab doctor for Research or phynite-lab doctor --local for offline work. Inspect the logs in the selected data directory. Reinstalling the package preserves both profiles.',
       ], paragraphs: [
         'The local app may show an update notice after checking https://registry.npmjs.org/phynite-lab/latest. A successful check is cached for up to six hours; an unavailable or invalid response is retried after about five minutes. The check sends no project data or credentials, does not install anything automatically, and never blocks local work while offline.',
@@ -53,7 +53,7 @@ export const productGuideSections: GuideSection[] = [
         'Open your agent separately and check that it lists phynite-lab. Manage sign-in and permissions in that agent.',
       ], links: [{ label: 'AI agents', href: '/account/ai-agents#external-skills' }] },
       { title: 'Review a calculation plan', paragraphs: [
-        'In the agent, ask the phynite-lab skill which Canvas nodes you need for a density of states calculation. Describe your available modules and the convergence checks you have already made.',
+        'In the agent, ask the phynite-lab skill which Canvas nodes you need for a density of states calculation. Describe your available tools and the convergence checks you have already made.',
         'Compare the suggestion with your actual structure, input units and solver settings. Check the compute target before you submit a run in Phynite Lab.',
         'Installing the skill does not configure MCP, grant access to projects or runs, or upload files. Check the permissions your agent already has before sharing research data.',
       ] },
@@ -64,6 +64,12 @@ export const productGuideSections: GuideSection[] = [
         'In use means an existing folder or file was left untouched. Review its contents before deciding how to proceed.',
         'Unavailable means the installer could not safely use this location. You can skip this step and continue working locally.',
       ] },
+      { title: 'Manage materials science skills', steps: [
+        'Open Settings → Skills. Search and filter the local library for a built-in skill such as a convergence check. Read its instructions before enabling it.',
+        'To create a personal skill, enter a name, a short description and instructions. A band structure checklist might ask for the sampling path, energy reference and pseudopotential checksums. Leave credentials and private data out of the text.',
+        'Saving keeps the skill in your local library. One switch per skill controls Codex, Claude Code and Antigravity together. Turn it on to install the same instructions in all three folders. This does not upload projects, start a chat or run a solver.',
+        'Disable a personal skill for all agents with the same switch before you edit or delete it. Turn it back on to install the new version. Disabled copies remain on disk after deletion. Phynite Lab leaves modified files untouched.',
+      ], links: [{ label: 'Skills', href: '/account/skills' }] },
     ],
   },
   {
@@ -121,10 +127,11 @@ export const productGuideSections: GuideSection[] = [
         ['Keyboard shortcuts', 'Supported application bindings.', 'This browser/device.'],
         ['Notifications', 'Job/runtime alerts and desktop permission.', 'This browser/device; hosted delivery follows account state.'],
         ['Settings → Compute', 'CPU, RAM and parallel job limits, plus HPC cluster profiles.', 'Local workspace.'],
-        ['Modules', 'Install solvers, check runtime availability and manage pseudopotentials.', 'Local workspace.'],
+        ['Tools', 'Install solvers, check runtime availability and manage pseudopotentials.', 'Local workspace.'],
         ['Materials → Materials Project', 'Set up or test the Materials Project API key.', 'OS credential store when available, otherwise the current session.'],
         ['Compute → Phynite Cloud', 'Check remote compute availability and review job transfers.', 'Cloud account, when available.'],
-        ['AI agents', 'Install, disable or re-enable guides for external agents.', 'Selected local skill folders.'],
+        ['AI agents', 'Install, disable or re-enable the Phynite Lab guide.', 'Selected local skill folders.'],
+        ['Skills', 'Browse or create skills and turn each one on or off for all agents at once.', 'Local library and all three agent folders.'],
         ['Account', 'Computer connection, monitoring, web billing and sync on eligible Cloud connections.', 'Connection on this computer.'],
         ['Profile', 'Photo and research identity.', 'Local workspace in the npm app.'],
         ['Usage', 'Recorded scientific jobs.', 'Execution records.'],

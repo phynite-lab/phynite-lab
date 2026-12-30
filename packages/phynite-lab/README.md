@@ -37,7 +37,7 @@ consult the release evidence for the targets exercised for the installed version
 npm selects the exact-version native platform optional package containing
 the production app, frozen local core and Linux sandbox; it does not require
 a global Python installation, AWS CLI, or Docker. Scientific solver runtimes are
-installed separately in **Modules**.
+installed separately in **Tools**.
 
 On Omarchy, run the launcher as your normal desktop user. Its bundled bubblewrap
 needs unprivileged user namespaces. A probe verifies filesystem and network
@@ -96,12 +96,13 @@ English and Indonesian guides with translated captions.
 
 ## First calculation
 
-1. Open **Modules → Browse**. Select **Quantum ESPRESSO** for DFT or
+1. Open **Tools → Browse** or use the **Settings → Tools** shortcut.
+   Select **Quantum ESPRESSO** for DFT or
    **LAMMPS** for MD. LAMMPS and **OVITO** share a runtime. Choose **Install**,
    review the platform, download size and disk budget, then **Install runtime**.
-2. Verify solver readiness in **Modules → Runtimes**. For manual LAMMPS,
-   check **Modules → LAMMPS → Manual LAMMPS isolation**. For DFT, open
-   **Modules → Quantum ESPRESSO → DFT pseudopotentials** to install the selected
+2. Verify solver readiness in **Tools → Runtimes**. For manual LAMMPS,
+   check **Tools → LAMMPS → Manual LAMMPS isolation**. For DFT, open
+   **Tools → Quantum ESPRESSO → DFT pseudopotentials** to install the selected
    library or provide exact UPF inputs in your calculation.
 3. Review CPU, RAM and parallel jobs in **Settings → Compute**. This page also
    manages Slurm and OpenPBS profiles. Choose **Your computer** in the run
@@ -140,7 +141,7 @@ compute is unavailable in the Research profile.
 Open **Projects** to create a local project or resume work on Canvas.
 **Materials** lets you inspect structures in 3D and import local files.
 **Materials → Materials Project** is the only online database in the workspace.
-Use your own API key for searches. **Modules** shows solver availability.
+Use your own API key for searches. **Tools** shows solver availability.
 A missing runtime hides the corresponding new nodes while saved workflows
 keep their existing nodes. **Labbook** holds local discussions.
 The Labbook tab in a project opens its versioned Notes editor.
@@ -156,6 +157,12 @@ re-enable it per agent. Modified files stay untouched.
 Manage sign-in and permissions in each agent. Installing a guide grants no
 project access, configures no MCP server and starts no sharing. The workspace
 has no built-in chat.
+
+In **Settings → Skills**, search and filter materials science skills or create
+your own. Personal skills stay in the local library until enabled. One switch
+per skill controls all three agents together. Disable a personal skill
+before editing or deleting it. Modified files and disabled
+copies remain on disk. Managing skills does not upload projects.
 
 [Workspace controls](https://github.com/phynite-lab/phynite-lab/blob/main/docs/workspace-experience.md)
 and [settings](https://github.com/phynite-lab/phynite-lab/blob/main/docs/settings-preferences.md)

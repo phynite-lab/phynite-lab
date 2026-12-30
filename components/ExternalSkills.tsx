@@ -7,7 +7,7 @@ import { SettingsSection } from './SettingsPage';
 import { localRequest } from '@/lib/local-api';
 import './external-skills.css';
 
-const agents = { codex: 'Codex', claude: 'Claude Code', antigravity: 'Antigravity' };
+export const agents = { codex: 'Codex', claude: 'Claude Code', antigravity: 'Antigravity' };
 type AgentId = keyof typeof agents;
 type SkillState = { guide: string; agents: { id: AgentId; path: string; status: 'installed' | 'disabled' | 'occupied' | 'unsupported' | 'not_installed' }[] };
 

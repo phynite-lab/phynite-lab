@@ -119,7 +119,7 @@ class LocalWorkflowReadinessTests(unittest.TestCase):
                 self.services.update_item('user-1', 'PERSONAL_WORKER', 'primary', {'capabilities': ['qe', 'md-simulation']})
                 plan = self.call('POST', '/plan', {'revision': current + 1, 'targets': ['analysis']})['plan']
                 self.assertEqual(len(plan['errors']), 1)
-                self.assertIn('Modules → OVITO (/workspace?view=modules&module=ovito)', plan['errors'][0]['message'])
+                self.assertIn('Tools → OVITO (/workspace?view=modules&module=ovito)', plan['errors'][0]['message'])
                 self.services.update_item('user-1', 'PERSONAL_WORKER', 'primary', {'capabilities': ['md-analysis']})
                 self.assertFalse(self.call('POST', '/plan', {'revision': current + 1, 'targets': ['analysis']})['plan']['errors'])
 
@@ -131,7 +131,7 @@ class LocalWorkflowReadinessTests(unittest.TestCase):
         self.services.update_item('user-1', 'PERSONAL_WORKER', 'primary', {'capabilities': ['qe', 'md-analysis']})
         plan = self.call('POST', '/plan', {'revision': 1, 'targets': ['md']})['plan']
         self.assertEqual(len(plan['errors']), 1)
-        self.assertIn('Modules → LAMMPS (/workspace?view=modules&module=lammps)', plan['errors'][0]['message'])
+        self.assertIn('Tools → LAMMPS (/workspace?view=modules&module=lammps)', plan['errors'][0]['message'])
         self.services.update_item('user-1', 'PERSONAL_WORKER', 'primary', {'capabilities': ['md-simulation']})
         self.assertFalse(self.call('POST', '/plan', {'revision': 1, 'targets': ['md']})['plan']['errors'])
         workflow['nodes'][1]['configuration']['execution']['workflow'] = simulation_workflow(mode='manual')

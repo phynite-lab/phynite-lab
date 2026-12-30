@@ -40,7 +40,7 @@ const modifiers = { oneOf: [
   object({ kind: { type: 'string', enum: ['surface_slab'] }, miller: vector, layers: { type: 'integer', minimum: 1, maximum: 256 }, vacuumAngstrom: { type: 'number', exclusiveMinimum: 0, maximum: 1000 }, termination: { type: 'integer', minimum: 0 } }),
 ] };
 const readTools = [
-  definition('read_mlip_runtime', 'Read separate MACE runtime setup and real-model qualification. Setup downloads require explicit user action in Modules → Quantum ESPRESSO → MACE.', {}),
+  definition('read_mlip_runtime', 'Read separate MACE runtime setup and real-model qualification. Setup downloads require explicit user action in Tools → Quantum ESPRESSO → MACE.', {}),
   definition('get_mlip_result', 'Read a scoped retained MACE result and its checksums, exact model, protocol, energy in eV, forces in eV/angstrom and fixed-cell final geometry.', { id: str }),
   definition('propose_mlip_dft', 'Rank force-converged MLIP results with identical composition/model/protocol within the reviewed energy window. Returns up to three proposal-only DFT candidates. Never compares to corrected Materials Project energies or predicts band gaps.', { ids: { type: 'array', items: str, minItems: 1, maxItems: 32 }, energyWindowEvPerAtom: { type: 'number', minimum: 0, maximum: 10 } }),
 
@@ -267,7 +267,7 @@ export async function executeAiTool(name: string, raw: unknown, mode: AiPermissi
     if (input.nodeId) {
       const saved = await backend<{ workflow: ProjectWorkflow; revision: number }>('canvas', {});
       const node = saved.workflow.nodes.find(node => node.id === input.nodeId);
-      if (!node || !workflowCalculationTypes[node.kind]) throw new AiError(404, 'AI_NOT_FOUND', 'Select a saved QE module.');
+      if (!node || !workflowCalculationTypes[node.kind]) throw new AiError(404, 'AI_NOT_FOUND', 'Select a saved QE node.');
       const draft = { ...workflowQeDraft(saved.workflow, node), ...patch } as JobDraft;
       return { result: { ...inspectAiDftSetup(draft, workflowMaterial(workflowStructure(saved.workflow, node.id), context.project?.name ?? 'Project'), String(input.calculation ?? workflowCalculationTypes[node.kind]), Object.keys((node.configuration.pseudopotentials ?? {}) as object)), defaultsUsed: false, revision: saved.revision } };
     }
