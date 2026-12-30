@@ -1,34 +1,89 @@
-# Workspace controls and reading
+# Workspace controls
 
-New device layouts open Canvas beside Phynite AI above 900 CSS pixels of content
-space, with a 60/40 ratio and 360px minimum panes. At 721–900px a new layout starts
-with one pane; an explicit split uses equal widths. At 720px or less the focused
-pane is shown and the saved pair is retained. Vertical splits still require 525px
-of height. Existing device layouts remain restorable. Closing a tab is navigation;
-it does not delete its scientific resource or conversation.
+These directions cover the 0.1.37 interface. Check `phynite-lab --version`
+if your installed menus differ.
 
-The composer has **+**, a compact model picker, the message, and Send/Stop. Model
-selection shows effort only when the model supports more than one choice. **+**
-contains context, permissions/strategy, viewport capture, and Discovery presets.
-Discovery fills a Plan draft without sending it or starting a calculation. Capture
-continues according to the conversation's permission when the menu closes.
-Overlays share one owner; Escape restores the trigger. The mobile model picker uses
-the existing modal focus trap and scrollable content.
+| Profile | Command | Default port | Data directory |
+| --- | --- | --- | --- |
+| Research | `phynite-lab` | 3024 | `~/.phynite-lab-research` |
+| Local | `phynite-lab --local` | 3000 | `~/.phynite-lab` |
+| Research in a [prepared checkout](../README.md#develop-and-contribute) | `npm run dev:local` | 3025 | `~/.phynite-lab-research-dev` |
+| Local in a prepared checkout | `npm run dev:local -- --local` | 3001 | `~/.phynite-lab-dev` |
 
-Working status appears beside the response and changes with recorded activity.
-Approval waits and connection loss have distinct states. There is no idle task
-counter or separate Chat/Tasks tab bar. Specialist activity expands inside the
-conversation; technical budgets remain optional. Approval cards identify modules
-by their saved names and scientific functions. Exact IDs and checksums remain in
-source details. The core retains the verification record without adding a second
-self-audit response or historical message-ID checklists to the transcript.
+Open the local URL printed in the terminal. The first Research launch asks
+you to **Continue with Google**. Enter the code in the verification tab.
+A valid saved session is restored on later launches. Signing out locks
+Research and preserves your projects. Signing in leaves sharing off.
+Review the projects, destination and metadata under **Settings → Account →
+Live monitoring** before enabling [monitoring](../README.md#optional-research-monitoring).
 
-Geist UI and Mono remain the application fonts. Caption/control/body/reading/
-section/document sizes start at 12/13/14/16/16/24px. Existing text-size preferences
-scale the semantic tokens together. Code has a separate preference; density changes
-spacing. Exported scientific figures keep their publication settings.
+Use `--local` for an earlier local workspace or offline work without a login.
+Each profile has its own projects, solver installations and credentials.
+**Settings → Account → Open Research workspace** opens the separate Research
+profile. During development, first start `npm run dev:local` in a second terminal.
+The `--research` flag remains an alias for the default.
 
-Parallel inference, connected folders and project Notes have separate contracts
-and feature gates. Foreground multistage remains Solo and requires the tab to stay
-open; accepted background work uses the durable executor. Actual WSL2 and remote
-HPC qualification are separate from browser layout tests.
+## Find your work
+
+Click the sidebar edge to collapse it or drag to resize. Move the pointer
+to the far left of the window to reveal it temporarily. Press `[` outside
+text fields to toggle the sidebar. Settings uses the same controls.
+
+- **Projects** opens a project on Canvas. Sort by a column heading, including
+  **Updated**. On a phone, **Filter and sort** also contains project creation,
+  search and Trash. Each row shows the method and latest run when available.
+- **Runs** shows active and recent jobs plus available latest project records.
+  Select a run for its recorded timing and execution details.
+- **Compute** shows local solver readiness, saved HPC profiles and job status.
+  Use **Settings → Compute** for local CPU, RAM and parallel jobs, or to
+  configure and test Slurm and OpenPBS profiles. A saved profile alone does not
+  establish a connection. Where available, **Compute → Phynite Cloud** opens a
+  separate review of inputs for a saved DFT calculation.
+- **Materials → Saved** lists project structures. Select one to inspect it in
+  3D, review cell parameters and check the source file and SHA-256. Choose
+  **Add to Canvas** to link it to its project or **Open on Canvas** if linked.
+  Use **Import** for a local file or **Materials Project** for the workspace's
+  [online database](crystal-database.md). Both paths require a destination project.
+
+## Choose modules
+
+Open **Modules → Browse**. All entries in this catalog are published by
+Phynite Lab. Open a module to inspect its Canvas nodes, accepted inputs,
+outputs and dependencies. **Installed** lists available installations.
+**Runtimes** shows the host platform, installation progress and solver status.
+
+| Module | What it provides |
+| --- | --- |
+| Phynite Lab | Built-in structure, trajectory import and figure nodes |
+| Quantum ESPRESSO | DFT, relaxation, bands, DOS and phonons. Open **DFT pseudopotentials** to manage SSSP libraries. |
+| BoltzTraP2 | Transport from QE bands. Requires QE and the Python package in the DFT runtime. There is no standalone installer. |
+| LAMMPS | MD simulation. Check **Manual LAMMPS isolation** before running manual inputs. |
+| OVITO | MD analysis and frame extraction. Shares the LAMMPS runtime download. |
+
+Where offered, choose **Install**, check the platform, download size and
+disk budget, then choose **Install runtime**. Wait for **Ready**. **Disable
+module** hides its entries in **Add node** without uninstalling the runtime.
+Missing or unready runtimes also hide affected entries. Saved workflows keep
+their nodes. Run review checks the actual destination and required capabilities.
+
+## Edit a workflow
+
+Canvas and the scientific editors share a single tabbed work area. Closing a
+tab keeps the underlying resource. With Canvas focused, press **N** to add a
+node, drag between compatible ports, then double-click a node to review its
+inputs. Press **Shift+R** to review a run or **?** for Canvas shortcuts. Text
+fields and scientific editors keep their own controls.
+
+Use **Research context** for the project timeline and run evidence. The project
+**Labbook** tab opens the existing project Notes editor for longer documents,
+drafts and revisions. The workspace sidebar's **Labbook** opens a separate
+local board. Use **+** in **Open**, **In progress** or **Resolved** to record
+a question, issue, decision or observation. Linking an entry to a project keeps
+it on this board. Research monitoring does not publish the board.
+
+## Optional external agents
+
+Use **Replay product tour** beside **Help & guides**, or open **Settings →
+Privacy & session → External coding agents**. You choose which agents receive
+the [text guide](local-ai.md). There is no embedded chat. Installing a guide
+grants no project access and does not configure MCP or start sharing.

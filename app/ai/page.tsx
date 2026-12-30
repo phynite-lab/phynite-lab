@@ -1,6 +1,5 @@
-import type { Metadata } from 'next';
-import { ResearchAccessGate } from '../research-access-gate';
-import { AiProjectRedirect } from '@/components/AiProjectRedirect';
+import { redirect } from 'next/navigation';
 
-export const metadata: Metadata = { title: 'Phynite AI — Co-researcher', robots: { index: false, follow: false } };
-export default function AiPage() { return <ResearchAccessGate><AiProjectRedirect /></ResearchAccessGate>; }
+export default function AiPage() {
+  redirect('/workspace');
+}

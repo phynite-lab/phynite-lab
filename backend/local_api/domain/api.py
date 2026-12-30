@@ -40,6 +40,22 @@ def normalize_execution_affinity(value: Any) -> dict[str, str] | None:
     if not isinstance(value['scheduler'], str) or value['scheduler'] not in {'slurm', 'pbs'} or (not isinstance(value['profileSha256'], str)) or (not re.fullmatch('[a-f0-9]{64}', value['profileSha256'])):
         raise ApiError(400, 'Scheduler affinity must identify Slurm or PBS and the exact profile SHA-256.', 'INVALID_EXECUTION_AFFINITY')
     return dict(value)
+
+
+def project_run_summary(job: dict[str, Any], kind: str) -> dict[str, str]:
+    """Project-list metadata only. Never include logs, paths, inputs or scheduler profiles."""
+    result = {'kind': kind, 'id': job['id'], 'status': job['status'],
+              'createdAt': job['createdAt'], 'updatedAt': job.get('updatedAt') or job['createdAt']}
+    if job.get('computeBackend') in (CLOUD_BACKEND, PAID_BACKEND, PILOT_FLEET_BACKEND) or job.get('sourceCloudExecution'):
+        result['compute'] = 'cloud'
+    elif job.get('computeBackend') == 'LOCAL_MAC' and job.get('computeTarget') == 'personal' and not job.get('imported'):
+        try:
+            result['compute'] = 'hpc' if normalize_execution_affinity(job.get('executionAffinity')) else 'personal'
+        except ApiError:
+            pass  # Unknown affinity must not be reported as a local run.
+    return result
+
+
 PROJECT_PATH = re.compile('^/v1/projects/([A-Za-z0-9_-]+)$')
 PROJECT_STRUCTURES_PATH = re.compile('^/v1/projects/([A-Za-z0-9_-]+)/structures$')
 PROJECT_UPLOAD_PATH = re.compile('^/v1/projects/([A-Za-z0-9_-]+)/structures/upload-url$')
@@ -1126,11 +1142,29 @@ class PhyniteApi:
                     if project_id in tags_by_project:
                         tags_by_project[project_id] = md_project_tags(tags_by_project[project_id], str(trajectory.get('format')))
                         md_trajectory_counts[project_id] += 1
-                for calculation in self.services.list_owner_items(user_id, 'CALCULATION'):
-                    project_id = str(calculation.get('projectId'))
-                    if project_id in tags_by_project and 'QE' not in tags_by_project[project_id]:
-                        tags_by_project[project_id].append('QE')
-                items = [{**item, 'tags': tags_by_project[str(item.get('id'))], 'mdTrajectoryCount': md_trajectory_counts[str(item.get('id'))]} for item in items if item.get('executionOnly') is not True and item.get('trashed') is not True]
+                latest = {}
+                for kind in ('CALCULATION', 'MD_SIMULATION', 'MD_ANALYSIS'):
+                    for job in self.services.list_owner_items(user_id, kind):
+                        project_id = str(job.get('projectId'))
+                        if project_id not in tags_by_project or job.get('ownerId') != user_id:
+                            continue
+                        tag = 'QE' if kind == 'CALCULATION' else 'MD'
+                        if tag not in tags_by_project[project_id]:
+                            tags_by_project[project_id].append(tag)
+                        if job.get('status') and job.get('createdAt') and job.get('id'):
+                            current = latest.get(project_id)
+                            if not current or (job['createdAt'], job['id']) > (current['createdAt'], current['id']):
+                                latest[project_id] = project_run_summary(job, kind)
+                formulas = {}
+                for structure in self.services.list_owner_items(user_id, 'STRUCTURE'):
+                    project_id = str(structure.get('projectId'))
+                    if project_id in tags_by_project and structure.get('ownerId') == user_id and structure.get('formula'):
+                        candidate = (structure.get('updatedAt') or structure.get('createdAt') or '', structure['formula'])
+                        formulas[project_id] = max(candidate, formulas.get(project_id, ('', '')))
+                items = [{**item, 'tags': tags_by_project[item['id']], 'mdTrajectoryCount': md_trajectory_counts[item['id']],
+                          **({'latestRun': latest[item['id']]} if item['id'] in latest else {}),
+                          **({'primaryFormula': formulas[item['id']][1]} if item['id'] in formulas else {})}
+                         for item in items if item.get('executionOnly') is not True and item.get('trashed') is not True]
                 return response(200, {'projects': [public_item(item) for item in items]})
             if method == 'POST':
                 return self.create_project(user_id, parse_body(event))

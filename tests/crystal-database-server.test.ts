@@ -47,7 +47,7 @@ test('local Materials Project connection failure remains visible without substit
   t.mock.method(globalThis, 'fetch', async (input: string) => {
     calls++;
     assert.equal(new URL(input).pathname, '/__local/materials-project/search');
-    return Response.json({ code: 'MP_API_KEY_MISSING', error: 'Add your key in Settings → Compute.' }, { status: 503 });
+    return Response.json({ code: 'MP_API_KEY_MISSING', error: 'Add your key in Materials → Materials Project.' }, { status: 503 });
   });
   await assert.rejects(searchServerCrystalDatabase('mp-149'), { code: 'MP_API_KEY_MISSING', status: 503 });
   assert.equal(calls, 1);

@@ -346,14 +346,10 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
   return (
     <div className="hpc-clusters-section">
       <div className="hpc-section-header">
-        <div>
-          <h4>{t('Connected Clusters', 'Kluster Terhubung')}</h4>
-          <p className="lab-caption">
-            {localMode
-              ? t('Submit Quantum ESPRESSO jobs to your institution’s Slurm or OpenPBS cluster through this local workspace.', 'Kirim job Quantum ESPRESSO ke kluster Slurm atau OpenPBS institusi melalui workspace lokal ini.')
-              : t('HPC profiles and SSH probes run only in the local Phynite workspace.', 'Profil HPC dan probe SSH hanya berjalan di workspace Phynite lokal.')}
-          </p>
-        </div>
+        {localMode && <div>
+          <h4>{clusters.length ? t('Saved profiles', 'Profil tersimpan') : t('Connect a cluster', 'Hubungkan kluster')}</h4>
+          <p className="lab-caption">{t('Slurm or OpenPBS over SSH. Profiles stay on this computer.', 'Slurm atau OpenPBS melalui SSH. Profil tersimpan di komputer ini.')}</p>
+        </div>}
         {localMode && <button
           type="button"
           className="lab-button lab-button-primary"
@@ -368,13 +364,6 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
       {error && <p className="settings-notice" role="alert">{error}</p>}
 
       {!localMode && <div className="hpc-empty-state"><Server size={32} /><p>{t('Open the local Phynite application to add and probe SSH cluster profiles. Hosted Phynite never stores private-key paths.', 'Buka aplikasi Phynite lokal untuk menambah dan menguji profil kluster SSH. Phynite hosted tidak pernah menyimpan path kunci privat.')}</p></div>}
-      {localMode && !loading && clusters.length === 0 && (
-        <div className="hpc-empty-state">
-          <Server size={32} />
-          <p>{t('No HPC clusters configured yet. Add your institution’s Slurm or PBS cluster to get started.', 'Belum ada kluster HPC. Tambahkan kluster Slurm atau PBS institusi Anda untuk memulai.')}</p>
-        </div>
-      )}
-
       <div className="hpc-cluster-list">
         {clusters.map((c) => {
           const probe = probeResults[c.id];

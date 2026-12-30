@@ -18,7 +18,7 @@ This guide describes the implemented interface. Use it alongside solver document
 - [Execution, resources, and cancellation](#execution)
 - [Tutorial: a first local MD simulation](#quickstart-md)
 - [MD workflows: Simple, Advanced, and trajectory analysis](#md-workflows)
-- [AI provider connections on your computer](#ai-providers)
+- [Use Phynite Lab with an external AI agent](#ai-providers)
 - [Phynite Cloud, Cloud Sync, and online compute](#cloud-sync)
 - [Settings, accounts, profile, and usage](#account)
 - [Autosave, storage, and multiple devices](#saving)
@@ -56,7 +56,11 @@ Follow this checklist once before starting a large study. It separates the appli
 
 Use Node.js >=22.13.0 and a currently supported native package. macOS Apple Silicon and Linux ARM64/x64 are available; Linux requires glibc >=2.39. On Windows, use the Linux x64 environment inside WSL2. Read the release evidence for actual platform testing.
 
-Keep optional npm dependencies enabled. npm installs the app and matching native core; DFT and MD scientific solvers are installed in the next step. Docker, a global Python installation, a source checkout, and a Phynite login are not required for the published local app.
+Keep npm optional dependencies enabled to install the matching native core. Install DFT and MD solvers separately. Neither Docker, a global Python installation nor a source checkout is required.
+
+Run phynite-lab to open Research. Choose Continue with Google and approve the displayed code within five minutes. On first use, the tour appears after sign-in. You may skip it or choose guides for external coding agents.
+
+The default profile uses ~/.phynite-lab-research on port 3024. The command phynite-lab --research is an alias. To open your original offline workspace without signing in, run phynite-lab --local. It uses ~/.phynite-lab on port 3000.
 
 ```text
 node --version
@@ -64,7 +68,7 @@ npm install -g phynite-lab@latest
 phynite-lab
 ```
 
-> Keep this terminal running. The browser is the interface; the launcher owns the local services. Follow the actual loopback URL printed by the launcher when port 3000 is occupied.
+> Keep the terminal running. If a port is busy, open the actual loopback URL printed by the launcher.
 
 - [Current npm package metadata](<https://www.npmjs.com/package/phynite-lab>)
 - [Published release source and evidence](<https://github.com/phynite-lab/phynite-lab/releases>)
@@ -73,13 +77,13 @@ phynite-lab
 
 ### 2. Recognize the workspace
 
-![Anonymous local workspace](<https://phynitelab.com/docs/guide/onboarding-workspace-desktop-light.png>)
+![Projects in the offline profile](<https://phynitelab.com/docs/guide/onboarding-workspace-desktop-light.png>)
 
-Real local demo workspace. Start with New project; Cloud login is optional.
+This example shows the --local profile. Research requires Google sign-in before the first tour and workspace.
 
 1. Open Workspace and choose New project. Name the study by the question or material, such as Silicon ground state.
 2. Open the project. Canvas connects scientific modules; opening a module shows its editor. Keep one coherent study in a project and name material variants clearly.
-3. Use Settings to configure this computer. A missing profile in an unsigned local workspace is expected; AI provider login and Phynite Cloud login are separate optional connections.
+3. Signing in does not upload projects, enable Cloud Sync or start monitoring. Use Settings → Account to review monitoring options. Signing out locks Research and keeps your saved work.
 
 - [Learn the tools and icons](<#tools-reference>)
 - [Projects and calculation records](<#project>)
@@ -88,17 +92,13 @@ Real local demo workspace. Start with New project; Cloud login is optional.
 
 ### 3. Prepare this computer for science
 
-![Scientific runtime setup in Settings](<https://phynitelab.com/docs/guide/compute-runtime-setup-desktop-light.png>)
+1. In Modules, open Quantum ESPRESSO for DFT, LAMMPS for molecular dynamics or OVITO for trajectory analysis. Review the package, platform and disk requirements before installing.
+2. Select Install runtime. Wait for verification and activation, then check Modules → Runtimes. The node picker only offers tasks supported by enabled, ready modules. Existing workflows keep their saved nodes.
+3. Check Manual LAMMPS isolation under Modules → LAMMPS. If the probe fails, follow the operating system diagnostic. Leave confinement enabled.
+4. For DFT, install the explicitly selected SSSP Precision or Efficiency library in Modules → Quantum ESPRESSO → DFT pseudopotentials, or provide the exact UPF files required by the input. For MD, select a compatible force field and verify element mapping, license, and model source.
+5. In Settings → Compute, set a modest CPU, RAM and parallel job budget for the first exercise. This is also where you manage HPC cluster profiles. Leave room for the operating system and temporary files. More cores do not guarantee faster execution.
 
-The current computer reports its own installed runtimes and isolation state. Your values may differ.
-
-1. Open Settings → Compute. Confirm the detected operating system and architecture, available CPU/RAM, and the selected workspace location.
-2. Install DFT for Quantum ESPRESSO, MD/analysis for LAMMPS and native analysis, or both. Wait for the actual installation status and capability checks; a download finishing alone does not prove the solver is ready.
-3. Verify the isolation probe. If it is blocked, read the operating-system diagnostic and repair that prerequisite. Do not disable confinement or use an unverified runtime to bypass the message.
-4. For DFT, install the explicitly selected SSSP Precision or Efficiency library in DFT pseudopotentials, or provide the exact UPF files required by the input. For MD, select a compatible force field and verify element mapping, license, and model source.
-5. Set a modest CPU/RAM allocation and parallel-job count for the first exercise. Leave room for the operating system and temporary files. More cores do not guarantee faster execution.
-
-> Runtimes belong to the selected --data-dir. Installing them in ~/.phynite-lab-dev does not install them in ~/.phynite-lab. Reopen the correct workspace instead of copying a native environment between paths.
+> Each profile and custom --data-dir has its own runtimes. Check the active directory before installing a solver. Reopen the right profile instead of copying native environments.
 
 <a id="docs-getting-started-4"></a>
 
@@ -151,12 +151,12 @@ A project is the container for a material study. It connects structures, calcula
 
 Concept diagram: preserve each stage; a completed process still needs scientific review.
 
-1. Open the local application without login, or sign in when using the hosted website. Workspace contains projects and research tools; local identity is independent from optional Phynite Cloud login.
+1. Run phynite-lab and choose Continue with Google. Sign in before the first-run tour and workspace open. For the original offline workspace, run phynite-lab --local.
 2. In Workspace, choose New project and enter a meaningful name such as Silicon convergence or MoS2 strain study. Open the project to continue in DFT Lab.
 3. Add a structure by importing a file, building a cell, or using Materials Project. Check units, lattice vectors, species, and atom count before calculating.
 4. Inspect the real-space structure. Choose periodic directions for the physical model; add vacuum explicitly where an isolated slab, wire, or molecule needs it.
 5. Open Calculate and add a Total energy or Structural relaxation setup. Review the generated inputs, occupation policy, pseudopotentials, cutoffs, and k-point mesh.
-6. Choose the compute destination. The npm app uses runtimes installed in Settings → Compute for Your computer; the hosted website uses a paired personal worker. Optional Phynite Cloud uses available paid Quanta or pilot grants and a supported CPU/RAM profile.
+6. Choose the compute destination. For Your computer in the npm app, install the solver from Modules. The hosted website uses a paired personal worker. Optional Phynite Cloud uses available paid Quanta or pilot grants and a supported CPU/RAM profile.
 7. Run the setup and follow its execution log. A completed process is not automatically a converged or scientifically adequate result: inspect energy, convergence, forces, and messages.
 8. Add band structure, DOS, phonon, or transport calculations as required. Use a completed compatible relaxation as a structure source when appropriate.
 9. Choose Open in Figure Lab on a completed plottable run. Its existing figure reopens, or its numerical data creates a new figure automatically.
@@ -173,7 +173,7 @@ Concept diagram: preserve each stage; a completed process still needs scientific
 | DFT Lab / Inspect | Prepare geometry and check the physical system. |
 | DFT Lab / Calculate | Configure calculations, select dependencies, run, and inspect execution. |
 | Figure Lab | Reuse numerical data, compare results, style and export publication figures. |
-| Settings | Separate appearance, notifications, keyboard, compute, AI provider accounts, Account, Usage, and Storage pages. |
+| Settings | Separate appearance, notifications, keyboard, compute, Account, Usage, and Storage pages. |
 | Billing | Cloud purchases and invoices on the Phynite website; local mode opens the hosted site. |
 
 <a id="docs-workflow-3"></a>
@@ -196,25 +196,31 @@ Concept diagram: preserve each stage; a completed process still needs scientific
 
 ## Install, update, and diagnose the npm app
 
-The published npm app is the local-first path for running the workspace, native DFT, MD, and analysis on your computer. It does not require a Phynite login, Docker, a source checkout, or global Python.
+The npm app runs DFT, MD and analysis on your computer. The default Research profile requires Google sign-in. Use phynite-lab --local for the separate offline profile. Neither profile needs Docker, a source checkout or global Python.
 
 <a id="docs-npm-local-app-1"></a>
 
 ### Install and start
 
-![Anonymous local workspace](<https://phynitelab.com/docs/guide/onboarding-workspace-desktop-light.png>)
+![Projects in the offline profile](<https://phynitelab.com/docs/guide/onboarding-workspace-desktop-light.png>)
 
-Real local demo workspace. Start with New project; Cloud login is optional.
+This example shows the --local profile. Research requires Google sign-in before the first tour and workspace.
 
 ![Phynite Lab mark](<https://phynitelab.com/brand/phynite-mark-dark.png>)
 
 The local launcher opens the workspace on your computer.
 
-This guide covers phynite-lab@0.1.36. Node.js version >=22.13.0 is required. npm installs the launcher and the matching optional native application package for the host OS and CPU.
+This guide covers phynite-lab@0.1.37. Node.js version >=22.13.0 is required. npm installs the launcher and the matching optional native application package for the host OS and CPU.
 
 Keep npm optional dependencies enabled. If a package manager was configured with --omit=optional or the selected platform package was removed, the launcher reports a missing runtime instead of silently using a development fixture.
 
-The launcher binds services to loopback, opens a browser, and stores the local workspace under ~/.phynite-lab. User projects and runtimes remain outside the npm installation directory.
+Run phynite-lab to open Research on loopback port 3024. The alias phynite-lab --research opens the same profile in ~/.phynite-lab-research.
+
+Choose Continue with Google. Keep the local tab open and approve the displayed code within five minutes. After sign-in, the first-run tour introduces the workspace and offers optional external agent guides.
+
+Signing in does not upload projects, enable Cloud Sync or start monitoring. Signing out locks Research until you sign in again with the same account. Your local data stays on disk.
+
+Run phynite-lab --local to open your original offline profile on loopback port 3000. Its projects and solver installations stay in ~/.phynite-lab, separate from Research. Neither profile imports the other automatically.
 
 ```text
 npm install -g phynite-lab@latest
@@ -242,13 +248,15 @@ The default command starts the service in the foreground. --no-open prints the l
 
 status reports the healthy instance for that data directory. stop asks the instance owned by that workspace to shut down cleanly. doctor checks distribution identity, service readiness, data paths, and startup diagnostics. Launching the same workspace again reuses its healthy instance instead of starting a duplicate.
 
-For optional Research monitoring, start phynite-lab --research and open Settings → Account. Choose a workspace and projects. Share new prompts is off by default. Enable it only if you want current and future members to read new prompts from those projects. Confirm the review to start sharing. Earlier chats, AI replies and attachments remain local.
+For the offline profile, add --local to each command, for example phynite-lab status --local. Repeat the same --data-dir when using a custom path. Use an empty directory for a new Research profile. A Research directory cannot be opened with --local.
+
+To enable optional monitoring, open Settings → Account → Live monitoring in Research. Choose the destination and projects. Review the metadata and confirm your selection. Installing a skill does not start monitoring.
 
 ```text
-phynite-lab --no-open --port 3000 --data-dir /path/to/workspace
-phynite-lab status --data-dir /path/to/workspace
-phynite-lab doctor --data-dir /path/to/workspace
-phynite-lab stop --data-dir /path/to/workspace
+phynite-lab status
+phynite-lab doctor
+phynite-lab stop
+phynite-lab --local --no-open --port 3000 --data-dir /path/to/workspace
 ```
 
 <a id="docs-npm-local-app-4"></a>
@@ -259,8 +267,8 @@ The local app may show an update notice after checking https://registry.npmjs.or
 
 1. Finish or cancel active jobs and stop the current instance.
 2. Run the npm update command from the same Node installation that owns the global package.
-3. Start the app again and open Settings → Compute to confirm the runtime capabilities remain available.
-4. If startup fails, run phynite-lab doctor and inspect the logs in the selected data directory; reinstalling the package does not remove ~/.phynite-lab.
+3. Reopen the app and check solver readiness under Modules → Runtimes.
+4. If startup fails, run phynite-lab doctor for Research or phynite-lab doctor --local for offline work. Inspect the logs in the selected data directory. Reinstalling the package preserves both profiles.
 
 ```text
 npm install -g phynite-lab@latest
@@ -276,7 +284,7 @@ phynite-lab --version
 | Node version rejected | Run node --version and install a Node.js version satisfying >=22.13.0. |
 | Missing runtime package | Reinstall with optional dependencies enabled; check the package target reported by doctor. |
 | Port already used | Use --no-open, follow the printed port, or choose --port with a free value. |
-| Projects are missing | Use the original --data-dir; each directory is an independent workspace. |
+| Projects are missing | Use phynite-lab --local for previous offline projects. For a custom path, check the profile and --data-dir together. |
 | Startup service stopped | Run status and doctor, then read logs/<service>.log in the data directory. |
 | Update is unavailable | Continue offline, check npm/network later, and retry; the notice is informational. |
 
@@ -293,7 +301,7 @@ phynite-lab --version
 
 ## Local npm compute and hosted workers
 
-The local npm app runs DFT, MD, and analysis through installed native runtimes without Phynite login or Docker. Its setup lives in Settings → Compute. The hosted website uses a separate paired-worker flow, described later in this chapter; it is not a fallback runtime for the npm app.
+The npm app runs DFT, MD and analysis through native runtimes. Sign in with Google for Research or run phynite-lab --local for offline work. Install solvers in Modules and set resource limits in Settings → Compute. The hosted worker has a separate setup.
 
 <a id="docs-local-compute-1"></a>
 
@@ -313,13 +321,11 @@ Concept diagram: login, project sync, and job transfer are separate choices.
 
 ### Native app: install and open
 
-![Scientific runtime setup in Settings](<https://phynitelab.com/docs/guide/compute-runtime-setup-desktop-light.png>)
+Use Node.js 22.13 or newer. The package includes the native core and needs no source checkout, global Python, Docker or AWS CLI. Run phynite-lab or its alias phynite-lab --research to open Research on loopback port 3024. Choose Continue with Google before the first tour and workspace open.
 
-The current computer reports its own installed runtimes and isolation state. Your values may differ.
+For the offline profile, use phynite-lab --local on port 3000. Follow the printed URL if the default port is busy. This profile keeps your original projects and solver installations separate from Research.
 
-Use Node.js 22.13 or newer. The launcher opens a browser on loopback and stores the database, projects, artifacts, runtimes, and logs under ~/.phynite-lab. A complete published package includes the native core; no source checkout, global Python, Docker, AWS CLI, or Phynite account is required.
-
-Open Settings → Compute. Inspect the detected platform, CPU/RAM, installed solver capabilities, and isolation probe. Choose DFT, MD/analysis, or both. Internet is needed for initial verified downloads; local scientific execution can work offline once its runtime and required potentials are present.
+Check the platform and installed solvers under Modules → Runtimes. Open a module to review its disk and download requirements. Initial downloads need internet. Once the required runtimes and potentials are installed, --local can run offline.
 
 Downloads use pinned versions and checksums, staging, and atomic activation. A failed update retains the previous runtime. Select potential files according to their license, exact identity, checksum, and element mapping.
 
@@ -328,13 +334,13 @@ npm install -g phynite-lab
 phynite-lab
 ```
 
-- [Open Compute](<https://phynitelab.com/account/compute>)
+- [Open Modules](<https://phynitelab.com/workspace?view=modules>)
 
 <a id="docs-local-compute-3"></a>
 
 ### Native app: resources, jobs, and recovery
 
-1. Set default CPU, RAM budget, and parallel jobs in Compute. Defaults start at one job, approximately half the logical cores, and at most half physical RAM. New defaults affect future jobs; an explicit job override does not resize an active job.
+1. Set default CPU, RAM budget, and parallel jobs in Settings → Compute. Defaults start at one job, approximately half the logical cores, and at most half physical RAM. New defaults affect future jobs; an explicit job override does not resize an active job.
 2. Begin with a small reference calculation. Select Your computer and inspect Log through the final state. Verify actual solver success, convergence, inputs, provenance, and numerical output before interpreting the result.
 3. Guided and manual LAMMPS preserve the chosen physical settings. Manual input also requires a successful native sandbox probe. If isolation is unavailable, follow the shown remediation; manual execution stays blocked.
 4. Keep the CLI running and the computer awake. Cancel in the job log and wait for the final state. After a crash or restart, inspect interrupted jobs; they are not automatically rerun. A monitored RAM budget is not advertised as an operating-system hard limit.
@@ -345,18 +351,20 @@ phynite-lab doctor
 phynite-lab stop
 ```
 
+> For offline work, add --local to each command, for example phynite-lab doctor --local.
+
 <a id="docs-local-compute-4"></a>
 
 ### First local calculation: the shortest safe path
 
-1. Install and start the app, then open Settings → Compute.
-2. Install DFT or MD/analysis, or both. Wait for the pinned download, checksum verification, and atomic activation to finish.
-3. Confirm the detected solver capability and a successful native isolation probe. Manual LAMMPS stays unavailable when the probe fails.
+1. Start the app. Open Modules → Quantum ESPRESSO for DFT, Modules → LAMMPS for molecular dynamics or Modules → OVITO for trajectory analysis.
+2. Review the selected package and disk requirements. Choose Install runtime and wait for checksum verification and activation to finish.
+3. Check Modules → Runtimes for solver readiness. Check the isolation probe under Modules → LAMMPS. Manual LAMMPS stays unavailable when the probe fails.
 4. Install the pseudopotential or potential files required by the selected elements and record their exact identity and checksum.
 5. In the run review choose Your computer, submit a small reference calculation, and wait for a final state.
 6. Read the queue and execution status, the first solver error when one exists, the convergence markers, provenance, checksums, and numerical result before scaling up.
 
-- [Compute setup](<https://phynitelab.com/account/compute>)
+- [Check runtimes](<https://phynitelab.com/workspace?view=modules&tab=runtimes>)
 - [Calculation diagnostics](<#diagnostics>)
 
 <a id="docs-local-compute-5"></a>
@@ -365,7 +373,7 @@ phynite-lab stop
 
 SQLite and filesystem data are the primary local copy. Use Settings → Storage to export/import project archives, and keep independent backups. Browser storage holds recoverable drafts and device preferences, not the full native workspace.
 
-Appearance, language, keyboard shortcuts, and local notification choices stay in this browser. AI provider connections use the official Codex, Claude Code or Antigravity CLI; each provider has one CLI-managed connection and the local app has no gateway setup. Account manages Phynite Cloud separately; login does not upload projects. Cloud Sync is enabled per project, and cloud compute reviews its own input transfer without enabling sync.
+Appearance, language, keyboard shortcuts and notifications stay in this browser. Optional external skills are text files on this computer. Signing in to Research does not upload projects, enable Cloud Sync or start monitoring. Signing out locks Research. Cloud compute requires a separate eligible connection and input review.
 
 Billing opens the Phynite website. Finish or cancel jobs, stop the app, update with npm install -g phynite-lab@latest, then reopen. Updating the package preserves data outside its installation directory.
 
@@ -373,7 +381,7 @@ Billing opens the Phynite website. Finish or cancel jobs, stop the app, update w
 
 ### Local storage and large Quantum ESPRESSO state
 
-The default local workspace is ~/.phynite-lab; use phynite-lab --data-dir /path/to/workspace when another disk is appropriate. SQLite stores metadata and the filesystem stores project artifacts, runtime installations, and logs. The Storage page measures inventoried project artifacts only; database metadata, solver/runtime installations, logs, and unrelated files on the disk are outside that number.
+Research uses ~/.phynite-lab-research and --local uses ~/.phynite-lab. Choose a custom path with --data-dir. SQLite stores metadata and the filesystem stores project artifacts, runtime installations, and logs. The Storage page measures inventoried project artifacts only; database metadata, solver/runtime installations, logs, and unrelated files on the disk are outside that number.
 
 Local mode has no fixed 10 GiB quota and no automatic seven-day cleanup. Its practical limit is the free space on the selected disk; runtime installers and logs consume that disk even when excluded from the inventory. Export/import project archives and an independent backup are required for important work.
 
@@ -633,21 +641,20 @@ Inspect species, coordinates, and the simulation cell before running.
 
 <a id="docs-structure-3"></a>
 
-### Search a crystal database
+### Search Materials Project
 
-Open or add a Crystal structure module, then choose Crystal database inside its editor to search public structure records. Crystallography Open Database (COD) works without an API key. In the local app, Materials Project uses your API key from Settings → Compute → Materials Project. Search uses the provider shown in the browser, and a provider failure stays visible.
+Materials Project is the only external crystal database offered in the local app. Local file import and cell editing work without a database key.
 
-Save the key in Settings → Compute → Materials Project and test the connection. Manual searches and AI crystal tools use it immediately. The native service uses the OS credential store when available; a Session only label means the key must be entered again after restarting. Keep the key out of browser storage, project exports, logs, and chat. Select and import the intended record, then inspect its formula, lattice, atom count, occupancies, and source identity. Database structures are starting models, not proof that a phase, magnetic state, or calculation setup is appropriate. Unreported numerical properties remain unavailable.
+Open Materials → Materials Project to save, test, replace or remove your API key. Searches use it immediately. The native service uses the OS credential store when available. If you see Session only, enter the key again after restarting.
 
-1. Open the destination Crystal structure module and choose Crystal database from its editor toolbar.
-2. Choose the database and enter a chemical formula, element list, material name, or supported source ID.
-3. Review the results and import one selected structure into that module. The Canvas connections and module identity remain in place.
-4. For an AI-assisted import, ask Phynite AI to search the database and use a specific record. Search is read-only; applying an import follows the conversation permission mode and its action review.
-5. Read the imported source identity and checksum. Check the geometry and pseudopotentials before connecting the structure to a calculation.
+1. Select the destination project and choose Search Materials Project.
+2. Enter a formula, a list of elements or a Materials Project ID. Open a record to inspect its structure and cell convention.
+3. Check the formula, lattice, atom count, occupancies and source. Record the source ID, SHA-256 and any cell transformations.
+4. Choose the record and select Import. Review the geometry and pseudopotentials before using the structure on Canvas. A database record alone cannot establish the appropriate phase, magnetic state or calculation settings.
 
-> Database access needs an internet connection. Materials Project credentials stay server-side and outside project exports and Cloud Sync. An optional MP_API_KEY environment value is used only when no Settings key is saved. Never paste an API key into chat or include it in a project export. If a real key was exposed, revoke it and create a replacement.
+> Search requires internet access. The key stays server-side, outside project exports and Cloud Sync. The native service uses MP_API_KEY only when there is no saved key. Keep keys out of browser storage, chat and logs. Revoke exposed keys and replace them.
 
-- [Crystallography Open Database](<https://www.crystallography.net/cod/>)
+- [Open Materials Project](<https://phynitelab.com/workspace?view=materials&tab=materials-project>)
 - [Materials Project documentation](<https://docs.materialsproject.org/>)
 
 <a id="docs-structure-4"></a>
@@ -842,8 +849,8 @@ Complete a small ground-state calculation before attempting a large material stu
 
 Concept diagram: preserve each stage; a completed process still needs scientific review.
 
-- Open the local app without login, or sign in to the hosted website with the account that owns the project.
-- In the npm app, install DFT in Settings → Compute and keep the CLI running. On the hosted website, connect Your computer through the paired worker and keep its Docker runtime active.
+- Sign in with Google to open Research. For a previous offline project, launch phynite-lab --local.
+- In the npm app, install the DFT runtime from Modules → Quantum ESPRESSO and keep the CLI running. On the hosted website, connect Your computer through the paired worker and keep its Docker runtime active.
 - Have a diamond-cubic silicon structure in CIF, POSCAR, or another supported format. Keep its source and lattice parameter with your notes.
 - Use a primitive two-atom cell for this exercise. A conventional eight-atom cell is physically valid but has different total energy, reciprocal vectors, and computational cost.
 
@@ -1139,7 +1146,7 @@ Use a small argon system to learn the structure-to-settings-to-execution-to-resu
 
 ### Prepare your computer and structure
 
-1. In the npm app, install MD/analysis in Settings → Compute and keep the CLI running; no Phynite login is required. The hosted website instead needs a signed-in account and a connected personal worker.
+1. In the npm app, open Modules → LAMMPS for MD and Modules → OVITO for analysis. Keep the CLI running. Research opens after Google sign-in. Use phynite-lab --local for offline work. The hosted website instead needs a signed-in account and a connected personal worker.
 2. Open MD Lab and create a project named Argon equilibration.
 3. Import or build a small argon structure with a physically suitable periodic box. Check atom count, element identity, coordinates, box lengths, units, and atomic masses. An XYZ with Ar species or a LAMMPS data file with Masses works; a type-only dump has no mass for dynamics.
 4. Retain the original structure file and record its source. A visual repeat does not add atoms to the simulation.
@@ -1191,7 +1198,7 @@ LAMMPS simulation changes the physical system; trajectory inspection and analysi
 
 ### Prerequisites and source mapping
 
-- Install MD/analysis in Settings → Compute and verify the required LAMMPS/analysis capabilities and native isolation. MD uses Your computer in the current workflow.
+- Open Modules → LAMMPS for simulation and Modules → OVITO for analysis. Check runtime availability and native isolation before submitting. MD uses Your computer in the current workflow.
 - Use a structure or trajectory with a valid simulation cell, known coordinates, particle identities, and masses. A type-only dump is not enough to infer chemical elements or masses.
 - Map every particle type before choosing a force field. Check that uploaded potential assets support all elements, the selected atom style, and the expected unit system.
 - Pause trajectory playback and finish frame analysis before submitting a simulation. Retain the original trajectory and model citation; a successful integrity/runtime check does not establish physical accuracy.
@@ -1233,7 +1240,7 @@ Advanced is a managed LAMMPS workflow, not an unrestricted shell or a full stand
 3. Open Expert to inspect the compiled commands. Editing the raw text creates an override that controls that stage even if the block rack is later changed. Regenerate from Blocks removes that override explicitly.
 4. Read browser validation before submission, then inspect in.lammps again. Manual commands must contain run or minimize and pass the native runtime validation and isolation probe.
 
-> The npm app uses verified native isolation without Docker. Hosted personal workers have a separate runtime path. Follow Settings → Compute for the app you are actually running.
+> The npm app uses verified native isolation without Docker. Hosted personal workers have a separate runtime path.
 
 <a id="docs-md-workflows-4"></a>
 
@@ -1275,51 +1282,37 @@ Review source frames and analysis parameters before running.
 
 <a id="ai-providers"></a>
 
-## AI provider connections on your computer
+## Use Phynite Lab with an external AI agent
 
-Local AI uses the provider CLI you choose. It is independent from Phynite Cloud login and does not use a hosted Phynite AI service.
+The optional phynite-lab skill is a text guide for Codex, Claude Code, or Antigravity. Ask questions in the external agent. You can use all scientific tools without installing a skill.
 
 <a id="docs-ai-providers-1"></a>
 
-### Connect an account
+### Install a skill on this computer
 
-![Local AI provider connection settings](<https://phynitelab.com/docs/guide/ai-provider-accounts-desktop-light.png>)
+1. Open the welcome tour or go to Settings → Privacy & session. Check the destination path next to your agent.
+2. In the tour, select your agents and choose Install selected. In Settings, choose Install beside each agent. Phynite Lab writes a SKILL.md file in the selected skill folder. Other tools may read the shared Codex folder.
+3. Open your agent separately and check that it lists phynite-lab. Manage sign-in and permissions in that agent.
 
-Signed-out demo: complete the official provider flow on your computer. No account or quota is simulated.
-
-![Codex provider icon](<https://phynitelab.com/brand/ai/codex.png>)
-
-Connect through the provider CLI you already use.
-
-![Antigravity provider icon](<https://phynitelab.com/brand/ai/antigravity.png>)
-
-Provider authentication stays with the official local CLI.
-
-1. Install and authenticate the official provider CLI on this computer.
-2. Open Settings → AI provider accounts and choose Codex, Claude Code or Antigravity.
-3. Complete authentication through the provider’s own flow. An existing supported CLI login can be reused without importing its cookie or session files.
-4. Keep the application open while model discovery and the capability probe run. The page selects only models that pass the supported text, streaming, and tool checks.
-
-- [AI provider settings](<https://phynitelab.com/account/ai-providers>)
+- [External skills](<https://phynitelab.com/account/privacy#external-skills>)
 
 <a id="docs-ai-providers-2"></a>
 
-### Provider, model, and limits
+### Review a calculation plan
 
-The local app uses the single signed-in profile managed by the official provider CLI. A failed or rate-limited request never silently changes provider or account.
+In the agent, ask the phynite-lab skill which Canvas nodes you need for a density of states calculation. Describe your available modules and the convergence checks you have already made.
 
-Usage cards show only telemetry reported by the provider: model group, session or weekly percentage, window, and reset time when available. A missing report stays unavailable; the app never invents token counts, balances, or reset dates.
+Compare the suggestion with your actual structure, input units and solver settings. Check the compute target before you submit a run in Phynite Lab.
 
-Model availability can change with the provider entitlement. Cloud model settings do not control local provider accounts.
+Installing the skill does not configure MCP, grant access to projects or runs, or upload files. Check the permissions your agent already has before sharing research data.
 
 <a id="docs-ai-providers-3"></a>
 
-### Security and unsupported states
+### Check installation status
 
-- Provider credentials stay in the provider-managed CLI or local credential store and are kept out of browser storage, logs, project archives, and Cloud Sync. The local app does not accept a gateway URL or gateway token.
-- The local bridge runs on loopback with shell, MCP, plugin, browser, and unverified network actions disabled. Canvas changes still require the existing approval and validation flow.
-- If authentication, discovery, streaming, or tool verification fails, the provider remains visibly disconnected or unavailable until you fix it. There is no automatic provider fallback.
-- AI provider access is separate from scientific runtime installation and separate from Phynite Cloud login.
+- Installed means the guide file matches this version. It does not verify the external agent or a scientific runtime.
+- In use means an existing folder or file was left untouched. Review its contents before deciding how to proceed.
+- Unavailable means the installer could not safely use this location. You can skip this step and continue working locally.
 
 <a id="docs-ai-providers-4"></a>
 
@@ -1331,7 +1324,7 @@ Model availability can change with the provider entitlement. Cloud model setting
 
 ## Phynite Cloud, Cloud Sync, and online compute
 
-Cloud services are optional connections layered on top of a complete local workspace. Signing in does not upload a local project or replace its local identity.
+Google sign-in opens Research. Monitoring is optional. Signing in does not upload files, start Cloud Sync or move your previous offline projects.
 
 <a id="docs-cloud-sync-1"></a>
 
@@ -1343,20 +1336,20 @@ Concept diagram: login, project sync, and job transfer are separate choices.
 
 | Choice | What happens |
 | --- | --- |
-| Local only | Project, inputs, results, and runtime data remain on the selected computer. No Cloud login is required. |
-| Cloud login | Enables account features; local projects remain local until a project action enables sync. |
+| phynite-lab --local | The offline profile opens without sign-in and keeps projects, inputs, results and runtimes in its own directory. |
+| Research | After Google sign-in, review the workspace and selected projects in Settings → Account before enabling monitoring. Signing out locks the profile and pauses reporting. |
 | Cloud Sync | Enabled per project after reviewing scope, size, and quota. Syncs approved project revisions and artifacts. |
-| Run on cloud | Uploads only the reviewed job inputs/dependencies, creates a separate cloud execution, and downloads verified results. It does not enable project sync. |
+| Compute → Phynite Cloud | Cloud compute is unavailable in Research. In an eligible profile, review job inputs and dependencies before transfer. A cloud run leaves project sync unchanged. |
 
 <a id="docs-cloud-sync-2"></a>
 
 ### Sync lifecycle and conflicts
 
-![Optional Phynite Cloud sign-in](<https://phynitelab.com/docs/guide/cloud-account-desktop-light.png>)
+![Account settings in the offline profile](<https://phynitelab.com/docs/guide/cloud-account-desktop-light.png>)
 
-Signed-out demo. Login does not enable project sync.
+Signing in to Research keeps project sync off.
 
-1. Sign in from Settings → Account and keep the local workspace identity unchanged.
+1. These steps apply to an existing Cloud Sync connection in Settings → Account. Opening the separate Research profile does not enable Cloud Sync.
 2. Open the project sync control, review the files, size, quota, and retention shown, then enable Cloud Sync explicitly.
 3. Let the persistent outbox finish. Interrupted transfers resume with checksums; a cloud revision is published only after its snapshot artifacts are verified.
 4. If another device changed the project, compare local and cloud revisions before choosing use local, use cloud, or save as a copy.
@@ -1388,7 +1381,7 @@ MD Cloud is unavailable until a supported service is shown in the current catalo
 
 ## Settings, accounts, profile, and usage
 
-Settings separates browser preferences, scientific compute, AI provider accounts, and optional Phynite Cloud login. Usage is based on actual execution/provider records; missing measurements are never invented.
+Settings separates browser preferences, scientific compute and account controls. Usage is based on actual execution records; missing measurements are never invented.
 
 <a id="docs-account-1"></a>
 
@@ -1403,25 +1396,24 @@ A profile appears only after Cloud authentication.
 | Appearance & language | Theme, accent, density, interface/code text size, reduced motion, and language in this browser. |
 | Keyboard shortcuts | Supported application bindings, stored in this browser. |
 | Notifications | Local job/runtime alerts and desktop permission; hosted delivery preferences on the website. |
-| Compute | Native runtime installation and local CPU/RAM/concurrency; hosted worker and compute defaults on the website. |
-| AI provider accounts | Your own AI logins, active account, connection/model readiness, reported limits and reset windows. |
-| Account | Optional Phynite Cloud login/logout and per-project sync; independent from AI login. |
-| Usage / Storage | Recorded job measurements and provider usage / project archives and storage inventory. |
+| Compute | Local CPU, RAM, parallel jobs and HPC cluster profiles. The hosted website manages worker and compute defaults. |
+| Account | Research monitoring and sign-out, or per-project sync for eligible Cloud connections. |
+| Usage / Storage | Recorded job measurements / project archives and storage inventory. |
 | Research profile / Privacy & session | Connected Phynite identity / mode-specific privacy and session controls. |
 
 <a id="docs-account-2"></a>
 
 ### Navigate without duplicate menus
 
-Settings has one category sidebar and search. Account follows AI provider accounts. On mobile, open the navigation drawer and use Escape, the close control, or backdrop to dismiss it. The account menu supports keyboard navigation. Legacy Local runtime & cloud bookmarks redirect to the appropriate category instead of opening another settings shell.
+Settings has one category sidebar and search. On mobile, open the navigation drawer and press Escape or tap the backdrop to dismiss it. The account menu supports keyboard navigation. Legacy Local runtime & cloud bookmarks redirect to the appropriate category instead of opening another settings shell.
 
-An unsigned local workspace shows settings and connection actions, without a fabricated user profile. Once a Phynite account is connected, Profile opens a dedicated profile page with an Edit profile action.
+The offline --local profile has device settings. In Research, sign in with Google to open your workspace and edit your profile. Signing out locks Research while preserving projects.
 
 <a id="docs-account-3"></a>
 
 ### Edit a connected research profile
 
-1. Connect your Phynite Cloud account before opening Profile; local projects remain available without that login.
+1. Launch phynite-lab, sign in with Google and open Research profile.
 2. Choose Edit profile and set display name, institution, role, and research area.
 3. Choose a JPG, PNG, or WebP photo up to 20 MB. Crop, zoom, and rotate it; the browser saves a compressed 256-pixel image.
 4. Review the preview and choose Save profile. Removing a photo applies after saving. Unsaved account drafts require a decision before navigation.
@@ -1429,31 +1421,33 @@ An unsigned local workspace shows settings and connection actions, without a fab
 
 <a id="docs-account-4"></a>
 
-### Set a cloud sign-in username
+### Sign in to Research with Google
 
-1. Create a Phynite Cloud account with email and confirm the email first, where registration is available.
-2. Open the research-profile editor. Display name can include spaces and need not be unique.
-3. In Username, enter 3–30 characters, starting with a letter or number. Letters, digits, periods, hyphens, and underscores are supported; reserved names cannot be claimed.
-4. Choose Save username. This is separate from saving research identity; uniqueness is checked without case sensitivity.
-5. Next time, use either username or email with the same password. After changing a username, the old name stops working and may become available to someone else. Recovery uses the verified email.
+1. Open phynite-lab and choose Continue with Google. Keep the local tab open. If the verification page does not open, choose Open browser.
+2. Confirm the displayed device code at phynitelab.com within five minutes. Complete account setup if prompted, then sign in again.
+3. On first use, follow the tour or skip it. Signing in alone does not upload projects, enable Cloud Sync or share run status.
+4. For optional monitoring, choose the workspace and projects under Settings → Account → Live monitoring. Review and confirm the selection.
+5. Sign out to lock Research and pause reporting. Use the same Google account to reopen it.
 
-> A username does not create another account, share projects, or change email. Native local work does not require a sign-in username.
+> Keep device codes private. Open previous offline projects with phynite-lab --local.
 
 <a id="docs-account-5"></a>
 
 ### Configure compute where it runs
 
-In the local npm app, Compute includes platform/capability detection, scientific-runtime installation, isolation status, CPU/RAM/parallel-job defaults, and the Materials Project API key connection. Save, test, replace, or remove the database key here; searches use it immediately without a restart. Install the runtime before running. New defaults affect future jobs; workspace overrides apply only to the selected run. Native local compute needs neither Docker nor a cloud-paired worker.
+In the local npm app, Settings → Compute sets CPU, RAM and parallel job limits for new jobs and manages HPC cluster profiles. Install solvers from Modules and check Modules → Runtimes before starting a job. Native local compute works without Docker or a paired cloud worker.
+
+Manage the API key under Materials → Materials Project. For remote compute, open Compute → Phynite Cloud in the workspace and review availability, job inputs and costs before submission.
 
 On the hosted website, Compute retains account defaults for each workload, supported Cloud profiles and estimates, and personal-worker pairing. Save defaults is explicit; Cancel restores saved values. MD stays on personal compute until its Cloud service is available. More cores are not necessarily faster; compare short controlled runs.
 
 <a id="docs-account-6"></a>
 
-### Connect AI and read limits
+### Optional skills for external agents
 
-AI provider connections use the official Codex, Claude Code or Antigravity CLI with your own account. They are independent from Phynite Cloud login. After authentication, model discovery and capability checks run automatically. Tools and attachments require verified support, and Canvas changes retain approval/validation rules. The local app keeps one CLI-managed connection per provider; it has no account switcher or local gateway setup. AI source attachments are streamed without the former 10 MB browser quota; the original bytes and checksum are retained. Format readers and the selected model can still report their own safe reading limits, and a large source is retained with an extraction warning instead of being silently truncated.
+In the tour, select Codex, Claude Code, or Antigravity and choose Install selected. You can also install the phynite-lab text guide from Settings → Privacy & session.
 
-The local app uses the profile managed by the selected official CLI. Usage and reset information comes from the provider: percentages, windows, and dates are shown only when reported. No remaining token balance is inferred. A disconnected, rate-limited, or unsupported provider shows its actual state without silent provider switching.
+Use the skill in the external agent. The guide grants no project access and does not set up MCP.
 
 <a id="docs-account-7"></a>
 
@@ -1473,7 +1467,6 @@ These local preferences stay in this browser. They do not schedule background cl
 | Allocated CPU-hours | Recorded seconds × allocated cores / 3600. This is allocation, not actual CPU activity or energy use. |
 | Local files / cloud files | Different storage inventories. Cloud object measurement excludes the native disk; local storage is not a cloud subscription. |
 | Unmeasured runs | Records with missing/invalid timing or allocation remain unavailable or partial, never assumed to be zero. |
-| AI limits and reset | The selected provider account’s reported measurements; independent from scientific CPU-hours and Phynite billing. |
 
 <a id="docs-account-9"></a>
 
@@ -1491,7 +1484,7 @@ Account connects or disconnects Phynite Cloud. Login preserves local identity an
 
 Billing in local mode opens https://phynitelab.com/billing. Cloud access, price, quota, and capacity come from the current hosted catalog and account. A purchase never starts a job automatically. MD Cloud remains unavailable until its service is supported.
 
-> Local execution uses your hardware, electricity, and disk. Once runtimes and required potentials are installed, local science can run offline. Provider AI, optional Cloud, external data lookup, and new downloads require their respective connections.
+> Local execution uses your hardware, electricity, and disk. Once runtimes and required potentials are installed, local science can run offline. Optional Cloud, external data lookup, and new downloads require their respective connections.
 
 <a id="docs-account-11"></a>
 
@@ -1527,7 +1520,7 @@ Concept diagram: project inventory is only part of disk usage.
 
 ### Local storage and research archives
 
-The local workspace defaults to ~/.phynite-lab and can be moved with phynite-lab --data-dir /path/to/workspace. SQLite stores metadata while the filesystem stores project artifacts. Settings → Storage measures inventoried project artifacts only; database metadata, solver/runtime installations, logs, browser cache, and unrelated files on the disk are excluded.
+Research uses ~/.phynite-lab-research. The separate offline profile uses ~/.phynite-lab. Use --data-dir to select a custom path for the chosen profile. SQLite stores metadata while the filesystem stores project artifacts. Settings → Storage measures inventoried project artifacts only; database metadata, solver/runtime installations, logs, browser cache, and unrelated files on the disk are excluded.
 
 Local mode is limited by free disk space, not a hosted 10 GiB allowance, and local artifacts do not receive an automatic seven-day cleanup. Runtime installers and logs still consume disk. Export/import project archives and keep an independent backup for important work.
 
@@ -1596,7 +1589,7 @@ There is no required Save revision button. Ctrl/Cmd+S is an optional explicit hi
 
 ## Manage plans, billing, and resource usage
 
-Billing manages Phynite Cloud purchases and invoices on the hosted website. The local app opens https://phynitelab.com/billing; local compute, AI accounts, and device preferences are managed separately in Settings.
+Billing manages Phynite Cloud purchases and invoices on the hosted website. The local app opens https://phynitelab.com/billing; local compute and device preferences are managed separately in Settings.
 
 <a id="docs-billing-1"></a>
 
@@ -1618,7 +1611,7 @@ Concept diagram: login, project sync, and job transfer are separate choices.
 
 | Plan | Action | Effect |
 | --- | --- | --- |
-| Free | Use Free | Includes local DFT and MD runs. The npm app uses native runtimes without login; the hosted website uses a connected personal worker. |
+| Free | Use Free | Includes local DFT and MD runs. The --local profile uses native runtimes without login. The hosted website uses a connected personal worker. |
 | Cloud | Top up Quanta | Early-access accounts use verified production credit; public visitors stay on the waitlist. Payment never starts a job. |
 | Enterprise | Discuss requirements | Opens the contact route for institutional capacity and terms. |
 
@@ -1666,7 +1659,7 @@ Local storage is the disk available to the selected workspace. Cloud storage is 
 
 Concept diagram: project inventory is only part of disk usage.
 
-The default data directory is ~/.phynite-lab. Use --data-dir when a larger or separate disk is appropriate. Local mode has no fixed 10 GiB quota and does not automatically delete artifacts after seven days; free disk space is the practical limit.
+Research stores data in ~/.phynite-lab-research. The --local profile uses ~/.phynite-lab. Set --data-dir for a custom location. Local mode has no fixed 10 GiB quota and does not automatically delete artifacts after seven days; free disk space is the practical limit.
 
 | Counted | Outside the project inventory |
 | --- | --- |
@@ -1694,7 +1687,7 @@ The default data directory is ~/.phynite-lab. Use --data-dir when a larger or se
 Export important projects and verify a separate backup.
 
 1. Export the project archive from Settings → Storage before moving a workspace or making a destructive change.
-2. Keep a second backup outside ~/.phynite-lab, including exact inputs, potential identities/checksums, provenance, and intermediate state needed by downstream work.
+2. Keep a second backup outside the active data directory, including exact inputs, potential identities/checksums, provenance, and intermediate state needed by downstream work.
 3. Import into a new data directory first and verify structures, configurations, results, and checksums before replacing the working copy.
 4. Use Source package export for figures; it does not replace the project archive or solver runtime backup.
 
@@ -1710,7 +1703,7 @@ Export important projects and verify a separate backup.
 
 ## Settings, preferences, profile, and usage
 
-Settings separates device preferences, scientific compute, AI provider accounts, Cloud account state, usage, storage, and privacy.
+Settings separates device preferences, scientific compute, Cloud account state, usage, storage, and privacy.
 
 <a id="docs-settings-reference-1"></a>
 
@@ -1725,11 +1718,14 @@ Device preferences are separate from Cloud account settings.
 | Appearance & language | Theme, accent, density, text size, reduced motion, and language. | This browser/device. |
 | Keyboard shortcuts | Supported application bindings. | This browser/device. |
 | Notifications | Job/runtime alerts and desktop permission. | This browser/device; hosted delivery follows account state. |
-| Compute | Runtime installation, isolation probe, CPU/RAM/job defaults, and cloud transfer settings. | Local workspace or Cloud account, depending on control. |
-| AI provider accounts | Provider login, model readiness, limits, and reset. | Provider CLI/local credential store. |
-| Account | Optional Phynite Cloud login/logout and per-project sync. | Cloud account; local data remains local. |
+| Settings → Compute | CPU, RAM and parallel job limits, plus HPC cluster profiles. | Local workspace. |
+| Modules | Install solvers, check runtime availability and manage pseudopotentials. | Local workspace. |
+| Materials → Materials Project | Set up or test the Materials Project API key. | OS credential store when available, otherwise the current session. |
+| Compute → Phynite Cloud | Check remote compute availability and review job transfers. | Cloud account, when available. |
+| Privacy & session | Optional external agent skills. | Selected local skill folders. |
+| Account | Research monitoring or per-project sync on an eligible Cloud connection. | Cloud account; local data remains local. |
 | Profile | Research identity shown after Cloud login. | Cloud account. |
-| Usage | Recorded scientific jobs and provider-reported AI usage. | Actual execution/provider records. |
+| Usage | Recorded scientific jobs. | Execution records. |
 | Storage / Privacy | Project inventory, archives, session, and local data boundaries. | Local workspace and browser. |
 
 <a id="docs-settings-reference-2"></a>
@@ -1746,9 +1742,9 @@ Keyboard changes apply only to supported application bindings in the current bro
 
 ### Profile and login visibility
 
-A local workspace without Cloud login has no user profile. Connect a Cloud account before opening Profile; logout removes the profile controls while preserving local projects and identity.
+Google sign-in unlocks your Research workspace and profile. Signing out locks Research and keeps its projects. The separate --local workspace opens without a Google account.
 
-AI provider login is independent from Cloud login. A provider account can be connected while Phynite Cloud remains signed out.
+Manage any external agent account in the agent itself.
 
 <a id="docs-settings-reference-4"></a>
 
@@ -1868,7 +1864,7 @@ Hosted temporary artifact links can expire; storage lifecycle cleanup is configu
 
 ## Run history, research context, and evidence
 
-Use Run history for execution attempts and cancellation. Use Research context for the project timeline, compact run ledger, recent comparison, and read-only AI context. These panels report retained evidence; they do not replace solver logs or scientific validation.
+Use Run history for execution attempts and cancellation. Use Research context for the project timeline, compact run ledger, and recent comparison. These panels report retained evidence; they do not replace solver logs or scientific validation.
 
 <a id="docs-research-history-1"></a>
 
@@ -1909,16 +1905,16 @@ Allocated CPU and memory describe the job’s requested or effective budget. The
 
 <a id="docs-research-history-4"></a>
 
-### Give local AI traceable research context
+### Discuss a run with an external agent
 
-Local AI means the connection and credential handling run on your computer. The selected provider can process the submitted prompt and context under its own service terms. Keep confidential research out of a provider request unless you intend to share it with that provider.
+The text guide grants no project access. Your agent may process the information you share under its own terms.
 
-1. Connect an available local provider in Settings → AI provider accounts. Cloud login is not required for this connection.
-2. In Research context, choose Add context to local AI. The project context appears as a read-only source in the AI workspace.
+1. If you want the phynite-lab skill, install it from the welcome tour or Settings → Privacy & session.
+2. Review the evidence in Research context. In your external agent, provide only the details you are authorized to share.
 3. Ask a bounded question, such as identifying the latest failure or explaining a recorded input difference. Ask the response to cite the run or artifact it uses, then inspect that evidence yourself.
-4. Review any proposed scientific change through the existing approval flow. Adding read-only evidence does not grant permission to edit a structure, execute a solver, or change a potential.
+4. Validate changes to structures, potentials, and solver settings yourself before applying them on Canvas.
 
-- [Provider login and unavailable models](<#ai-providers>)
+- [External agent skills](<#ai-providers>)
 
 <a id="docs-research-history-5"></a>
 
@@ -2373,7 +2369,7 @@ A Completed status means the process and required persistence steps finished; it
 
 | Stage | What it means | Where to look |
 | --- | --- | --- |
-| Before solver start | Setup, runtime, potential, input validation, isolation, or worker readiness rejected the job. No solver output exists. | Run review, Settings → Compute, phynite-lab doctor, and the selected data directory logs. |
+| Before solver start | Setup, runtime, potential, input validation, isolation, or worker readiness rejected the job. No solver output exists. | Run review, Modules → Runtimes, Settings → Compute, phynite-lab doctor, and the selected data directory logs. |
 | Queued | The job is waiting for a dependency or available local worker. | Job status, dependency record, worker status, and notification history. |
 | After solver start | The solver or analysis process returned an error or was interrupted. | Execution log, first meaningful solver error, saved input, provenance, and retained artifacts. |
 | Persistence/upload | The calculation may have finished but saving or transfer failed. | Result state, checksum/provenance, storage inventory, network, and Cloud transfer status. |
@@ -2382,11 +2378,11 @@ A Completed status means the process and required persistence steps finished; it
 
 ### Launcher recovery sequence
 
-1. Run phynite-lab status with the same --data-dir used to start the app.
-2. Run phynite-lab doctor and record the displayed distribution, port, runtime, and data-path diagnostics.
+1. Run phynite-lab status for Research or phynite-lab status --local for the offline profile. Repeat any custom --data-dir for all commands.
+2. Use doctor with the same profile and path. Record the distribution, port, runtime and data-path diagnostics.
 3. Read the latest service and worker log in the selected data directory.
 4. If the instance is healthy, open the printed loopback origin rather than starting another workspace.
-5. If an update or runtime activation failed, keep the previous active runtime, fix the reported cause, and retry from Settings → Compute.
+5. If an update or runtime activation failed, keep the previous active runtime, fix the reported cause, and retry from the relevant page in Modules.
 6. After a restart, inspect interrupted jobs; local jobs are not automatically rerun.
 
 <a id="docs-troubleshooting-3"></a>
@@ -2439,22 +2435,23 @@ Concept diagram: investigate the first failing stage before retrying.
 
 | Symptom | Recovery |
 | --- | --- |
-| A local service stopped during startup | Run status and doctor with the same --data-dir. Read the startup logs printed or stored in the data directory; do not create a second workspace by changing paths. |
-| The browser did not open | Use --no-open and open the exact loopback URL printed by the launcher. Port 3000 may have been replaced with an available port. |
+| A local service stopped during startup | Run status and doctor for the same profile. Add --local for the offline profile and repeat any custom --data-dir. Check startup logs in that directory. |
+| The browser did not open | Use --no-open and visit the printed loopback URL. The launcher may choose a free port if 3024 for Research or 3000 for --local is busy. |
+| Google sign-in is unavailable | Use a build configured for Research. For offline work, start phynite-lab --local. It cannot open a Research directory. |
 | A second command shows the existing instance | Reuse the reported URL or stop the instance cleanly before starting a different data directory. |
-| Projects appear empty | Check the original --data-dir, status, and workspace identity. Reinstalling npm does not restore data from another directory. |
+| Projects appear empty | Research starts separately. Run phynite-lab --local to reopen previous offline projects. Check the original --data-dir if you used a custom location. |
 
 ```text
-phynite-lab status --data-dir ~/.phynite-lab
-phynite-lab doctor --data-dir ~/.phynite-lab
-phynite-lab --no-open --port 3000 --data-dir ~/.phynite-lab
+phynite-lab status
+phynite-lab doctor
+phynite-lab --no-open
 ```
 
 <a id="docs-local-troubleshooting-2"></a>
 
 ### Runtime and isolation
 
-1. Open Settings → Compute and verify that the requested DFT or MD/analysis runtime is installed, started, and capability-checked for this workspace.
+1. Open Modules → Runtimes and verify that the requested DFT or MD/analysis runtime is installed, started, and capability-checked for this workspace.
 2. If a sandbox probe is unavailable, follow the operating-system remediation shown by the app. Do not disable user namespaces, bypass bubblewrap, or switch to an unverified runtime.
 3. For DFT, verify the selected pseudopotential library or exact UPF assets and their checksums. For MD, verify mapped elements, potential integrity, runtime validation, and the selected unit system.
 4. Run a small reference job once the Compute plan is ready. Keep the failed attempt and its first cause if it still fails.
@@ -2471,13 +2468,13 @@ phynite-lab --no-open --port 3000 --data-dir ~/.phynite-lab
 | Preflight / setup | Visible Compute plan or run-review reason; no solver log because the process never started. | Fix runtime, isolation, source, potential, resource, or input validation, then submit a new attempt. |
 | Solver execution | Execution log, log tail, exit status, and retained input/artifacts. | Read the first meaningful solver error; inspect memory, disk, syntax, and physical settings. |
 | Result persistence / artifact | Solver output may exist while result import or artifact verification fails. | Keep the attempt, check disk and checksums, and use Recover saved result only when offered. |
-| AI provider | Provider settings status, capability probe, and safe connection error. | Fix the official CLI login or provider availability. There is no silent provider fallback. |
+| External skills | Check the installation status under Privacy & session. | If the folder is in use, inspect it first. Check permissions in the external agent. |
 
 <a id="docs-local-troubleshooting-4"></a>
 
 ### Release identity, license, and update verification
 
-The documentation release metadata currently resolves phynite-lab@0.1.36. The first command reports your installed launcher; the second reads npm registry metadata. A newer registry version does not update an already running process.
+The documentation release metadata currently resolves phynite-lab@0.1.37. The first command reports your installed launcher; the second reads npm registry metadata. A newer registry version does not update an already running process.
 
 Open Source code and license in the app for its corresponding source. A published distribution records its exact public source commit and source archive; release assets provide package checksums and qualification evidence. Phynite-owned local code is AGPL-3.0-only; third-party solvers and potential files retain their own licenses.
 
@@ -2531,7 +2528,7 @@ Concept diagram: investigate the first failing stage before retrying.
 | --- | --- | --- |
 | New project is unavailable | Account workspace initialization | Allow the workspace to load. On a cloud error, reload; do not clear browser data containing unsynchronized edits. |
 | Structure will not import | Parsing or geometry | Check format, encoding, lattice, coordinates, and occupancies. Keep the source file for diagnosis. |
-| Run is rejected immediately | Submission validation | Field messages, local runtime/isolation status, resource limits, and method; cloud authentication only for a cloud action. |
+| Run is rejected immediately | Submission validation | Check field messages, local runtime and isolation status, resource limits, method and any required account permissions. |
 | Run remains Queued | Worker or dependency | Check destination, private worker heartbeat, shared availability, and predecessors. |
 | Worker starts but QE exits | Runtime or scientific input | Read the first solver error. Check pseudopotential files, species names, syntax, memory, and disk. |
 | SCF cycles do not settle | Electronic self-consistency | Inspect geometry, occupations, magnetism, mixing, thresholds, and near-degenerate states. |
@@ -2581,20 +2578,11 @@ Icons identify an action or workspace, not scientific validity. Hover an icon fo
 
 Use tooltips and the tool reference to identify controls.
 
-![Codex provider logo](<https://phynitelab.com/brand/ai/codex.png>)
-
-Codex provider connection in Settings
-
-![Antigravity provider logo](<https://phynitelab.com/brand/ai/antigravity.png>)
-
-Antigravity provider connection in Settings
-
 | Icon / label | Purpose | Keep in mind |
 | --- | --- | --- |
 | Flask — DFT Lab | Prepare structures and Quantum ESPRESSO calculation workflows. | A setup is editable; an execution record preserves the submitted attempt. |
 | Three waves — MD Lab | Inspect trajectories, configure LAMMPS stages, and analyze frames. | Frame display and actual physical time are different quantities. |
 | Axes and line — Figure Lab | Compose numerical datasets into scientific figures and export sources. | Figure styling never changes the executed scientific input. |
-| Stepped spark — AI | Open the project AI workspace and review proposed actions. | The Phynite AI entry icon is distinct from provider logos in Settings. |
 
 <a id="docs-tools-reference-2"></a>
 
@@ -2602,11 +2590,11 @@ Antigravity provider connection in Settings
 
 | Control | What it does |
 | --- | --- |
-| Plus — Add module | Opens the module catalogue. Add a source, scientific task, analysis, or Figure module and connect compatible ports. |
+| Plus — Add node | Search available nodes by name or two-letter code. Connect compatible ports. Manage solver availability in Modules. |
 | Curved arrows — Undo / Redo | Moves through supported editing history; it does not undo an already executed solver job. |
 | Play — Run / Run selected / Run all | Prepares Review run, includes prerequisites once, and reuses compatible retained results. Start run confirms the reviewed plan. |
 | Clock — Run history | Shows workflow attempts, per-module status, errors, and available cancellation actions. |
-| Activity line — Research context | Opens the project run ledger, timeline, recent comparison, and read-only AI context. |
+| Activity line — Research context | Opens the project run ledger, timeline, and recent comparison. |
 
 > A disabled Run button needs its displayed validation or setup issue resolved. Adding a module does not install its solver or create a scientific result.
 
@@ -2668,7 +2656,7 @@ Primary means Command on macOS and Control on Windows/Linux. Shortcuts are scope
 
 Supported bindings are stored on this device.
 
-Open Settings → Keyboard shortcuts. Rebind opening Settings, toggling the sidebar, focusing an open AI chat, or sending a message using the supported combinations. Changes apply immediately and stay in this browser; restore defaults whenever needed.
+Open Settings → Keyboard shortcuts. Rebind opening Settings or toggling the sidebar using the supported combinations. Changes apply immediately and stay in this browser; restore defaults whenever needed.
 
 The tables below describe editor-specific defaults and context. Custom application bindings do not replace native text editing, geometry operations, or browser accessibility keys.
 

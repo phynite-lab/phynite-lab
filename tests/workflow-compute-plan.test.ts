@@ -86,3 +86,18 @@ test('choosing a profile carries checksum, memory, queue, account and walltime d
   const selected = hpcProfileSelection({ id: 'test-cluster', profileSha256: hpc.profileSha256, defaults: { nodes: 2, ranksPerNode: 32, wallSeconds: 7200, memoryMiBPerNode: 65536, queue: 'cpu', account: 'project' } } as HpcClusterProfile);
   assert.deepEqual(selected, { clusterId: 'test-cluster', profileSha256: hpc.profileSha256, nodes: 2, ranksPerNode: 32, wallSeconds: 7200, memoryMiBPerNode: 65536, partition: 'cpu', account: 'project' });
 });
+test('existing transport nodes require a local dependency only when actually running locally', () => {
+  const { graph, plan } = fixture([node('transport', 'btp2')]);
+  const runtime = { runtime: { installed: { dft: {} }, isolation: { available: true }, transportAvailable: false }, capabilities: { solver: ['qe'] } };
+  const review = () => buildWorkflowComputePlan(graph, plan, { runtime, inputSaved: true });
+  assert.equal(review().checks.find(check => check.id === 'transport')?.status, 'blocked');
+  assert.equal(review().ready, false);
+  assert.equal(buildWorkflowComputePlan(graph, plan, { inputSaved: true }).checks.find(check => check.id === 'transport')?.status, 'unknown');
+  runtime.runtime.transportAvailable = true;
+  assert.equal(review().ready, true);
+  runtime.runtime.transportAvailable = false;
+  plan.nodes[0].action = 'reuse';
+  assert.equal(review().ready, true);
+  const remote = fixture([node('transport', 'btp2', 'hpc')]);
+  assert.equal(buildWorkflowComputePlan(remote.graph, remote.plan, { runtime, inputSaved: true }).ready, true);
+});

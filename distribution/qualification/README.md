@@ -86,4 +86,6 @@ they do not qualify another material, potential or research workflow.
 
 Passing a source integration run or unit suite is insufficient for publication.
 The release gate additionally requires clean tarball/UI acceptance and native
-scientific evidence from all four native targets and both WSL2 architectures.
+scientific evidence on macOS arm64, Linux arm64 and Linux x64. A Linux x64
+runner does not establish direct WSL2 acceptance. See the
+[release evidence requirements](../../docs/local-release-evidence.md).

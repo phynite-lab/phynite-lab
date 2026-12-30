@@ -13,11 +13,17 @@ export function ResearchAccessGate({ children }: { children: ReactNode }) {
     if (!ready) return;
     if (session?.user.isDeveloper) {
       window.location.replace('/developer/overview');
-    } else if (!session) {
+    } else if (!session && process.env.PHYNITE_BUILD_TARGET !== 'local') {
       window.location.replace(`/login?returnTo=${encodeURIComponent(window.location.pathname + window.location.search + window.location.hash)}`);
     }
   }, [ready, session]);
-  if (!ready || !session || session.user.isDeveloper) {
+  if (ready && !session && process.env.PHYNITE_BUILD_TARGET === 'local') {
+    return <main className="v6-welcome">
+      <p role="alert">{t('Could not verify your session. Check that Phynite Lab is running.', 'Sesi tidak dapat diverifikasi. Pastikan Phynite Lab sedang berjalan.')}</p>
+      <button className="v6-button" onClick={() => void state.refresh()}>{t('Try again', 'Coba lagi')}</button>
+    </main>;
+  }
+  if (!ready || !session || session.user.isDeveloper || session.cloud?.restoring) {
     return <WorkspaceLoading layout="page" label={t('Opening your account…', 'Membuka akun…')} />;
   }
   return <ResearchSessionContext.Provider value={state}>{children}</ResearchSessionContext.Provider>;

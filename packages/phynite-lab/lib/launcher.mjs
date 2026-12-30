@@ -12,6 +12,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { createLocalAiServer } from './ai-server.mjs';
 import { resolveDistribution } from './distribution.mjs';
+import { printStartBanner } from './start-banner.mjs';
 import { openBrowser } from './browser-opener.mjs';
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -25,16 +26,21 @@ const execFile = promisify(execFileCallback);
 const PARENT_HEARTBEAT_INTERVAL = 2000;
 const PARENT_HEARTBEAT_TIMEOUT = 15000;
 
+export function researchRequested(args) {
+  if (args.includes('--local') && args.includes('--research')) throw new Error('Choose either --research or --local.');
+  return !args.includes('--local');
+}
+
 export function parseArguments(args, home = homedir()) {
-  const options = { command: 'start', port: 3000, dataDir: join(home, '.phynite-lab'), open: true };
+  const research = researchRequested(args);
+  const options = { command: 'start', research, port: research ? 3024 : 3000,
+    dataDir: join(home, research ? '.phynite-lab-research' : '.phynite-lab'), open: true };
   let commandSeen = false;
-  const research = args.includes('--research');
-  if (research) { options.dataDir = join(home, '.phynite-lab-research'); options.port = 3024; options.research = true; }
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === '--help' || arg === '-h') return { ...options, help: true };
     if (arg === '--version' || arg === '-v') return { ...options, version: true };
-    if (arg === '--research') continue;
+    if (arg === '--research' || arg === '--local') continue;
     if (arg === '--no-open') { options.open = false; continue; }
     if (arg === '--port' || arg === '--data-dir') {
       const value = args[++i];
@@ -215,7 +221,7 @@ function localOrigin(value) {
 // A source checkout may already have a local core/UI pair using this workspace.
 // Reuse only a healthy loopback pair; never infer liveness from a lock file or
 // signal a process we did not start.
-async function healthyExistingWorkspace(dataDir) {
+async function healthyExistingWorkspace(dataDir, requireResearch = false) {
   const service = await readJson(join(dataDir, 'core-service.json'));
   const apiOrigin = localOrigin(service?.origin), uiOrigin = localOrigin(service?.uiOrigin);
   if (!apiOrigin || !uiOrigin || typeof service?.token !== 'string' || service.token.length < 32) return null;
@@ -231,6 +237,7 @@ async function healthyExistingWorkspace(dataDir) {
     const uiReply = await requestJson(`${uiOrigin}/api/auth/session`, { timeout: 1200 });
     const uiSession = await uiReply.json();
     if (!uiReply.ok || uiSession.mode !== 'local' || uiSession.user?.id !== session.user.id) return null;
+    if (requireResearch && (session.cloud?.research !== true || uiSession.cloud?.research !== true)) return null;
     return { url: uiOrigin };
   } catch { return null; }
 }
@@ -341,9 +348,23 @@ export async function researchProfile(dataDir, requested) {
   if (profile?.version === 1 && /^[a-f0-9]{32}$/.test(profile.deviceId)) return true;
   if (profile !== null) throw new Error('Unexpected Research profile. Your data was retained.');
   if (!requested) return false;
-  if ((await readdir(dataDir)).length) throw new Error('Research needs an empty directory. Use --research with a new --data-dir. Existing files were retained.');
+  if ((await readdir(dataDir)).length) throw new Error('Research needs an empty directory. Use a new --data-dir or open existing local work with --local. Existing files were retained.');
   await writeFile(marker, JSON.stringify({ version: 1, deviceId: randomBytes(16).toString('hex') }), { flag: 'wx', mode: 0o600 });
   return true;
+}
+
+export async function prepareProfile(dataDir, research) {
+  if (await researchProfile(dataDir, research) !== research) {
+    throw new Error('This directory belongs to Research. Start without --local and sign in with Google.');
+  }
+}
+
+// Source development runs the two profiles independently. Only return a
+// verified Research UI, never a user-supplied URL or a service credential.
+export async function runningResearchWorkspace(dataDir) {
+  if (!await researchProfile(dataDir, false)) return null;
+  const existing = await healthyExistingWorkspace(dataDir, true);
+  return existing?.url ?? null;
 }
 
 // Launch a second independent workspace without stopping a running solver.
@@ -375,7 +396,7 @@ async function startResearch(packageRoot) {
 export async function runCli(args = process.argv.slice(2), { packageRoot = PACKAGE_ROOT } = {}) {
   const options = parseArguments(args);
   if (options.help) {
-    console.log('Usage: phynite-lab [start|status|stop|doctor] [--no-open] [--port 3000] [--research] [--data-dir PATH]\nStart a private local workspace. --research opens the separate Research directory. Windows users run this command inside WSL2.');
+    console.log('Usage: phynite-lab [start|status|stop|doctor] [--no-open] [--port PORT] [--research | --local] [--data-dir PATH]\nSign in with Google on first launch (Research, port 3024). Use --local for the separate offline workspace (port 3000). Windows users run this command inside WSL2.');
     return;
   }
   if (options.version) { console.log((await readJson(join(packageRoot, 'package.json'))).version); return; }
@@ -420,20 +441,27 @@ export async function runCli(args = process.argv.slice(2), { packageRoot = PACKA
   const target = distributionPlatform();
   await mkdir(options.dataDir, { recursive: true, mode: 0o700 });
   const dataDir = await realpath(options.dataDir);
-  const research = await researchProfile(dataDir, options.research);
+  const { research } = options;
+  await prepareProfile(dataDir, research);
   await chmod(dataDir, 0o700);
   const runtimeDir = join(dataDir, 'runtime');
   await mkdir(runtimeDir, { recursive: true, mode: 0o700 });
   await chmod(runtimeDir, 0o700);
   const instanceFile = join(runtimeDir, INSTANCE_NAME), lockFile = join(runtimeDir, LOCK_NAME);
+  const reopen = async instance => {
+    if (research && !instance.research) {
+      const verified = await healthyExistingWorkspace(dataDir, true);
+      if (verified?.url !== instance.url) throw new Error('Could not verify the running Research workspace. Restart Phynite Lab.');
+    }
+    printStartBanner(instance.url, { open: options.open });
+    if (options.open) await openBrowser(instance.url);
+  };
   const existing = await control(await readJson(instanceFile), 'status');
-  if (existing) { console.log(`Phynite Lab is running at ${existing.url}`); if (options.open) await openBrowser(existing.url); return; }
-  const adopted = await healthyExistingWorkspace(dataDir);
+  if (existing) return reopen(existing);
+  const adopted = await healthyExistingWorkspace(dataDir, research);
   if (adopted) {
-    console.log(`Phynite Lab is already running at ${adopted.url}`);
-    console.log(`Using the healthy local service for ${dataDir}; its owner remains responsible for stopping it.`);
-    if (options.open) await openBrowser(adopted.url);
-    return;
+    console.log('Phynite Lab is already running under another process. Stop it from that process.');
+    return reopen({ ...adopted, research });
   }
   // A previous launcher can die while its detached native core remains alive.
   // Recover only when the scheduler owner is an identified Phynite core for
@@ -447,7 +475,7 @@ export async function runCli(args = process.argv.slice(2), { packageRoot = PACKA
     if (error.code !== 'EEXIST') throw error;
     const owner = await readJson(lockFile);
     const started = await control(await readJson(instanceFile), 'status');
-    if (started) { console.log(`Phynite Lab is running at ${started.url}`); if (options.open) await openBrowser(started.url); return; }
+    if (started) return reopen(started);
     if (!owner || processExists(owner.pid)) throw new Error('Another launcher is starting or stopping this workspace. Retry after it finishes.');
     // A dead launcher cannot own processes through this lock. Never signal its saved PID.
     if ((await readJson(lockFile))?.instanceId !== owner.instanceId) throw new Error('Workspace launcher ownership changed. Retry the command.');
@@ -526,7 +554,7 @@ export async function runCli(args = process.argv.slice(2), { packageRoot = PACKA
         if (sessionMode & 0o077) throw new Error('The private core service file has unsafe permissions.');
         const coreSessionReply = await requestJson(`${apiOrigin}/__local/session`, { headers: { Authorization: `Bearer ${service.token}` }, timeout: 5000 });
         const coreSession = await coreSessionReply.json();
-        if (!coreSessionReply.ok || coreSession.mode !== 'local' || typeof coreSession.user?.id !== 'string' || !coreSession.user.id) throw new Error('The native core session did not identify this local workspace.');
+        if (!coreSessionReply.ok || coreSession.mode !== 'local' || typeof coreSession.user?.id !== 'string' || !coreSession.user.id || coreSession.cloud?.research !== research) throw new Error('The native core session did not identify this local workspace.');
         if (distribution.manifest.executor) {
           const executor = await launch('executor', process.execPath, [join(packageRoot, distribution.manifest.executor.path)], packageRoot, { PHYNITE_LOCAL_SERVICE_TOKEN: service.token });
           await waitExecutor(apiOrigin, service.token, executor);
@@ -538,7 +566,7 @@ export async function runCli(args = process.argv.slice(2), { packageRoot = PACKA
         });
         await waitReady(`${url}/api/auth/session`, web, async response => {
           const session = await response.json();
-          return session.mode === 'local' && session.user?.id === coreSession.user.id;
+          return session.mode === 'local' && session.user?.id === coreSession.user.id && session.cloud?.research === research;
         }, 30000, 'web', join(logsDir, 'web.log'));
         break;
       } catch (error) {
@@ -552,14 +580,14 @@ export async function runCli(args = process.argv.slice(2), { packageRoot = PACKA
     controlServer = createServer((request, response) => {
       response.setHeader('Content-Type', 'application/json'); response.setHeader('Cache-Control', 'no-store');
       if (request.headers.origin || !equalToken(request.headers.authorization, `Bearer ${token}`)) { response.writeHead(403); response.end('{}'); return; }
-      if (request.url === '/status' && request.method === 'GET') { response.end(JSON.stringify({ instanceId, url, ready })); return; }
+      if (request.url === '/status' && request.method === 'GET') { response.end(JSON.stringify({ instanceId, url, ready, research })); return; }
       if (request.url === '/stop' && request.method === 'POST') { response.end(JSON.stringify({ instanceId, stopping: true })); setImmediate(() => { void shutdown(); }); return; }
       response.writeHead(404); response.end('{}');
     });
     await new Promise((accept, reject) => { controlServer.once('error', reject); controlServer.listen(0, HOST, accept); });
     await atomicJson(instanceFile, { instanceId, pid: process.pid, token, url, controlPort: controlServer.address().port });
     ready = true;
-    console.log(`Phynite Lab is running at ${url}\nData: ${dataDir}\nPress Ctrl+C to stop.`);
+    printStartBanner(url, { open: options.open, foreground: true });
     if (options.open) await openBrowser(url);
     await new Promise(accept => controlServer.once('close', accept));
   } finally {

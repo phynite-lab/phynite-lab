@@ -7,14 +7,12 @@ import { localRequest } from '@/lib/local-api';
 import { browserEnvironment, coalescedBrowserRead, startBrowserPoll } from '@/lib/browser-poll';
 import { localComputeReadiness, type LocalRuntimeState } from '@/lib/local-compute-readiness';
 import type { LocalWorkerCapability } from '@/lib/phynite-api';
-import { LocalPseudopotentials } from './LocalPseudopotentials';
 
 /** Only mounted in a local session; hosted pages never contact the desktop API. */
 export function LocalComputeReadiness({ capability }: { capability: LocalWorkerCapability }) {
   const { t } = useLocale();
   const [runtime, setRuntime] = useState<LocalRuntimeState | null>(null);
   const [error, setError] = useState('');
-  const [submitting, setSubmitting] = useState(false);
   const lastReadiness = useRef<string | undefined>(undefined);
   useEffect(() => {
     let active = true;
@@ -23,7 +21,7 @@ export function LocalComputeReadiness({ capability }: { capability: LocalWorkerC
         const value = await coalescedBrowserRead('local-runtime', () => localRequest<LocalRuntimeState>('runtime'));
         if (active) { setRuntime(value); setError(''); }
       } catch (failure) {
-        if (active) setError((failure as Error).message);
+        if (active) { setRuntime(null); setError((failure as Error).message); }
         throw failure;
       }
     }, 3000, { ...browserEnvironment, active: () => !document.hidden });
@@ -37,29 +35,19 @@ export function LocalComputeReadiness({ capability }: { capability: LocalWorkerC
     }
     lastReadiness.current = readiness.status;
   }, [readiness]);
-  const name = capability === 'qe' ? 'DFT' : t('MD & analysis', 'MD & analisis');
-  const install = async () => {
-    if (!readiness || submitting) return;
-    setSubmitting(true); setError('');
-    try {
-      await localRequest('runtime/install', 'POST', { component: readiness.component });
-      setRuntime(await localRequest<LocalRuntimeState>('runtime'));
-      window.dispatchEvent(new Event('phynite:compute-target-change'));
-    } catch (failure) { setError((failure as Error).message); }
-    finally { setSubmitting(false); }
-  };
+  const name = capability === 'qe' ? 'Quantum ESPRESSO' : capability === 'md-simulation' ? 'LAMMPS' : 'OVITO';
+  const moduleId = capability === 'qe' ? 'qe' : capability === 'md-simulation' ? 'lammps' : 'ovito';
   return <div className="compute-runtime-readiness" data-readiness={readiness?.status ?? 'checking'}>
-    <p role="status">{!readiness ? t('Checking local solver…', 'Memeriksa solver lokal…')
+    <p role="status">{error ? t('Could not verify the local module.', 'Modul lokal belum dapat diverifikasi.') : !readiness ? t('Checking local solver…', 'Memeriksa solver lokal…')
       : readiness.status === 'ready' ? t(`${name} is ready on this computer.`, `${name} siap di komputer ini.`)
       : readiness.status === 'installing' ? t(`Installing ${name}${readiness.percent === undefined ? '' : ` · ${readiness.percent}%`}…`, `Memasang ${name}${readiness.percent === undefined ? '' : ` · ${readiness.percent}%`}…`)
-      : readiness.status === 'starting' ? t(`${name} is installed. Waiting for the local worker to validate it. If this persists, open setup and inspect the worker logs.`, `${name} terpasang. Menunggu validasi worker lokal. Jika berlanjut, buka setup dan periksa log worker.`)
+      : readiness.status === 'starting' ? t(`${name} is installed. Waiting for the local worker to validate it. If this persists, check the module and worker logs.`, `${name} terpasang. Menunggu validasi worker lokal. Jika berlanjut, periksa modul dan log worker.`)
       : readiness.status === 'failed' ? readiness.error
-      : readiness.status === 'unavailable' ? readiness.error || t(`${name} is unavailable for this platform. Open setup for details.`, `${name} belum tersedia untuk platform ini. Buka setup untuk rinciannya.`)
+      : readiness.status === 'unavailable' ? readiness.error || t(`${name} is unavailable for this platform. Open the module for details.`, `${name} belum tersedia untuk platform ini. Buka modul untuk rinciannya.`)
       : t(`Install ${name} in this workspace before running. No Docker or Cloud login is needed.`, `Pasang ${name} di workspace ini sebelum menjalankan. Tidak perlu Docker atau login Cloud.`)}</p>
     {readiness?.status === 'installing' && <progress aria-label={t('Runtime download', 'Unduhan runtime')} max={100} value={readiness.percent} />}
-    {readiness && ['missing', 'failed'].includes(readiness.status) && <button type="button" className="lab-button" disabled={submitting} onClick={() => void install()}>{submitting ? t('Starting installation…', 'Memulai instalasi…') : t(`Install ${name}`, `Pasang ${name}`)}</button>}
-    {readiness?.status !== 'ready' && <Link href="/local#runtime">{t('Open compute setup', 'Buka setup compute')} →</Link>}
-    {capability === 'qe' && readiness?.status === 'ready' && <details className="compute-pseudopotential-setup"><summary>{t('Set up DFT pseudopotentials', 'Siapkan pseudopotential DFT')}</summary><LocalPseudopotentials compact /></details>}
+    {readiness?.status !== 'ready' && <Link href={'/workspace?view=modules&module=' + moduleId}>{t('Open module', 'Buka modul')} →</Link>}
+    {capability === 'qe' && readiness?.status === 'ready' && <Link href="/workspace?view=modules&module=qe#pseudopotentials">{t('Set up DFT pseudopotentials', 'Siapkan pseudopotential DFT')}</Link>}
     {error && <p role="alert">{error}</p>}
   </div>;
 }

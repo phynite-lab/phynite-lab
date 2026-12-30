@@ -389,10 +389,25 @@ class DesktopApplication:
             return response(200, {"ready": True, "environment": "local", "mode": "local"})
         import re
         hpc_snapshot = method == 'GET' and (bool(re.fullmatch(r"/__local/hpc/clusters/[A-Za-z0-9][A-Za-z0-9_.@-]{0,95}/(?:snapshot|snapshots)/[a-f0-9]{64}", path)) or (bool(re.fullmatch(r"/__local/hpc/clusters/[A-Za-z0-9][A-Za-z0-9_.@-]{0,95}", path)) and bool(query.get('profileSha256'))))
-        worker = path.startswith(("/worker/v1/", "/md-worker/v1/", "/__local/jobs/")) or hpc_snapshot
+        # Job recovery is a user action. Only the solver's lease operations
+        # use worker credentials and may continue after the user signs out.
+        worker_job = method == 'POST' and re.fullmatch(r'/__local/jobs/[A-Za-z0-9_-]+/(?:reserve|attach|release|status)', path)
+        worker = path.startswith(("/worker/v1/", "/md-worker/v1/")) or hpc_snapshot or bool(worker_job)
         if not self.authorized(headers) and not worker:
             raise ApiError(401, "Open this workspace through the Phynite Lab launcher.", "LOCAL_SESSION_REQUIRED")
-        import re
+        if path == "/__local/session" and method == "GET":
+            cloud = self.connections.cloud_status()
+            session = self.services.local_session()
+            if cloud["research"] and not cloud["authenticated"]:
+                session["user"]["name"] = "Local Researcher"
+            return response(200, {**session, "cloud": cloud})
+        handoff = method == "POST" and path in {
+            "/__local/cloud/google/start", "/__local/cloud/google/status",
+            "/__local/cloud/google/cancel", "/__local/cloud/logout",
+        }
+        # The launcher registers its private executor before opening the UI.
+        if not worker and not handoff and not path.startswith('/__local/ai-executor/'):
+            self.connections.require_research_login()
         archive_part = re.fullmatch(r'/__local/projects/imports/([a-f0-9]{32})/parts/([0-9]+)', path)
         if archive_part and method == 'PUT':
             return response(200, self.archives.upload(archive_part[1], int(archive_part[2]), raw))
@@ -411,6 +426,13 @@ class DesktopApplication:
                 raise ApiError(400, 'Invalid file operation.', 'FILES_INVALID')
             parts = path[len('/__local/files/'):].split('/')
             return response(200, self.connected_files.handle(parts[0], method, parts[1:], payload))
+        if path == '/__local/external-skills' and method in ('GET', 'POST'):
+            from backend.local_api.external_skills import handle
+            return response(200, handle(method, payload))
+        labbook = re.fullmatch(r'/__local/labbook(?:/([a-f0-9]{32}))?', path)
+        if labbook:
+            from backend.local_api.labbook import handle
+            return response(200, handle(self.services, method, labbook[1], payload))
         if path.startswith('/__local/notes/'):
             from backend.local_api.notes import ProjectNotes
             if not isinstance(payload, dict):
@@ -448,8 +470,6 @@ class DesktopApplication:
             if not match:
                 raise ApiError(404, 'Invalid local job operation.', 'NOT_FOUND')
             return self.job_request(headers, match[1], match[2], payload)
-        if path == "/__local/session" and method == "GET":
-            return response(200, {**self.services.local_session(), 'cloud': self.connections.cloud_status()})
         if path == '/__local/crystals/standardize' and method == 'POST':
             from backend.local_api.crystal_cells import standardize_crystal
             return response(200, standardize_crystal(payload, self.runtime))
@@ -513,9 +533,11 @@ class DesktopApplication:
                     return
             threading.Thread(target=install, daemon=True).start()
             return response(202, {"accepted": True, "component": component})
-        if path == "/__local/resources" and method == "PUT":
+        if path == "/__local/resources" and method in {"GET", "PUT"}:
             if not self.scheduler:
                 raise ApiError(503, "The native scheduler is unavailable.", "RUNTIME_UNAVAILABLE")
+            if method == "GET":
+                return response(200, {"resources": self.scheduler.settings()})
             # A budget below the 1 GiB per-job minimum would admit no job. The scheduler itself keeps
             # accepting smaller budgets, which release qualification uses to test resource recovery.
             minimum = min(1024, int(self.scheduler.capacity()["memoryCapacityMiB"]))
@@ -541,7 +563,9 @@ class DesktopApplication:
         # handlers must never share a mutable PhyniteApi instance. The AI
         # branch also refreshes process-global environment values, so hold its
         # lock through the handler call as well as the refresh.
-        with (self.ai_environment_lock if path.startswith('/v1/ai/') else nullcontext()):
+        with (self.ai_environment_lock if path.startswith('/v1/ai/') else nullcontext()), (
+            self.services.s3.worker_transfers() if worker and self.connections.monitor else nullcontext()
+        ):
             if path.startswith('/v1/ai/'):
                 # The launcher-owned native bridge is a separate loopback process.
                 # Refresh its verified catalog for each AI mutation so the Python
@@ -658,6 +682,10 @@ def handler_for(application: DesktopApplication):
 
         def artifact(self, query: dict):
             ticket = application.services.s3.verify_ticket(query.get("ticket", [""])[0], self.command)
+            # The service signs the scope at issuance. A browser ticket
+            # obtained before logout cannot be used while the profile is locked.
+            if ticket.get("worker") is not True:
+                application.connections.require_research_login()
             params = ticket["params"]; operation = ticket["operation"]
             if operation == "get_object":
                 allowed = {key: params[key] for key in ("Bucket", "Key", "VersionId") if key in params}
@@ -717,6 +745,7 @@ def handler_for(application: DesktopApplication):
                 if parsed.path.startswith('/__local/projects/exports/') and self.command == 'GET':
                     if not application.authorized(self.headers):
                         raise ApiError(401, 'Open the local workspace through phynite-lab.', 'LOCAL_SESSION_REQUIRED')
+                    application.connections.require_research_login()
                     path = application.archives.export_path(parsed.path.rsplit('/', 1)[-1])
                     self.send_response(200)
                     self.send_header('Content-Type', 'application/zip')

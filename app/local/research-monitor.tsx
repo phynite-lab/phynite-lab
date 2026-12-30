@@ -26,7 +26,7 @@ export function OpenResearch() {
     try {
       const { origin } = await localRequest<{ origin: string }>('cloud/open-research', 'POST');
       if (!/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(origin)) throw new Error();
-      const url = new URL('/account/account#cloud', origin).href;
+      const url = new URL('/workspace', origin).href;
       if (tab && !tab.closed) tab.location.replace(url);
       else window.location.assign(url);
     } catch {
@@ -44,7 +44,7 @@ export function OpenResearch() {
       </button>
     </SettingsRow>
     {fallback && <p className="settings-group-content" role="alert">
-      {t('Start a compatible version in a terminal.', 'Jalankan versi yang kompatibel di terminal.')} <code>phynite-lab --research</code>
+      {t('Start a compatible version in a terminal.', 'Jalankan versi yang kompatibel di terminal.')} <code>phynite-lab</code>
     </p>}
   </>;
 }
@@ -68,7 +68,7 @@ export function ResearchMonitor({ accountId, spaces, projects, busy, refreshSpac
   const conflict = state?.shares.find(row => row.workspace !== selectedSpace && row.sharePrompts
     && row.projects.some(id => ids.includes(id)));
   const otherSpace = spaces.find(space => space.id === conflict?.workspace)?.name;
-  const sharePrompts = !conflict && (promptChoice ?? (share?.sharePrompts === true));
+  const sharePrompts = share?.sharePrompts === true && !conflict && promptChoice !== false;
   const disabled = busy || saving || !state;
   useEffect(() => {
     const resume = () => {
@@ -132,7 +132,7 @@ export function ResearchMonitor({ accountId, spaces, projects, busy, refreshSpac
       description={share.revoked ? t('Sign out, then sign in again to review monitoring.', 'Keluar dan masuk lagi untuk meninjau pemantauan.')
         : share.error ? t('Waiting for Research to confirm the change.', 'Menunggu konfirmasi perubahan dari Research.')
         : share.paused ? t('Review your selection to resume.', 'Tinjau pilihan untuk melanjutkan.')
-        : share.sharePrompts ? t('New prompts are shared automatically.', 'Prompt baru dibagikan otomatis.')
+        : share.sharePrompts ? t('Legacy project chat sharing is enabled.', 'Berbagi chat proyek lama masih aktif.')
         : share.shareTargets ? t('Members can see compute targets. Prompts stay private.', 'Anggota bisa melihat tujuan komputasi. Prompt tetap privat.')
         : t('Compute targets and prompts stay private.', 'Tujuan komputasi dan prompt tetap privat.')}>
       {!!share.projects.length && !share.revoked && <button className="lab-button" disabled={disabled || !!review} onClick={() => void update('stop')}>
@@ -157,16 +157,16 @@ export function ResearchMonitor({ accountId, spaces, projects, busy, refreshSpac
           {t('Share compute targets', 'Bagikan tujuan komputasi')}
         </label>
       </SettingsRow>
-      <SettingsRow title={t('Project sessions', 'Sesi proyek')} description={conflict
+      {share?.sharePrompts && <SettingsRow title={t('Legacy project sessions', 'Sesi proyek lama')} description={conflict
         ? t(`Turn off prompt sharing in ${otherSpace || 'the other workspace'} before switching.`,
           `Matikan berbagi prompt di ${otherSpace || 'workspace lain'} sebelum beralih.`)
-        : t(`Automatically send new prompts from these projects to ${workspace.name}. Earlier chats stay local.`,
-          `Kirim otomatis prompt baru dari proyek ini ke ${workspace.name}. Chat sebelumnya tetap lokal.`)}>
+        : t('Clear this permission to remove shared prompts after confirmation. Conversations with external agents stay outside Phynite Lab.',
+          'Hapus izin ini untuk menghapus prompt bersama setelah konfirmasi. Percakapan dengan agen eksternal tetap di luar Phynite Lab.')}>
         <label className="local-sync-choice local-monitor-choice"><input type="checkbox" checked={sharePrompts}
           disabled={disabled || !!conflict} onChange={event => setPromptChoice(event.currentTarget.checked)} />
           {t('Share new prompts', 'Bagikan prompt baru')}
         </label>
-      </SettingsRow>
+      </SettingsRow>}
       <div className="settings-group-content local-settings-actions">
         <button className="lab-button lab-button-primary" disabled={disabled} onClick={() => void update('review')}>
           {t('Review monitoring', 'Tinjau pemantauan')} ({ids.length})
@@ -182,16 +182,16 @@ export function ResearchMonitor({ accountId, spaces, projects, busy, refreshSpac
         ? t('Runs show their target computer or scheduler. Cluster names and SSH details stay private.',
           'Simulasi menampilkan komputer atau penjadwal tujuan. Nama klaster dan detail SSH tetap privat.')
         : t('Compute targets stay private.', 'Tujuan komputasi tetap privat.')}</p>
-      <p>{review.sharePrompts
-        ? <><strong>{t('New prompts are shared automatically.', 'Prompt baru dibagikan otomatis.')}</strong>{' '}
+      {share?.sharePrompts && <p>{review.sharePrompts
+        ? <><strong>{t('Legacy project chat sharing is enabled.', 'Berbagi chat proyek lama masih aktif.')}</strong>{' '}
           {selectedSpace === 'personal'
             ? t('Only you can read them in Personal.', 'Hanya Anda yang bisa membacanya di Personal.')
             : t('Current and future members can read recent prompts. Leave out private details.',
               'Anggota sekarang dan mendatang bisa membaca prompt terbaru. Jangan tulis informasi privat.')}</>
         : share?.sharePrompts
           ? t('Research will remove shared prompts when it receives this update.', 'Research akan menghapus prompt bersama saat menerima pembaruan ini.')
-          : t('Prompts stay private.', 'Prompt tetap privat.')}</p>
-      <p>{t('Files, inputs, results, logs and AI replies stay local.', 'File, input, hasil, log dan balasan AI tetap lokal.')}</p>
+          : t('Prompts stay private.', 'Prompt tetap privat.')}</p>}
+      <p>{t('Files, inputs, results and logs stay local.', 'File, input, hasil dan log tetap lokal.')}</p>
       {share && <p>{t('This replaces the previous selection in this workspace.', 'Pilihan ini mengganti pilihan sebelumnya di workspace ini.')}</p>}
       <div className="local-settings-actions">
         <button className="lab-button lab-button-primary" disabled={disabled} onClick={() => void update('confirm')}>{t('Enable monitoring', 'Aktifkan pemantauan')}</button>

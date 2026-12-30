@@ -1,14 +1,13 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Download, NotebookPen, Plus, Save, Columns2 } from 'lucide-react';
+import { Download, NotebookPen, Plus, Save } from 'lucide-react';
 import { useLocale } from '@/app/locale-provider';
 import { UiSelect } from './UiSelect';
 import AiArtifactTextEditor from './AiArtifactTextEditor';
 import { AiResponseContent } from './AiResponseContent';
 import { NoteDraftSaver, NoteRecovery, type NoteDraftStatus } from '@/lib/note-recovery';
-import { noteContentIssue, noteSelection, notesRequest, type NoteDetail, type NoteDraft, type NoteProposal, type NoteRevision, type ProjectNote } from '@/lib/project-notes';
-import type { AiContextItem } from '@/lib/ai-workbench';
+import { noteContentIssue, notesRequest, type NoteDetail, type NoteDraft, type NoteProposal, type NoteRevision, type ProjectNote } from '@/lib/project-notes';
 import '@/app/ai.css';
 import './project-notes.css';
 
@@ -30,8 +29,8 @@ async function claimEditor(key: string): Promise<{ id: string; release: () => vo
   });
 }
 
-type Props = { owner: string; projectId: string; visible: boolean; onAttach: (item: AiContextItem) => void; onSide: () => void };
-export function ProjectNotesWorkspace({ owner, projectId, visible, onAttach, onSide }: Props) {
+type Props = { owner: string; projectId: string; visible: boolean };
+export function ProjectNotesWorkspace({ owner, projectId, visible }: Props) {
   const { t } = useLocale();
   const [opened, setOpened] = useState(visible), [notes, setNotes] = useState<ProjectNote[]>([]), [selected, setSelected] = useState(''), [visited, setVisited] = useState<string[]>([]), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const createId = useRef<string | null>(null);
@@ -61,20 +60,20 @@ export function ProjectNotesWorkspace({ owner, projectId, visible, onAttach, onS
       createId.current = null; setNotes(current => [...current.filter(n => n.id !== data.note.id), data.note]); setVisited(current => [...new Set([...current, data.note.id])]); setSelected(data.note.id);
     } catch (failure) { setError((failure as Error).message); } finally { setBusy(false); }
   };
-  return <div className="project-notes"><header className="notes-toolbar"><h2><NotebookPen size={18} />{t('Notes', 'Catatan')}</h2><UiSelect compact ariaLabel={t('Project note', 'Catatan proyek')} value={selected} options={notes.map(note => ({ value: note.id, label: note.name }))} onChange={id => { setSelected(id); setVisited(current => [...new Set([...current, id])]); }} /><button type="button" disabled={busy} onClick={() => void create()}><Plus size={16} />{t('New note', 'Catatan baru')}</button><button type="button" onClick={onSide}><Columns2 size={16} />{t('Take notes beside', 'Catat di samping')}</button></header>
+  return <div className="project-notes"><header className="notes-toolbar"><h2><NotebookPen size={18} />Labbook</h2>{notes.length > 0 && <UiSelect compact ariaLabel={t('Project note', 'Catatan proyek')} value={selected} options={notes.map(note => ({ value: note.id, label: note.name }))} onChange={id => { setSelected(id); setVisited(current => [...new Set([...current, id])]); }} />}<button type="button" disabled={busy} onClick={() => void create()}><Plus size={16} />{t('New note', 'Catatan baru')}</button></header>
     {error && <p className="note-error" role="alert">{error}</p>}
     {!notes.length && !error && <p className="note-empty">{t('Keep project decisions, formulas and sources in a note. Create a note to start.', 'Simpan keputusan, rumus, dan sumber proyek dalam catatan. Buat catatan untuk memulai.')}</p>}
-    {visited.map(id => <section className="note-editor-host" hidden={id !== selected} key={id}><ProjectNoteEditor owner={owner} projectId={projectId} noteId={id} onAttach={onAttach} onNote={note => setNotes(current => current.some(n => n.id === note.id) ? current.map(n => n.id === note.id ? note : n) : [...current, note])} /></section>)}
+    {visited.map(id => <section className="note-editor-host" hidden={id !== selected} key={id}><ProjectNoteEditor owner={owner} projectId={projectId} noteId={id} onNote={note => setNotes(current => current.some(n => n.id === note.id) ? current.map(n => n.id === note.id ? note : n) : [...current, note])} /></section>)}
   </div>;
 }
 
-function ProjectNoteEditor({ owner, projectId, noteId, onAttach, onNote }: { owner: string; projectId: string; noteId: string; onAttach: Props['onAttach']; onNote: (note: ProjectNote) => void }) {
+function ProjectNoteEditor({ owner, projectId, noteId, onNote }: { owner: string; projectId: string; noteId: string; onNote: (note: ProjectNote) => void }) {
   const { t } = useLocale();
   const [detail, setDetail] = useState<NoteDetail>(), [draft, setDraft] = useState<NoteDraft>(), [proposals, setProposals] = useState<NoteProposal[]>([]), [history, setHistory] = useState<NoteRevision[]>([]), [compare, setCompare] = useState<NoteRevision>();
   const [status, setStatus] = useState<NoteDraftStatus>({ browserSequence: 0, coreSequence: 0 }), [error, setError] = useState(''), [busy, setBusy] = useState(false), [preview, setPreview] = useState(false), [epoch, setEpoch] = useState(0), [online, setOnline] = useState(true);
-  const saver = useRef<NoteDraftSaver | null>(null), current = useRef<NoteDraft | undefined>(undefined), pendingSave = useRef<{ signature: string; id: string } | null>(null), selection = useRef({ start: 0, end: 0 });
-  const callbacks = useRef({ onAttach, onNote });
-  useEffect(() => { callbacks.current = { onAttach, onNote }; }, [onAttach, onNote]);
+  const saver = useRef<NoteDraftSaver | null>(null), current = useRef<NoteDraft | undefined>(undefined), pendingSave = useRef<{ signature: string; id: string } | null>(null);
+  const callbacks = useRef({ onNote });
+  useEffect(() => { callbacks.current = { onNote }; }, [onNote]);
   const update = (text: string, name = current.current?.name ?? '') => {
     if (!current.current) return;
     const next = { ...current.current, text, name, sequence: current.current.sequence + 1, updatedAt: Date.now() };
@@ -143,16 +142,6 @@ function ProjectNoteEditor({ owner, projectId, noteId, onAttach, onNote }: { own
     setBusy(true); setError('');
     try { const copy = await notesRequest<NoteDetail>(projectId, '', { requestId: crypto.randomUUID(), name: value.name.slice(0, 190) + ' copy', text: value.text }); callbacks.current.onNote(copy.note); setError(t(`Copy saved: ${copy.note.name}. Open it from Notes after refreshing the note list. Your draft is retained.`, `Salinan tersimpan: ${copy.note.name}. Buka dari Catatan setelah memuat ulang daftar. Draft Anda tetap disimpan.`)); } catch (failure) { setError((failure as Error).message); } finally { setBusy(false); }
   };
-  const attach = async () => {
-    const value = current.current; if (!value) return;
-    const range = selection.current;
-    const saved = dirty ? await save() : detail;
-    if (!saved || current.current?.text !== value.text) return;
-    try {
-      const context = await notesRequest<{ context: AiContextItem }>(projectId, `${noteId}/attach`, { baseRevision: saved.note.head, ...(range.end > range.start ? { selection: noteSelection(value.text, range.start, range.end) } : {}) });
-      callbacks.current.onAttach(context.context);
-    } catch (failure) { setError((failure as Error).message); }
-  };
   const decide = async (proposal: NoteProposal, hunk: NoteProposal['hunks'][number], decision: 'accepted' | 'rejected') => {
     if (decision === 'accepted' && dirty) { setError(t('Save or compare your draft before accepting changes.', 'Simpan atau bandingkan draft sebelum menerima perubahan.')); return; }
     setBusy(true); setError('');
@@ -170,13 +159,13 @@ function ProjectNoteEditor({ owner, projectId, noteId, onAttach, onNote }: { own
   const draftStatus = !online ? t('Offline · draft retained', 'Offline · draft dipertahankan') : status.browserError || status.coreError ? t('Draft save failed', 'Penyimpanan draft gagal') : draft && status.coreSequence >= draft.sequence ? t('Draft saved in app', 'Draft tersimpan di aplikasi') : draft && status.browserSequence >= draft.sequence ? t('Browser draft saved', 'Draft browser tersimpan') : t('Saving draft…', 'Menyimpan draft…');
   if (!detail || !draft) return <div className="note-empty">{error || t('Opening note…', 'Membuka catatan…')}</div>;
   return <article className="project-note"><div className="note-document-heading"><input aria-label={t('Note title', 'Judul catatan')} value={draft.name} maxLength={200} onChange={event => update(draft.text, event.target.value)} /><span>v{detail.note.revision}</span></div>
-    <div className="note-actions"><button type="button" disabled={busy} onClick={() => void save()}><Save size={16} />{t('Save', 'Simpan')}</button><button type="button" disabled={busy} onClick={() => void attach()}>{dirty ? t('Save and attach to AI', 'Simpan dan lampirkan ke AI') : t('Attach to AI', 'Lampirkan ke AI')}</button><button type="button" onClick={() => setPreview(value => !value)} aria-pressed={preview}>{preview ? t('Source', 'Sumber') : t('Preview', 'Pratinjau')}</button><button type="button" onClick={exportNote}><Download size={15} />.md</button><button type="button" onClick={() => void notesRequest<{ revisions: NoteRevision[] }>(projectId, `${noteId}/history`).then(data => setHistory(data.revisions)).catch(failure => setError(failure.message))}>{t('History', 'Riwayat')}</button><button type="button" onClick={() => void notesRequest<{ proposals: NoteProposal[] }>(projectId, `${noteId}/proposals`).then(data => setProposals(data.proposals)).catch(failure => setError(failure.message))}>{t('Refresh AI proposals', 'Muat ulang proposal AI')}</button></div>
+    <div className="note-actions"><button type="button" disabled={busy} onClick={() => void save()}><Save size={16} />{t('Save', 'Simpan')}</button><button type="button" onClick={() => setPreview(value => !value)} aria-pressed={preview}>{preview ? t('Source', 'Sumber') : t('Preview', 'Pratinjau')}</button><button type="button" onClick={exportNote}><Download size={15} />.md</button><button type="button" onClick={() => void notesRequest<{ revisions: NoteRevision[] }>(projectId, `${noteId}/history`).then(data => setHistory(data.revisions)).catch(failure => setError(failure.message))}>{t('History', 'Riwayat')}</button><button type="button" onClick={() => void notesRequest<{ proposals: NoteProposal[] }>(projectId, `${noteId}/proposals`).then(data => setProposals(data.proposals)).catch(failure => setError(failure.message))}>{t('Refresh proposals', 'Muat ulang proposal')}</button></div>
     <p className="note-status" role="status">{draftStatus} · {dirty ? t('Uncommitted changes', 'Perubahan belum dijadikan revisi') : t('Immutable revision saved', 'Revisi immutable tersimpan')}</p>
     {(error || status.browserError || status.coreError) && <div className="note-error" role="alert"><p>{error || status.browserError || status.coreError}</p><button type="button" onClick={() => void notesRequest<NoteDetail>(projectId, noteId).then(data => setCompare(data.revision)).catch(failure => setError(failure.message))}>{t('Compare latest', 'Bandingkan revisi terbaru')}</button><button type="button" disabled={busy} onClick={() => void saveCopy()}>{t('Save copy', 'Simpan salinan')}</button><button type="button" onClick={() => { saver.current?.update(current.current!); }}>{t('Retry draft save', 'Coba simpan draft lagi')}</button></div>}
     {compare && <section className="note-comparison"><h3>{t('Compare with saved revision', 'Bandingkan dengan revisi tersimpan')} v{compare.revision}</h3><pre>{compare.text}</pre><p>{t('Opening this revision keeps the previous editor draft in browser recovery and app history.', 'Membuka revisi ini tetap menyimpan draft editor sebelumnya di recovery browser dan riwayat aplikasi.')}</p><button type="button" onClick={() => { const copy = current.current; if (!copy) return; void notesRequest<NoteDetail>(projectId, '', { requestId: crypto.randomUUID(), name: copy.name.slice(0, 180) + ' recovered draft', text: copy.text }).then(() => notesRequest<NoteDetail>(projectId, noteId)).then(data => { install(data, true); setCompare(undefined); setError(''); }).catch(failure => setError(failure.message)); }}>{t('Keep draft as copy and open latest', 'Simpan draft sebagai salinan dan buka terbaru')}</button><button type="button" onClick={() => setCompare(undefined)}>{t('Close comparison', 'Tutup perbandingan')}</button></section>}
     {!!history.length && <details open className="note-history"><summary>{t('Revisions', 'Revisi')}</summary>{history.map(r => <button type="button" key={r.id} onClick={() => void notesRequest<{ revision: NoteRevision }>(projectId, `${noteId}/history/${r.id}`).then(data => setCompare(data.revision)).catch(failure => setError(failure.message))}>v{r.revision} · {r.createdAt} · {r.author?.kind}</button>)}</details>}
-    <div hidden={preview}><AiArtifactTextEditor key={epoch} initialValue={draft.text} format="markdown" searchable ariaLabel={t('Note source editor', 'Editor sumber catatan')} disabled={busy} onChange={update} onSave={() => void save()} onSelectionChange={range => { selection.current = range; }} /></div>
+    <div hidden={preview}><AiArtifactTextEditor key={epoch} initialValue={draft.text} format="markdown" searchable ariaLabel={t('Note source editor', 'Editor sumber catatan')} disabled={busy} onChange={update} onSave={() => void save()} /></div>
     {preview && <div className="note-preview"><AiResponseContent text={draft.text} /></div>}
-    {proposals.map(p => <section className="note-proposal" key={p.id}><h3>{t('AI proposal', 'Usulan AI')} · {p.status === 'open' && p.expectedHead !== detail.note.head ? t('Stale', 'Kedaluwarsa') : p.status}</h3>{p.hunks.map(h => <div key={h.id}><p>{h.reason}</p><pre className="note-before">{h.before}</pre><pre className="note-after">{h.after}</pre><span>{h.decision}</span>{h.decision === 'pending' && <><button type="button" disabled={busy || dirty || p.status !== 'open' || p.expectedHead !== detail.note.head} onClick={() => void decide(p, h, 'accepted')}>{t('Accept hunk', 'Terima bagian')}</button><button type="button" disabled={busy} onClick={() => void decide(p, h, 'rejected')}>{t('Reject', 'Tolak')}</button></>}</div>)}</section>)}
+    {proposals.map(p => <section className="note-proposal" key={p.id}><h3>{t('Proposal', 'Usulan')} · {p.status === 'open' && p.expectedHead !== detail.note.head ? t('Stale', 'Kedaluwarsa') : p.status}</h3>{p.hunks.map(h => <div key={h.id}><p>{h.reason}</p><pre className="note-before">{h.before}</pre><pre className="note-after">{h.after}</pre><span>{h.decision}</span>{h.decision === 'pending' && <><button type="button" disabled={busy || dirty || p.status !== 'open' || p.expectedHead !== detail.note.head} onClick={() => void decide(p, h, 'accepted')}>{t('Accept hunk', 'Terima bagian')}</button><button type="button" disabled={busy} onClick={() => void decide(p, h, 'rejected')}>{t('Reject', 'Tolak')}</button></>}</div>)}</section>)}
   </article>;
 }

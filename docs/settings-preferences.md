@@ -1,34 +1,27 @@
 # Settings and preferences
 
-The user-facing bilingual guide at https://phynitelab.com/guide/settings-reference
-contains annotated screenshots for Appearance, Keyboard, Notifications, Compute,
-AI provider accounts, Cloud Account, Usage, Storage, and Privacy. This reference
-documents the storage and ownership boundaries behind those pages.
-
-Settings separates device choices, scientific resources, AI accounts, and the
-optional Phynite Cloud account. Use the category sidebar or search for a setting. The workspace Home/Cloud icon rail is hidden here; Back to workspace returns to the app.
-On smaller screens open the Settings navigation drawer; Escape or its close
-control dismisses it. Returning to a project preserves the workspace layout.
+This reference covers the 0.1.37 workspace. Use the settings sidebar or
+search to find device preferences, scientific resources, privacy controls
+and sharing controls. On smaller screens, open the Settings
+navigation drawer. **Back to workspace** returns to the app.
 
 ## Find the right page
 
 | Page | Purpose | Stored with |
 | --- | --- | --- |
-| Appearance & language | System/light/dark mode, theme presets, accent, custom colors, per-mode fonts/colors, contrast, diff markers, density, motion, language | This browser |
+| Appearance & language | System/light/dark mode, theme presets, accent, custom colors, per-mode fonts/colors, contrast, density, motion, language | This browser |
 | Keyboard shortcuts | Customize supported application shortcuts; restore defaults | This browser |
 | Notifications | Job/runtime alerts and optional desktop notifications in local mode; hosted notification choices on the website | Browser in local mode; account for hosted delivery settings |
-| Compute | Materials Project API key, native runtime installation, isolation availability, local CPU/RAM/concurrency; hosted worker/default controls on the website | Local workspace or signed-in hosted account |
-| AI provider accounts | Own provider login, model readiness, reported limits/reset | Provider CLI or server-side local credential store |
-| Account | Optional Phynite Cloud connection and project sync | Local connection associated with the signed-in cloud account |
-| Usage | Recorded job time/resources and available provider-reported AI limits | Actual execution/provider records |
+| Compute | Local CPU, RAM, parallel jobs and HPC cluster profiles. The website has separate worker controls. | Local workspace or signed-in hosted account |
+| Account | Research monitoring or, in eligible local profiles, Phynite Cloud and project sync | Local connection associated with the signed-in cloud account |
+| Usage | Recorded job time and resources | Execution records |
 | Storage | Measured local artifacts and project archives in local mode; measured cloud inventory on the website | Local workspace or cloud account, clearly labeled |
 | Research profile | Phynite display identity and photo | Connected Phynite account |
-| Privacy & session | Privacy choices and current connection/session | Mode-specific, labeled on the page |
+| Privacy & session | Privacy, current session and optional external agent guides | Session controls are mode-specific. Guides live in selected local skill folders. |
 
-Account follows AI provider accounts in the sidebar. A research profile is offered
-only when a Phynite account is connected. The profile page is separate from the
-profile editor. An unsigned local workspace has a stable local identity and
-connection/settings actions; it does not pretend to be a signed-in user.
+The Research profile page requires a connected Phynite account.
+The offline workspace (`phynite-lab --local`) keeps its own stable local
+identity. **Account → Open Research workspace** opens Research separately.
 
 Local Billing opens [the Phynite website](https://phynitelab.com/billing), where
 cloud purchases and invoices are managed. Installing the local application does
@@ -38,7 +31,7 @@ not create a paid subscription or start a billable job.
 
 Choose System, Light, or Dark using the mode previews. System follows the operating-system color scheme. The Theme menu offers Phynite, Paper, Slate, and Custom. Background and Foreground are always available; an unreadable draft remains unapplied until both colors reach 4.5:1 text contrast. This lets you change a light pair to a dark pair without getting stuck between choices.
 
-Advanced includes numeric UI/code font sizes, System/On/Off interface motion, separate light/dark appearance, interface contrast, AI approval diff markers, density, and language. Separate modes remembers independent themes, colors, contrast, and font sizes; turning it off shares the current mode's appearance. Contrast changes interface text/borders, never scientific figures, trajectories, or numerical values. Diff markers change the real before/after AI approval table without changing its exact input values. Download theme saves a device-preference JSON document; Copy theme copies the same settings without account credentials or research data.
+Advanced includes numeric UI/code font sizes, System/On/Off interface motion, separate light/dark appearance, interface contrast, density, and language. Separate modes remembers independent themes, colors, contrast, and font sizes; turning it off shares the current mode's appearance. Contrast changes interface text/borders, never scientific figures, trajectories, or numerical values. Download theme saves a device-preference JSON document; Copy theme copies the same settings without account credentials or research data.
 Accent, comfortable/compact density, interface font size, code font size, and
 reduced motion apply immediately. Restore defaults resets device controls. These
 choices affect interface presentation, not structure units, plot samples,
@@ -52,9 +45,10 @@ switching language.
 Preferences are local to the browser profile and site origin. Another computer,
 another browser, or a different localhost port may have different choices.
 Signing in or out of Phynite Cloud does not turn appearance into an account
-preference. Clearing site data resets these choices; it does not remove the
-native workspace stored in `~/.phynite-lab`. If browser storage is unavailable,
-changes remain usable for the current visit but may not survive reopening.
+preference. Clearing site data resets these choices and leaves both
+[profile directories](local-distribution.md#launch-profiles) intact. If
+browser storage is unavailable, changes remain usable for the current visit
+but may not survive reopening.
 
 ## Keyboard shortcuts
 
@@ -63,13 +57,9 @@ binding and type the supported key combination, disable it when offered, or
 restore defaults. The current bindings apply immediately and stay in this
 browser. Primary/Mod means Command on macOS and Control on Linux/Windows.
 
-The configurable actions are opening Settings, toggling the workspace sidebar,
-focusing an open AI chat, and sending an AI message. Editor-specific geometry,
-figure, text-editing, and accessibility keys retain their documented contexts.
-Typing in an input must not unexpectedly delete an atom or invoke a workspace
-action. AI message submission supports its listed Enter combinations; multiline
-text entry follows the active binding. The page rejects unsupported or conflicting
-bindings rather than saving a shortcut that cannot work.
+You can rebind opening Settings and toggling the workspace sidebar.
+Press **?** on a focused Canvas to see its shortcuts. Geometry editors,
+figure tools and text fields keep their own key bindings.
 
 ## Notifications
 
@@ -87,26 +77,32 @@ and inbox choices remain separate from local desktop alerts.
 
 ## Compute on this computer
 
-In the npm application, open Settings → Compute. Inspect detected OS/architecture,
-CPU and physical RAM, installed runtimes, and isolation status. Install DFT,
-MD/analysis, or both through the web controls. Downloads use pinned manifests and
-checksums with staging before activation; an interrupted or invalid update must
-not replace a working runtime. Potential libraries remain subject to their own
-licenses and input requirements.
-
-Set CPU, RAM budget, and parallel jobs for future jobs. The default is one job,
-about half the logical cores, and at most half the physical RAM. Each job may
+Open **Settings → Compute → This computer**. Review the detected logical cores
+and physical RAM. Set **CPU**, **RAM (MiB)** and **Parallel jobs**, then choose
+**Save budget**. The default is one job, about half the logical cores and at
+most half the physical RAM. Each job may
 request an explicit allocation within scheduler capacity. Allocated resources
 are different from measured utilization; more cores do not guarantee a faster
 solver. Where the platform uses memory monitoring, the RAM budget is a monitored
 limit rather than an OS-enforced hard limit. Changing defaults does not resize
 jobs already running.
 
+Under **HPC clusters**, choose **Add Cluster**, configure a Slurm or OpenPBS
+profile for QE, save it and choose **Test Probe**. Check the connection, scheduler and remote solver before
+a submission. See [HPC clusters](hpc-clusters.md) for prerequisites and recovery.
+
+For solver downloads, return to **Modules → Browse** in the workspace.
+Open **Quantum ESPRESSO** for DFT or **LAMMPS** for the shared LAMMPS and
+OVITO runtime. Check platform and readiness in **Modules → Runtimes**.
+Downloads use pinned manifests and checksums with staging before activation.
+An interrupted or invalid update must preserve a working runtime. Potential
+libraries retain their own licenses and input requirements.
+
 Keep the CLI running and the computer awake. Follow the actual queued/running/
 final state and first solver error in the job log. Cancel stops the owned job;
 after a restart, interrupted jobs require review instead of automatically rerunning.
-Manual LAMMPS input additionally requires a successful native isolation probe;
-missing sandbox support blocks manual execution and shows the remediation.
+Open **Modules → LAMMPS → Manual LAMMPS isolation** for the native probe
+result. Missing sandbox support blocks manual execution and shows the remedy.
 Never lower scientific settings merely to hide a runtime or resource failure.
 
 The hosted website uses a different personal-worker connection. Its download,
@@ -116,69 +112,80 @@ pairing, Docker, a global Python installation, or a Phynite Cloud account.
 
 ## Materials Project API key
 
-In the local app, open **Settings → Compute → Materials Project**. Save your own
-API key, then test the connection. The key field is write-only and clears after
-saving. Both the Crystal database browser and AI crystal tools use this connection
-immediately. COD does not need a key.
+Open **Materials → Materials Project → Database access** in the workspace.
+Enter your own key, choose **Save API key**, then **Test connection**.
+The write-only field clears after saving. Choose a project and select
+**Search Materials Project** to [inspect and import a structure](crystal-database.md).
+This is the only online database in the workspace. Local file imports need no key.
 
 The native service keeps the key in the OS credential store, separate from
-project data. Settings reports **Session only** if secure persistent storage is
-unavailable; that credential is forgotten when the service restarts. Neither the
-status API nor exports, Cloud Sync, browser storage, or logs contain the key.
+project data. If the credential store is unavailable, **Database access**
+explains that the key lasts only until the service restarts. The key stays
+out of the status API, exports, Cloud Sync, browser storage and logs.
 
 A saved key overrides `MP_API_KEY` from the launcher's environment. Removing the
 saved key exposes that environment fallback if present. To clear the fallback,
 unset the environment variable and restart. Hosted server configuration remains
 separate; the local key is never uploaded to Phynite Cloud.
 
-## AI provider accounts
+## External coding agents
 
-Open Settings → AI provider accounts. Connect the supported provider CLI and complete provider authentication through its official flow. Phynite Cloud login is independent and does not unlock an AI
-subscription. Phynite does not import another application's cookies or session
-files. The page shows one connection status for each supported CLI; account switching and gateway setup are not part of the local application.
+In the welcome tour, select Codex, Claude Code or Antigravity, check the
+destination paths and choose **Install selected**. You can continue without
+agents. To add a guide later, open **Privacy & session → External coding
+agents** and choose **Install** beside an agent.
 
-After login, the application discovers the provider's actual models and checks
-supported capabilities. Choose an available model in the chat composer. Tools and
-attachments require verified capabilities, and project-changing actions preserve
-Canvas validation and approval rules. Model availability is not a fixed list and
-can change with the active provider account. The app does not silently change
-providers when a request fails.
+Each installation writes a text-only `phynite-lab/SKILL.md` to the selected
+skill folder. Other tools can read the shared Codex folder. **Installed**
+confirms that the guide matches this version. **In use** means an existing
+folder was left intact. **Unavailable** means the installer could not safely
+use that location.
 
-Connection status and reported usage/reset windows stay visible in
-provider settings and available usage views. If a provider reports only a
-percentage or window, Phynite displays that measurement; it does not invent a
-remaining token count, reset date, subscription limit, or successful login.
-Credentials stay with the provider CLI or server-side local store, outside
-browser storage, logs, project archives, and Cloud Sync.
-
-See [local AI connections](local-ai.md) for provider-account behavior.
+Manage login and permissions in the external agent. Installing a guide does
+not configure MCP, grant project access or enable monitoring. Review the
+agent's existing permissions before sharing research. The older backend
+remains for compatibility. There is no embedded chat. See [external agent
+guides](local-ai.md) for installation paths and permissions.
 
 ## Account, sync, usage, and storage
 
-Account manages optional Phynite Cloud sign-in/out. Signing in preserves the local
-workspace identity and does not upload a project. Enabling Cloud Sync is an
-explicit per-project action with an upload-scope/size preview. Cloud compute is a
-separate action with its own input-transfer review; it does not enable project
-sync. Availability still depends on the service catalog, account, quota, and
-billing. MD cloud execution remains unavailable until its service is supported.
+`phynite-lab` opens Research. On first launch, choose **Continue with Google**
+and complete verification. The app restores a valid saved session on later
+launches. Signing out locks Research and pauses reporting. To work offline
+without signing in, run `phynite-lab --local`. This opens the original local
+workspace and leaves Research data separate.
 
-Usage reads actual job history: recorded elapsed time, allocation, destination,
+Signing in alone does not enable monitoring, upload projects or start sync.
+To share run metadata, open **Account → Live monitoring**, select projects
+and a destination, then review and confirm. After signing out, review the
+selection again to resume reporting. Cloud compute is unavailable in Research.
+
+The legacy **Share new prompts** setting lets you review previous project
+chat permissions. Clear it and confirm the updated selection to remove
+shared prompts when Research acknowledges the update. External CLI prompts
+are never collected by Phynite Lab.
+
+In profiles that support Cloud Sync, enable it per project after reviewing the
+upload scope and size. **Compute → Phynite Cloud** in the workspace requires
+separate input-transfer approval for a saved DFT calculation.
+Availability depends on the service catalog, account, quota and billing.
+
+Usage shows recorded elapsed time, allocation, destination,
 and charges where present. Allocated CPU-hours are duration times allocated
 cores, not hardware utilization. Missing historical data is unavailable or
-partial, never a zero reading. Provider AI limits are provider-reported and are
-separate from scientific compute and Phynite cloud billing.
+partial, never a zero reading.
 
 Storage shows the measured local artifact inventory and provides project archive export/import. The measurement excludes database metadata, solver installations, logs, and unrelated disk files; it is not a cloud quota or a measure of free disk space. Archives carry the
 available project inputs, configuration, results, provenance, and checksums;
 restricted potential assets retain license rules. Keep independent backups of
 important projects. A browser draft is a recovery aid, not the native database.
-Cloud logout stops sync and keeps local files. Account changes must not resume
+Signing out of Phynite Cloud pauses sync and keeps local files. Account changes must not resume
 another account's pending uploads. Review conflicts explicitly instead of
 silently overwriting a local or cloud revision.
 
 | Storage question | Local application | Cloud service |
 | --- | --- | --- |
-| Where data lives | `~/.phynite-lab` (or `--data-dir`), SQLite plus filesystem | Account-backed cloud project and artifact storage |
+| Where data lives | `~/.phynite-lab-research` by default, `~/.phynite-lab` for `--local`, or a custom `--data-dir`. Each uses SQLite and the filesystem. | Account-backed cloud project and artifact storage |
 | What the Storage page measures | Inventoried project artifacts and archives | Cloud inventory and account quota |
 | What is outside that measurement | Database metadata, solver/runtime installs, logs, browser cache, and other disk files | Provider-side service data and any unlisted account usage |
 | Automatic cleanup | None for local artifacts; disk space is the practical limit | Hosted retention, tombstones, and Trash rules shown by the cloud service |
@@ -195,14 +202,24 @@ and keep an independent backup before cleanup or migration.
 
 ## Old bookmarks and troubleshooting
 
-`/local#ai` opens AI provider accounts, `/local#cloud` opens Account,
-`/local#storage` opens Storage, and other `/local` setup links open Compute.
-The category sidebar is the single settings navigation.
+Older bookmarks redirect to the matching controls. The setup hashes below
+work after `/local` or `/account/compute`.
+
+| Setup hash | Destination |
+| --- | --- |
+| `#runtime`, `#your-computer` | Modules → Runtimes |
+| `#pseudopotentials`, `#mlip` | Modules → Quantum ESPRESSO |
+| `#materials-project` | Materials → Materials Project |
+| `#cloud-compute` | Compute → Phynite Cloud |
+
+`/local#ai` and `/account/ai-providers` open **Privacy & session → External
+coding agents**. `/local#cloud` opens Account and `/local#storage` opens
+Storage. Other `/local` bookmarks open **Settings → Compute**.
 
 If a control seems missing, confirm the app mode and current page. Native setup
-belongs to the local npm app; hosted worker pairing belongs to the website. Use
-`phynite-lab doctor` for installation checks, inspect the exact runtime/job error,
-and keep the failed log. Empty provider telemetry means unavailable information;
-it does not prove the account has no allowance. For notification failures, check
+belongs to the local npm app. Hosted worker pairing belongs to the website.
+Run `phynite-lab doctor` for Research or `phynite-lab doctor --local` for the
+offline workspace. Include the same `--data-dir` if you set one. Inspect the
+exact runtime or job error and keep the failed log. For notification failures, check
 site permission and keep the app open. For a theme that resets, verify browser
 storage and whether the URL's origin changed.

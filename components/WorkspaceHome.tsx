@@ -1,35 +1,282 @@
 'use client';
-import { WorkspaceLoading } from '@/components/WorkspaceLoading';
 
-import type { ReactNode } from 'react';
+import { SidebarExpand } from './ResearchDestinations';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { Pin, FolderOpen } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleX, Clock3, Copy, FolderOpen, FolderTree, Link2, MoreHorizontal, Palette, Pencil, Pin, PinOff, Plus, Search, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import { useLocale } from '@/app/locale-provider';
+import type { StudioProjectItem } from '@/lib/project-navigation';
+import type { CalculationProjectSummary } from '@/lib/workspace-storage';
+import { listProjects, projectColor, projectColors, projectMethods, selectProject, setProjectColor, type ProjectColumn, type ProjectFilter, type ProjectSort } from '@/lib/project-list';
 import { useResearchShell } from './ResearchShellContext';
 
-type HomeProject = {
-  key: string; name: string; href: string;
-  primaryFormula?: string; activityState?: string; activityLabel?: string;
-};
+export type WorkspaceProjectEntry = StudioProjectItem & { local?: CalculationProjectSummary };
+type ProjectAction = (project: WorkspaceProjectEntry) => void;
 
-export function WorkspaceHome<T extends HomeProject>({ projects, query, renderActions }: {
-  projects: T[]; query: string; renderActions: (project: T) => ReactNode;
+function ProjectMenu({ title, trigger, children, text = false }: {
+  title: string; trigger: ReactNode; children: ReactNode; text?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null);
+  const dismiss = () => { setOpen(false); button.current?.focus({ preventScroll: true }); };
+  useLayoutEffect(() => {
+    if (!open || !button.current || !menu.current) return;
+    const popover = menu.current, anchor = button.current;
+    const show = () => {
+      const rect = anchor.getBoundingClientRect();
+      popover.style.left = Math.max(6, rect.right - popover.offsetWidth) + 'px';
+      const above = rect.top - popover.offsetHeight - 5;
+      const below = rect.bottom + 5;
+      const lastTop = innerHeight - popover.offsetHeight - 6;
+      popover.style.top = Math.max(6, below <= lastTop ? below : above >= 6 ? above : lastTop) + 'px';
+    };
+    show();
+    const outside = (event: Event) => {
+      if (event.target instanceof Node && !anchor.contains(event.target) && !popover.contains(event.target)) setOpen(false);
+    };
+    popover.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    window.addEventListener('resize', show);
+    document.addEventListener('scroll', show, true);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+      window.removeEventListener('resize', show);
+      document.removeEventListener('scroll', show, true);
+    };
+  }, [open]);
+  return <>
+    <button type="button" ref={button} aria-expanded={open} aria-haspopup="menu" aria-label={title} title={title}
+      className={text ? 'v6-button' : 'p6-icon'} onClick={() => setOpen(!open)}>{trigger}</button>
+    {open && <div role="menu" ref={menu} className="p6-menu" aria-label={title}
+      onClick={event => { if ((event.target as Element).closest('button')) dismiss(); }}
+      onKeyDown={event => {
+        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); dismiss(); return; }
+        if (!['ArrowDown', 'ArrowUp', 'Home', 'End', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+        const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
+        event.preventDefault();
+        const index = items.indexOf(document.activeElement as HTMLButtonElement);
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (index + (['ArrowUp', 'ArrowLeft'].includes(event.key) ? -1 : 1) + items.length) % items.length;
+        items[next]?.focus();
+      }}>{children}</div>}
+  </>;
+}
+
+export function WorkspaceHome({ projects, owner, canCreate, onCreate, onEdit, onFiles, onDuplicate, onDelete, onTrash, trashCount, children }: {
+  projects: WorkspaceProjectEntry[]; owner: string; canCreate: boolean; onCreate: () => void; onEdit: ProjectAction;
+  onFiles: ProjectAction; onDuplicate: (local: CalculationProjectSummary) => void; onDelete: ProjectAction;
+  onTrash: () => void; trashCount: number; children: ReactNode;
 }) {
   const shell = useResearchShell();
-  const { t } = useLocale();
+  const { t, intlLocale } = useLocale();
+  const [sort, setSort] = useState<ProjectSort>({ column: 'updated', descending: true });
+  const [filter, setFilter] = useState<ProjectFilter>('all');
+  const [search, setSearch] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [colorOverrides, setColorOverrides] = useState<Record<string, string>>({});
+  const [message, setMessage] = useState('');
+  const searchInput = useRef<HTMLInputElement>(null);
+  const anchor = useRef('');
+  const query = shell?.projectQuery ?? '';
+  const pins = shell?.preferences.pinnedProjectKeys;
+  const titles: Record<ProjectColumn, string> = {
+    name: t('Project', 'Project'), material: t('Material', 'Material'), method: t('Calculation', 'Kalkulasi'),
+    activity: t('Latest run', 'Eksekusi terakhir'), compute: t('Compute', 'Komputasi'), updated: t('Updated', 'Diperbarui'),
+  };
+  const filters: Record<ProjectFilter, string> = {
+    all: t('All projects', 'Semua project'), dft: 'DFT', md: t('Molecular dynamics', 'Dinamika molekuler'), active: t('Active runs', 'Sedang berjalan'),
+  };
+  const columns = Object.keys(titles) as ProjectColumn[];
+  const rows = useMemo(() => {
+    const statuses: Record<string, string> = {
+      DRAFT: t('Draft', 'Draf'), IDLE: t('Draft', 'Draf'), QUEUED: t('Queued', 'Dalam antrean'),
+      RUNNING: t('Running', 'Berjalan'), COMPLETED: t('Completed', 'Selesai'), FAILED: t('Failed', 'Gagal'),
+      ERROR: t('Error', 'Kesalahan'), CANCELLED: t('Cancelled', 'Dibatalkan'), CANCEL_REQUESTED: t('Cancelling', 'Membatalkan'),
+      PREPARING: t('Preparing', 'Menyiapkan'),
+    };
+    const targets = { personal: t('Your computer', 'Komputer Anda'), hpc: 'HPC', cloud: 'Phynite Cloud' };
+    return listProjects(projects.map(project => {
+      const run = project.latestRun;
+      const status = (run?.status ?? project.activityState ?? 'draft').toUpperCase();
+      return {
+        ...project, method: projectMethods(project), activity: statuses[status] || status,
+        active: ['QUEUED', 'RUNNING', 'CANCEL_REQUESTED', 'PREPARING'].includes(status) || Boolean(project.runningCount),
+        status, compute: run?.compute ? targets[run.compute] : '',
+        updatedAt: run && Date.parse(run.updatedAt) > Date.parse(project.updatedAt) ? run.updatedAt : project.updatedAt,
+      };
+    }), filter, query, pins ?? [], sort);
+  }, [projects, filter, query, pins, sort, t]);
+  const visible = rows.map(row => row.key);
+  const checked = rows.filter(row => selected.includes(row.key));
+  const toggleSort = (column: ProjectColumn) => setSort(previous => ({ column, descending: previous.column === column ? !previous.descending : column === 'updated' }));
+  const toggleSearch = () => { setSearch(true); requestAnimationFrame(() => searchInput.current?.focus()); };
+  const closeSearch = () => { setSearch(false); shell?.setProjectQuery(''); };
+  const clear = () => { setSelected([]); anchor.current = ''; };
+  const onSelectionDelete = () => {
+    const first = checked[0];
+    if (!first) return;
+    // Canonical deletion is irreversible. Confirm every project individually.
+    onDelete(first);
+  };
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open],[aria-modal="true"]')
+        || (event.target instanceof Element && event.target.closest('input,textarea,select,[contenteditable="true"],[role="menu"],aside,nav'))) return;
+      if (event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey) { event.preventDefault(); toggleSearch(); }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a' && visible.length) { event.preventDefault(); setSelected(visible); }
+      if (event.key === 'Escape') { clear(); closeSearch(); setMessage(''); }
+      if (event.key === 'Delete' && checked.length && !event.repeat) { event.preventDefault(); onSelectionDelete(); }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  });
+  useEffect(() => {
+    if (!message) return;
+    const timer = setTimeout(() => setMessage(''), 4000);
+    return () => clearTimeout(timer);
+  }, [message]);
+  const refresh = shell?.refreshProjects;
+  const hasActiveJobs = projects.some(project => project.runningCount || ['RUNNING', 'QUEUED', 'PREPARING', 'CANCEL_REQUESTED'].includes(project.latestRun?.status ?? ''));
+  useEffect(() => {
+    if (!refresh || !hasActiveJobs) return;
+    const id = setInterval(() => { if (!document.hidden) refresh(); }, 5000);
+    return () => clearInterval(id);
+  }, [refresh, hasActiveJobs]);
   if (!shell) return null;
-  const pinned = projects.filter(project => shell.preferences.pinnedProjectKeys.includes(project.key));
-  const others = projects.filter(project => !shell.preferences.pinnedProjectKeys.includes(project.key));
-  const projectRows = (items: T[]) => <div className="research-home-projects">{items.map(project => <article key={project.key} data-pinned={shell.preferences.pinnedProjectKeys.includes(project.key)}>
-    <Link href={project.href} onClick={event => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); shell.navigate('projects', project.href); }}><FolderOpen size={18} /><strong>{project.name}</strong>{(project.primaryFormula || project.activityState && project.activityState !== 'idle') && <small>{project.primaryFormula}{project.primaryFormula && project.activityState !== 'idle' && project.activityLabel ? ' · ' : ''}{project.activityState !== 'idle' ? project.activityLabel : ''}</small>}</Link>
-    <button type="button" aria-label={shell.preferences.pinnedProjectKeys.includes(project.key) ? t(`Unpin ${project.name}`, `Lepas pin ${project.name}`) : t(`Pin ${project.name}`, `Pin ${project.name}`)} onClick={() => shell.changePreferences({ type: 'project', key: project.key, pinned: !shell.preferences.pinnedProjectKeys.includes(project.key) })}><Pin size={15} fill={shell.preferences.pinnedProjectKeys.includes(project.key) ? 'currentColor' : 'none'} /></button>
-    {renderActions(project)}
-  </article>)}</div>;
-  return <div className="research-home" aria-busy={!shell.projectsReady && !shell.projectsError}>
-    {shell.projectsError && <p className="research-home-account-error" role="alert">{shell.projectsError} <button type="button" onClick={shell.refreshProjects}>{t('Retry', 'Coba lagi')}</button></p>}
-    {!shell.projectsReady ? !shell.projectsError && <WorkspaceLoading layout="list" label={t('Loading your projects…', 'Memuat project Anda…')} /> : <>
-      {!!pinned.length && <section><header className="research-home-section"><h2>{t('Pinned projects', 'Project yang dipin')}</h2></header>{projectRows(pinned)}</section>}
-      {(others.length > 0 || !pinned.length) && <section><header className="research-home-section"><h2>{query ? t('Search results', 'Hasil pencarian') : t('Projects', 'Project')}</h2></header>{others.length ? projectRows(others) : <p className="research-home-empty">{query ? t('No matching projects.', 'Tidak ada project yang cocok.') : t('No projects yet.', 'Belum ada project.')}</p>}</section>}
+  const newButton = <button type="button" className="v6-button" disabled={!canCreate} onClick={onCreate}><Plus size={14} />{t('New project', 'Project baru')}</button>;
+  const copy = async (entries: WorkspaceProjectEntry[]) => {
+    try {
+      await navigator.clipboard.writeText(entries.map(row => new URL(row.href, window.location.href).href).join('\n'));
+      setMessage(t('Local links copied.', 'Tautan lokal disalin.'));
+    } catch { setMessage(t('Clipboard access is unavailable.', 'Papan klip tidak dapat diakses.')); }
+  };
+  const pin = (key: string, pinned: boolean) => shell.changePreferences({ type: 'project', key, pinned });
+  const allPinned = checked.every(row => pins?.includes(row.key));
+  const day = new Intl.DateTimeFormat(intlLocale, { month: 'short', day: 'numeric', year: 'numeric' });
+  const dateLabel = (value: string) => {
+    const now = new Date(), date = new Date(value);
+    if (!Number.isFinite(date.getTime())) return '—';
+    const elapsed = Math.floor((now.getTime() - date.getTime()) / 60000);
+    if (elapsed >= 0 && elapsed < 1) return t('Just now', 'Baru saja');
+    if (elapsed >= 1 && elapsed < 60) return t(`${elapsed} min ago`, `${elapsed} mnt lalu`);
+    if (date.toDateString() === now.toDateString()) return date.toLocaleTimeString(intlLocale, { hour: '2-digit', minute: '2-digit' });
+    now.setDate(now.getDate() - 1);
+    return date.toDateString() === now.toDateString() ? t('Yesterday', 'Kemarin') : day.format(date);
+  };
+  const options = <>
+    <span>{t('Sort by', 'Urutkan')}</span>
+    {columns.map(key => <button key={key} role="menuitemradio" aria-checked={sort.column === key} onClick={() => toggleSort(key)}>
+      {titles[key]}{sort.column === key && (sort.descending ? <ArrowDown aria-label={t('Descending', 'Menurun')} /> : <ArrowUp aria-label={t('Ascending', 'Menaik')} />)}
+    </button>)}
+    <hr /><button role="menuitem" onClick={onTrash}><Trash2 />{t('Trash', 'Sampah')} {trashCount || ''}</button>
+  </>;
+  const empty = shell.projectsReady && !shell.projectsError && !projects.length;
+  return <>
+    <header className="p6-heading">
+      <SidebarExpand />
+      <h1>{t('Projects', 'Project')}</h1>{shell.projectsReady && <span>{projects.length}</span>}
+      <div className="p6-spacer" />
+      {!empty && <>
+        {newButton}
+        <div className="p6-phone-controls" data-filter={filter}>
+          <ProjectMenu title={t('Filter and sort', 'Filter dan urutkan')} text
+            trigger={<>{t('Filter and sort', 'Filter dan urutkan')}<SlidersHorizontal size={14} /></>}>
+            <button role="menuitem" disabled={!canCreate} onClick={onCreate}><Plus />{t('New project', 'Project baru')}</button>
+            <button role="menuitem" onClick={toggleSearch}><Search />{t('Search projects', 'Cari project')}</button>
+            <hr /><span>{t('Filter by', 'Filter berdasarkan')}</span>
+            {(Object.keys(filters) as ProjectFilter[]).map(key =>
+              <button key={key} role="menuitemradio" aria-checked={filter === key} onClick={() => { setFilter(key); clear(); }}>
+                {filters[key]}{filter === key && <Check />}
+              </button>)}
+            <hr />{options}
+          </ProjectMenu>
+        </div>
+      </>}
+    </header>
+    {children}
+    {shell.projectsError && <p role="alert" className="p6-message">{shell.projectsError} <button className="v6-button" onClick={shell.refreshProjects}>{t('Retry', 'Coba lagi')}</button></p>}
+    {message && <p role="status" className="p6-message">{message}</p>}
+    {empty ? <div className="p6-empty"><FolderOpen size={24} />
+      <h2>{t('Create your first project', 'Buat project pertama Anda')}</h2>
+      <p>{t('Start with a structure or build a workflow on the Canvas.', 'Mulai dengan struktur atau buat alur kerja di Canvas.')}</p>
+      {newButton}<button type="button" className="v6-button" onClick={onTrash}><Trash2 size={14} />{t('Trash', 'Sampah')} {trashCount || ''}</button>
+    </div> : <>
+      <div className="p6-filters" data-selected={!!checked.length}>
+        {(Object.keys(filters) as ProjectFilter[]).map(key => <button key={key} className="v6-button" data-filter={key} aria-pressed={filter === key}
+          onClick={() => { setFilter(key); clear(); }}>{filters[key]}</button>)}
+        <div className="p6-spacer" />
+        {!!checked.length && <ProjectMenu title={t(`${checked.length} selected`, `${checked.length} dipilih`)} text
+          trigger={<>{t(`${checked.length} selected`, `${checked.length} dipilih`)}<ChevronDown size={14} /></>}>
+          <button role="menuitem" onClick={() => { checked.forEach(row => pin(row.key, !allPinned)); clear(); }}><Pin />{allPinned ? t('Unpin', 'Lepas pin') : t('Pin to top', 'Sematkan')}</button>
+          <button role="menuitem" onClick={() => void copy(checked)}><Link2 />{t('Copy links', 'Salin tautan')}</button>
+          <button role="menuitem" className="p6-danger" onClick={onSelectionDelete}><Trash2 />{checked.length > 1 ? t('Review first deletion', 'Tinjau penghapusan pertama') : t('Delete', 'Hapus')}</button>
+          <button role="menuitem" onClick={clear}><X />{t('Clear selection', 'Batalkan pilihan')}</button>
+        </ProjectMenu>}
+        <button className="p6-icon" aria-label={t('Filter projects', 'Saring project')} aria-expanded={search} onClick={search ? closeSearch : toggleSearch}><Search size={14} /></button>
+        <ProjectMenu trigger={<SlidersHorizontal size={14} />} title={t('Project options', 'Opsi project')}>
+          {options}
+        </ProjectMenu>
+      </div>
+      {(search || (query && !shell?.projectSearchOpen)) && <div className="p6-search"><Search size={14} />
+        <input ref={searchInput} type="search" value={query} aria-label={t('Search projects', 'Cari project')}
+          placeholder={t('Search projects, materials, or methods', 'Cari project, material, atau metode')}
+          onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); closeSearch(); } }}
+          onChange={event => { shell.setProjectQuery(event.target.value); clear(); }} />
+        <button className="p6-icon" aria-label={t('Close search', 'Tutup pencarian')} onClick={closeSearch}><X size={14} /></button>
+      </div>}
+      <table className="p6-table" aria-label={t('Projects', 'Project')} aria-busy={!shell.projectsReady && !shell.projectsError}>
+        <thead><tr>
+          <th aria-label={t('Select', 'Memilih')} />
+          {columns.map(key => <th scope="col" key={key} aria-sort={sort.column !== key ? 'none' : sort.descending ? 'descending' : 'ascending'}>
+            <button type="button" onClick={() => toggleSort(key)}>{titles[key]}{sort.column === key && (sort.descending ? <ArrowDown size={12} /> : <ArrowUp size={12} />)}</button>
+          </th>)}<th aria-label={t('Actions', 'Tindakan')} />
+        </tr></thead>
+        <tbody>
+          {!shell.projectsReady && !shell.projectsError && Array.from({ length: 5 }, (_, i) => <tr key={i} aria-hidden="true">{Array.from({ length: 8 }, (_, j) => <td key={j}><i className="p6-skeleton" /></td>)}</tr>)}
+          {rows.map(row => {
+            const selectedRow = selected.includes(row.key), pinned = pins?.includes(row.key);
+            const id = row.remoteId ?? row.id;
+            const color = colorOverrides[id] || projectColor(owner, id);
+            const updated = dateLabel(row.updatedAt);
+            const Icon = row.status === 'COMPLETED' ? CircleCheck : row.active && row.status !== 'RUNNING' ? Clock3 : ['FAILED', 'ERROR', 'CANCELLED'].includes(row.status) ? CircleX : CircleDashed;
+            return <tr key={row.key} data-selected={selectedRow}>
+              <td><button type="button" aria-pressed={selectedRow} className="p6-icon" aria-label={t(`Select ${row.name}`, `Pilih ${row.name}`)}
+                onClick={event => {
+                  setSelected(selectProject(visible, checked.map(row => row.key), anchor.current, row.key, event.shiftKey));
+                  if (!event.shiftKey || !visible.includes(anchor.current)) anchor.current = row.key;
+                }}><span className="p6-color" style={{ background: color }}>{selectedRow && <Check size={12} />}</span></button></td>
+              <td><Link href={row.href} title={row.description || row.name} onClick={event => {
+                if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+                event.preventDefault(); shell.navigate('projects', row.href);
+              }}>{pinned && <Pin size={12} />}{row.name}</Link></td>
+              <td title={row.primaryFormula}>{row.primaryFormula || '—'}</td>
+              <td aria-label={titles.method + ' · ' + (row.method || '—')}>{row.method || '—'}</td>
+              <td data-state={row.status} aria-label={titles.activity + ' · ' + row.activity}><Icon size={13} />{row.activity}</td>
+              <td>{row.compute || '—'}</td>
+              <td aria-label={titles.updated + ' · ' + updated}><time title={new Date(row.updatedAt).toLocaleString(intlLocale)} dateTime={row.updatedAt}>{updated}</time></td>
+              <td><ProjectMenu title={t(`Actions for ${row.name}`, `Aksi untuk ${row.name}`)} trigger={<><MoreHorizontal size={14} /><ChevronRight className="p6-chevron" size={12} /></>}>
+                <span>{row.name}</span>
+                <button role="menuitem" onClick={() => shell.navigate('projects', row.href)}><FolderOpen />{t('Open project', 'Buka project')}</button>
+                <button role="menuitem" onClick={() => onEdit(row)}><Pencil />{t('Rename & describe', 'Nama & deskripsi')}</button>
+                <button role="menuitem" onClick={() => pin(row.key, !pinned)}>{pinned ? <PinOff /> : <Pin />}{pinned ? t('Unpin', 'Lepas pin') : t('Pin to top', 'Sematkan')}</button>
+                <button role="menuitem" onClick={() => onFiles(row)}><FolderTree />{t('Project files', 'File project')}</button>
+                {row.local && <button role="menuitem" onClick={() => onDuplicate(row.local!)}><Copy />{t('Duplicate project', 'Duplikasi project')}</button>}
+                <button role="menuitem" onClick={() => void copy([row])}><Link2 />{t('Copy link', 'Salin tautan')}</button>
+                <span><Palette />{t('Project color', 'Warna project')}</span>
+                <div className="p6-swatches">{projectColors.map(tint => <button type="button" role="menuitemradio" key={tint} aria-checked={tint === color}
+                  title={tint} aria-label={t(`Project color ${tint}`, `Warna project ${tint}`)} onClick={() => {
+                    try { setProjectColor(owner, id, tint); setColorOverrides(state => ({ ...state, [id]: tint })); }
+                    catch { setMessage(t('Could not save project color.', 'Warna project gagal disimpan.')); }
+                  }}><span className="p6-color" style={{ background: tint }}>{tint === color && <Check size={12} />}</span></button>)}</div>
+                <hr /><button role="menuitem" className="p6-danger" onClick={() => onDelete(row)}><Trash2 />
+                  {row.remoteId ? t('Delete permanently…', 'Hapus permanen…') : t('Move to Trash', 'Pindahkan ke Sampah')}</button>
+              </ProjectMenu></td>
+            </tr>;
+          })}
+        </tbody>
+      </table>
+      {shell.projectsReady && !rows.length && <p className="p6-message">{t('No matching projects.', 'Tidak ada project yang cocok.')}</p>}
     </>}
-  </div>;
+  </>;
 }

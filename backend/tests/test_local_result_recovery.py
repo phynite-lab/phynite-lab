@@ -108,6 +108,7 @@ class LocalResultRecoveryTests(unittest.TestCase):
         application = object.__new__(DesktopApplication)
         application.services = self.services
         application.token = 'opaque-session'
+        application.connections = Mock(spec=['require_research_login'])
         base = '/__local/jobs/' + item['id']
         for path, method in ((base + '/recovery', 'GET'), (base + '/recover', 'POST')):
             with self.subTest(path=path), self.assertRaises(ApiError) as error:
@@ -115,6 +116,7 @@ class LocalResultRecoveryTests(unittest.TestCase):
             self.assertEqual(error.exception.status, 401)
         headers = {'Authorization': 'Bearer opaque-session'}
         available = application.dispatch('GET', base + '/recovery', b'', headers, {})
+        application.connections.require_research_login.assert_called_once_with()
         self.assertTrue(json.loads(available['body'])['available'])
         with self.assertRaises(ApiError):
             application.dispatch('POST', base + '/recover', b'{"workdir":"/tmp/forged"}', headers, {})

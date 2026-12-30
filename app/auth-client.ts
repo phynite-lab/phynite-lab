@@ -9,7 +9,7 @@ export const SESSION_EVENT = "phynite:session-change";
 
 export type PhyniteSession = {
   mode?: 'local';
-  cloud?: { authenticated: boolean; account?: string; accountId?: string; research?: boolean };
+  cloud?: { authenticated: boolean; provider?: string | null; account?: string; accountId?: string; research?: boolean; restoring?: boolean; configured?: boolean; reconnectRequired?: boolean };
   user: {
     id: string;
     email: string;
@@ -31,6 +31,12 @@ export function hasUserProfile(session: PhyniteSession | null | undefined): bool
 
 export function notifySessionChange() {
   window.dispatchEvent(new Event(SESSION_EVENT));
+  // Other tabs re-read the core. No identity or credentials leave this tab.
+  try {
+    const channel = new BroadcastChannel(SESSION_EVENT);
+    channel.postMessage('refresh');
+    channel.close();
+  } catch { /* Focus and visibility checks also refresh suspended tabs. */ }
 }
 
 let lastSessionEvent: Event | undefined;
@@ -44,9 +50,7 @@ export function subscribeToSession(listener: () => void) {
 }
 
 export async function signOut(options: { mode?: PhyniteSession['mode']; accountId?: string } = {}) {
-  // A local workspace is already authenticated by its loopback launcher. Its
-  // sign-out action only disconnects the optional Phynite Cloud account; it
-  // must not redirect to the hosted login page or invalidate local storage.
+  // The native core locks Research on logout and preserves local projects.
   const local = options.mode === 'local';
   // Workers expose even an empty POST as a body stream, so use the JSON contract.
   const response = await fetch(local ? "/api/local/cloud/logout" : "/api/auth/logout", {
@@ -60,10 +64,8 @@ export async function signOut(options: { mode?: PhyniteSession['mode']; accountI
   if (!response.ok || !acknowledged) {
     throw new Error("Could not log out. Try again.");
   }
-  if (!local) {
-    clearResourceUsageStores();
-    clearResourceAccountStores();
-  }
+  clearResourceUsageStores();
+  clearResourceAccountStores();
   notifySessionChange();
 }
 

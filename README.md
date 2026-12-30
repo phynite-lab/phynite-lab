@@ -47,13 +47,13 @@ in the same project, then pass the results to an analysis module.
 
 | Work with | What you can do |
 | --- | --- |
-| Crystal structures | Import, inspect and edit structures in 3D; browse crystal databases and prepare primitive cells, conventional cells and supercells. |
+| Crystal structures | Import local files or search Materials Project. Inspect and edit structures in 3D and prepare primitive cells, conventional cells and supercells. |
 | Quantum ESPRESSO | Configure DFT workflows for SCF, relaxation, bands, density of states, phonons and transport. |
 | LAMMPS | Prepare guided or manual molecular dynamics runs, inspect trajectories and connect analysis modules. |
 | Workflow canvas | Connect structures, calculations and analysis with explicit dependencies. |
 | Results & figures | Inspect execution history, logs and artifacts; create scientific figures and export data. |
 | HPC clusters | Submit QE jobs over SSH to Slurm or OpenPBS using your institution's installed scientific environment. |
-| Optional AI | Connect your own provider CLI to read scientific files, prepare research artifacts and work with project workflows. |
+| External agents | Choose an optional Phynite Lab text guide for Codex, Claude Code or Antigravity. |
 
 <table>
   <tr>
@@ -89,22 +89,36 @@ npm install -g phynite-lab
 phynite-lab
 ```
 
-The launcher opens the app in your browser at a loopback address and saves your
-work in `~/.phynite-lab`. A complete published package includes the app and native
-backend. You don't need Docker, a global Python installation, a source checkout
-or a Cloud account. Leave npm optional dependencies enabled; npm uses them to
-select the native package for your platform.
+On first launch, the app opens **Research** in your browser. Choose
+**Continue with Google** and enter the displayed code in the verification
+tab. If the browser stays closed, open the URL printed in the terminal. Later
+launches restore a valid saved session. Signing out locks Research and
+keeps your files in `~/.phynite-lab-research`. Signing in alone never
+enables project sync or monitoring.
 
-**Before your first calculation:**
+**Upgrading from an earlier version?** Use `phynite-lab --local` to open
+your original workspace in `~/.phynite-lab` or to work offline without a
+login. Research starts separately. The launcher leaves existing projects,
+solver installations and credentials in their original profile.
 
-1. Open **Settings → Compute** and install **DFT** and/or **MD & analysis**.
-   Solver runtimes are separate downloads from the application.
-2. Verify the detected platform, required solver capability and isolation probe.
-   Select the required potentials separately under their own licenses. For DFT,
-   install the chosen pseudopotential library or provide the exact UPF files.
-3. Create a small reference calculation, select **Your computer** in the run
-   review and inspect the final state, numerical output, execution log,
-   provenance and checksums before moving to a larger workflow.
+npm installation requires no Phynite sign-in. Keep npm optional dependencies
+enabled so npm selects the native app and backend for your platform. A complete
+package runs without Docker, a global Python installation or a source checkout.
+
+### Before your first calculation
+
+1. In **Modules → Browse**, open **Quantum ESPRESSO** for DFT or **LAMMPS**
+   for molecular dynamics. LAMMPS shares a runtime with **OVITO** for analysis.
+   Where available, choose **Install**, check the target and disk budget, then
+   **Install runtime**. Solver downloads are separate from npm installation.
+2. Check **Modules → Runtimes** for readiness. For manual LAMMPS, verify
+   **Modules → LAMMPS → Manual LAMMPS isolation**. Select potentials under their
+   own licenses. For DFT, install the chosen pseudopotential library or supply
+   the exact UPF files.
+3. Review CPU, RAM and parallel jobs under **Settings → Compute**. Create a
+   small reference calculation, select **Your computer** in the run review
+   and inspect the final state, numerical output, execution log, provenance
+   and checksums before moving to a larger workflow.
 
 For the full setup and troubleshooting path, see
 [install, update and diagnose](https://phynitelab.com/guide/npm-local-app).
@@ -112,8 +126,8 @@ For the full setup and troubleshooting path, see
 <details>
 <summary>Pseudopotentials and failed runs</summary>
 
-For SSSP inputs, install **Precision** or **Efficiency** under **DFT
-pseudopotentials**. Downloads use the pinned official Materials Cloud release,
+For SSSP inputs, open **Modules → Quantum ESPRESSO → DFT pseudopotentials**
+and install **Precision** or **Efficiency**. Downloads use the pinned official Materials Cloud release,
 retain its license notices and are checked before activation. Installing a
 library preserves your selected physical settings. You can also upload UPF files
 without installing a library.
@@ -146,20 +160,29 @@ covers platform setup and caveats.
 <summary>Launcher commands and updates</summary>
 
 ```sh
-# Choose a port and workspace without opening the browser
-phynite-lab --no-open --port 3000 --data-dir /path/to/workspace
+# Run Research without opening the browser
+phynite-lab --no-open --port 3024
 
-# Inspect, stop or diagnose the default workspace
+# Inspect, stop or diagnose the default Research workspace
 phynite-lab status
 phynite-lab stop
 phynite-lab doctor
 
-# Stop the running app before updating, then launch it again
+# Use the previous local workspace without signing in
+phynite-lab --local
+phynite-lab status --local
+phynite-lab stop --local
+phynite-lab doctor --local
+
+# Stop running instances before updating, then launch again
 npm install -g phynite-lab@latest
 ```
 
-For a custom workspace, pass the same `--data-dir` to `status`, `stop` and
-`doctor`. Restarting the app or updating the package preserves saved data.
+`--research` is an alias for the default profile. For a custom workspace,
+pass the same profile flag and `--data-dir` to `status`, `stop` and `doctor`.
+Use `phynite-lab --data-dir /path/to/new-research` with an empty directory
+for a new Research profile. The launcher refuses to open a Research directory
+with `--local`. Updates preserve saved data.
 
 The launcher checks npm for updates in the background and displays a notice
 when a newer version is available. It never installs updates automatically.
@@ -168,30 +191,43 @@ five minutes. You can keep working when the registry is unavailable.
 
 </details>
 
-## Local by default
+## Workspaces and local storage
 
-Projects, inputs and results live on your computer, with SQLite for metadata and
-files for artifacts. Local work needs no login. The hosted control plane is
-maintained separately and is not required to build or run this application.
+Both profiles keep projects, inputs and results on your computer. SQLite
+stores metadata and files hold the artifacts. The hosted control plane is
+maintained separately. You can build the app and run `phynite-lab --local`
+without a hosted account.
+
+### Workspace in 0.1.37
+
+Open a project on Canvas, inspect saved structures in **Materials**, check
+runtime readiness in **Modules** and follow jobs in **Runs** and **Compute**.
+The workspace **Labbook** is a local board. The **Labbook** tab inside a
+project opens its versioned Notes editor. The [workspace guide](docs/workspace-experience.md)
+covers these controls and how to try them from this checkout. Check your
+installed version with `phynite-lab --version` if the menus differ.
+
+The tour lets you select external agents and choose **Install selected** or
+continue without them. You can also install a guide later from **Settings →
+Privacy & session → External coding agents**. Each selected tool gets a text-only
+`SKILL.md`. This grants no project access, configures no MCP server and starts
+no sharing. The earlier AI backend remains for compatibility. There is no
+embedded chat in this workspace.
 
 ### Optional Research monitoring
 
-In builds that support Research, run `phynite-lab --research` or choose
-**Settings → Account → Open Research workspace**. This launches a separate
-workspace at `~/.phynite-lab-research` with its own project database, solver
-installations and credentials. The original directory remains available with
-`phynite-lab`. Use `phynite-lab status --research` and `phynite-lab stop --research`
-for the separate process. For source development, run `npm run dev:local -- --research`.
-
-1. Finish Google setup at [Research](https://research.phynitelab.com/).
-2. In the new workspace, open **Settings → Account → Sign in with Google**
-   and approve the displayed code. Sign-in alone sends no project data.
-3. Select a workspace and local projects. The optional **Share compute targets**
-   and **Share new prompts** settings start off. Choose **Review monitoring**,
+1. Launch `phynite-lab` and sign in if prompted. Finish account setup at
+   [Research](https://research.phynitelab.com/) if needed. From the offline
+   workspace, **Settings → Account → Open Research workspace** opens Research
+   separately.
+2. Open **Settings → Account → Live monitoring**. Signing in sends no project
+   data.
+3. Select a workspace and local projects. **Share compute targets** defaults
+   to off for new selections. Choose **Review monitoring**,
    verify the workspace, projects and permissions, then **Enable monitoring**.
-   Members can see selected
-   project names, current and future run types, timing, progress, status and
-   the computer alias and connection. Inputs, results, paths and logs stay local.
+   Members can see selected project names, current and future run types,
+   timing, progress, status and the computer alias and connection.
+   Inputs, results, paths and logs stay local.
 4. Keep the application running for updates. **Stop sharing** removes the shared
    view after the server acknowledges the change. Offline removal waits for
    reconnection. Signing out pauses reporting and keeps the previous snapshot.
@@ -214,32 +250,17 @@ allocation. SSH details, cluster names and scheduler job IDs stay local.
 Existing selections from 0.1.34 keep targets private. To change visibility,
 set the checkbox for that workspace and review and confirm again.
 
-With **Share new prompts** enabled, the AI composer identifies the receiving
-workspace. New user prompts from the selected projects appear automatically
-in Research, grouped by session. Each project can send prompts to one
-workspace at a time. Other workspaces can still monitor its runs. A team's
-current and future members can read shared prompts. Keep private information
-out of the text. A filter replaces likely credentials with a notice, but
-cannot recognize every secret.
-
-Only prompts submitted after approval and delivered to a project chat qualify.
-Drafts, imported chats, previous prompts, AI replies, tool output, attachments
-and file contents are excluded. Pasting file contents into a prompt makes them
-part of the shared text. Research shows recent prompts, with run status taking
-priority when space runs out. The complete conversation stays on this computer.
-To remove shared prompts while keeping run monitoring, clear **Share new prompts**
-and confirm the updated review. Removal takes effect when Research acknowledges
-the report. If the device loses access, sign in and review again.
-
-To use AI, install the official Codex, Claude Code or Antigravity CLI and connect
-your own provider account. This is separate from Cloud login. See
-[AI provider setup](https://phynitelab.com/guide/ai-providers) and the
-[scientific AI guide](docs/scientific-ai-agent.md).
+**Share new prompts** remains available to manage earlier project chat grants.
+Current and future team members may still see previously shared prompts.
+To remove them while keeping run monitoring, clear the option and confirm
+the updated review. Removal takes effect once Research acknowledges the change.
+Phynite Lab does not collect prompts from external agents or their CLIs.
 
 <details>
 <summary>Storage, backups and large Quantum ESPRESSO runs</summary>
 
-The default data directory is `~/.phynite-lab`; use `--data-dir` to choose another.
+Research uses `~/.phynite-lab-research` and `--local` uses `~/.phynite-lab`.
+Use `--data-dir` to choose a separate directory for the selected profile.
 Local mode has no fixed 10 GB allowance or automatic seven-day cleanup. Available
 disk is the practical limit. Export important projects and keep an independent
 backup before deleting or replacing a workspace.
@@ -270,9 +291,9 @@ and Indonesian, with downloadable Markdown copies and annotated screenshots.
 | Looking for | Start here |
 | --- | --- |
 | Installation, updates and troubleshooting | [npm local app guide](https://phynitelab.com/guide/npm-local-app) |
-| Crystal databases and structure imports | [Crystal database guide](docs/crystal-database.md) |
+| Materials Project and structure imports | [Structure import guide](docs/crystal-database.md) |
 | SSH, Slurm and OpenPBS configuration | [Local HPC clusters](docs/hpc-clusters.md) |
-| AI readers, research artifacts, custom skills and opt-in local MCP tools | [Scientific AI guide](docs/scientific-ai-agent.md) |
+| Workspace and external agents | [Workspace controls](docs/workspace-experience.md) · [External coding agents](docs/settings-preferences.md#external-coding-agents) |
 | Preferences and local compute setup | [Settings reference](https://phynitelab.com/guide/settings-reference) |
 | Local backups and optional project sync | [Storage & backup](https://phynitelab.com/guide/storage-backup) · [Cloud Sync](https://phynitelab.com/guide/cloud-sync) |
 | Native packages, solvers and release evidence | [Local distribution](docs/local-distribution.md) · [Native runtimes](docs/native-runtime-releases.md) |
@@ -305,10 +326,12 @@ After preparing the backend dependencies, start an isolated development preview:
 npm run dev:local
 ```
 
-The development workspace defaults to `~/.phynite-lab-dev`, separate from the
-npm launcher's `~/.phynite-lab`. Each workspace has its own runtime installations;
-installing solvers in one does not install them in the other. Use `--data-dir`
-explicitly to select another workspace and stop its current instance first.
+Development uses `~/.phynite-lab-research-dev` on port 3025 for Research.
+Run `npm run dev:local -- --local` to open the offline development workspace
+in `~/.phynite-lab-dev` on port 3001. The npm launcher uses ports 3024 and
+3000 respectively, with separate data directories. Install solvers in the
+profile where you plan to run them. To select another directory, stop its
+current instance and pass `--data-dir` with the matching profile flag.
 
 Releases are assembled and published manually. The
 [distribution guide](docs/local-distribution.md) and

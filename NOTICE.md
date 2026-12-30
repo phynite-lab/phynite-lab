@@ -10,6 +10,13 @@ licenses apply to their respective components and are not replaced by AGPL.
   images were resized from user-supplied visual references, not obtained as an
   officially licensed asset pack. See `public/brand/ai/README.md` for provenance.
   Their use does not imply affiliation with or endorsement of Phynite.
+- The Quantum ESPRESSO, LAMMPS, OVITO and BoltzTraP2 marks in
+  `public/brand/modules/` identify compatible scientific software. Phynite Lab
+  publishes the modules. Each name and mark belongs to its owner. No endorsement
+  or grant of trademark rights is implied. Keep the artwork provenance in
+  `public/brand/modules/README.md`. The BoltzTraP2 artwork from release 26.11.5
+  and its grayscale adaptations retain GPL-3.0-or-later. Its source artwork and
+  license (`BoltzTraP2-LICENSE.txt`) accompany the marks in the same directory.
 - The integrated MD viewer comes from `jauhar-nr/md-prototype`, commit
   `fcef385d046c2425a008e798273213c073bc9ef6`, with Phynite adaptations. The project
   owner confirmed redistribution permission for this integration. Preserve

@@ -10,6 +10,8 @@ import os
 import secrets
 import tempfile
 import time
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
 
@@ -55,6 +57,7 @@ class FilesystemObjects:
     def __init__(self, root: Path, table: SQLiteTable, bucket: str, origin: str, signing_key: bytes):
         self.root = root.resolve(); self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.table, self.bucket, self.origin, self.signing_key = table, bucket, origin, signing_key
+        self._worker_transfer = ContextVar("worker_transfer", default=False)
         self.exceptions = type("Exceptions", (), {"ClientError": StorageError, "NoSuchKey": StorageError, "NoSuchUpload": StorageError})
 
     def key(self, bucket: str, key: str) -> dict:
@@ -148,11 +151,23 @@ class FilesystemObjects:
         page = items[:MaxKeys]
         return {"Contents": [{"Key": item["SK"], "Size": item["size"], "ETag": f'"{item["sha256"]}"'} for item in page], "IsTruncated": len(items) > len(page), **({"NextContinuationToken": page[-1]["SK"]} if len(items) > len(page) and page else {})}
 
+    @contextmanager
+    def worker_transfers(self):
+        """Scope solver tickets to this worker request, never a concurrent browser request."""
+        token = self._worker_transfer.set(True)
+        try:
+            yield
+        finally:
+            self._worker_transfer.reset(token)
+
     def ticket(self, operation: str, params: dict, expires: int = 900) -> str:
         if operation not in {"get_object", "put_object", "post_object", "upload_part"}:
             raise ValueError("Unsupported artifact operation")
         self.key(params["Bucket"], params["Key"])
-        payload = base64.urlsafe_b64encode(json.dumps({"operation": operation, "params": params, "expires": int(time.time()) + min(3600, expires)}, separators=(",", ":")).encode()).decode().rstrip("=")
+        ticket = {"operation": operation, "params": params, "expires": int(time.time()) + min(3600, expires)}
+        if self._worker_transfer.get():
+            ticket["worker"] = True
+        payload = base64.urlsafe_b64encode(json.dumps(ticket, separators=(",", ":")).encode()).decode().rstrip("=")
         signature = hmac.new(self.signing_key, payload.encode(), "sha256").hexdigest()
         headers = ["content-type"] if operation == "put_object" else []
         if params.get("ChecksumSHA256"):

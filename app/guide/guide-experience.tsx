@@ -6,7 +6,7 @@ import { Activity, Archive, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUpRight
 import { Footer } from '../footer';
 import { Navbar } from '../navbar';
 import { PublicReveal } from '../public-motion';
-import { CalculationIcon, FiguresIcon, MdLabIcon, PhyniteAiIcon } from '../tool-icons';
+import { CalculationIcon, FiguresIcon, MdLabIcon } from '../tool-icons';
 import { useLocale } from '../locale-provider';
 import { getGuideSections, guideTopicKind, searchGuide } from '@/lib/guide-library';
 import type { GuideBlock } from '@/lib/guide-content';
@@ -19,7 +19,7 @@ function TopicIcon({ id, size = 17 }: { id: string; size?: number }) {
     structure: Atom, edit: MousePointer2, periodicity: Layers, 'slab-workflow': Layers,
     'quickstart-silicon': CalculationIcon, calculation: CalculationIcon, configure: SlidersHorizontal,
     convergence: Activity, execution: Cpu, 'quickstart-md': MdLabIcon, 'local-compute': Monitor,
-    'ai-providers': PhyniteAiIcon, 'cloud-sync': Cloud, saving: Archive, billing: CreditCard,
+    'ai-providers': FileText, 'cloud-sync': Cloud, saving: Archive, billing: CreditCard,
     'storage-backup': Archive, 'settings-reference': Settings2, language: Globe,
     results: FiguresIcon, figures: FiguresIcon, alignment: SlidersHorizontal, studies: Activity,
     reuse: Layers, advanced: SlidersHorizontal, export: ArrowDownToLine, publication: FiguresIcon,
@@ -128,7 +128,7 @@ export function GuideExperience({ topic = '', release }: { topic?: string; relea
     { id: 'quickstart-silicon', icon: CalculationIcon, label: t('Run your first calculation', 'Jalankan kalkulasi pertama'), detail: t('Silicon, from import to execution.', 'Silikon, dari impor hingga eksekusi.') },
     { id: 'quickstart-md', icon: MdLabIcon, label: t('Run your first MD simulation', 'Jalankan simulasi MD pertama'), detail: t('Argon, from setup to trajectory.', 'Argon, dari pengaturan hingga trajectory.') },
     { id: 'publication', icon: FiguresIcon, label: t('Prepare a paper figure', 'Siapkan figur paper'), detail: t('Sources, alignment, panels, and export.', 'Sumber, alignment, panel, dan ekspor.') },
-    { id: 'ai-providers', icon: PhyniteAiIcon, label: t('Connect an AI provider', 'Hubungkan provider AI'), detail: t('Codex, Claude Code, or Antigravity, models, and limits.', 'Codex, Claude Code, atau Antigravity, model, dan limit.') },
+    { id: 'ai-providers', icon: FileText, label: t('Install an external skill', 'Pasang skill eksternal'), detail: t('Text guide for Codex, Claude Code, or Antigravity.', 'Panduan teks untuk Codex, Claude Code, atau Antigravity.') },
     { id: 'cloud-sync', icon: Cloud, label: t('Understand Cloud and Sync', 'Pahami Cloud dan Sync'), detail: t('Login, revisions, conflicts, and online compute.', 'Login, revision, konflik, dan compute online.') },
     { id: 'storage-backup', icon: Archive, label: t('Protect research data', 'Lindungi data riset'), detail: t('Storage, QE wavefunctions, export, and backup.', 'Storage, wavefunction QE, ekspor, dan backup.') },
     { id: 'settings-reference', icon: Settings2, label: t('Customize Settings', 'Sesuaikan Pengaturan'), detail: t('Appearance, notifications, keyboard, profile, and usage.', 'Tampilan, notifikasi, keyboard, profil, dan pemakaian.') },

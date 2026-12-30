@@ -59,7 +59,7 @@ async function retrieve(url: URL, options: RequestInit, fetcher: typeof fetch, m
   if (!response.ok || !response.body) {
     await response.body?.cancel();
     if (response.status === 429) throw new CrystalDatabaseError(429, 'CRYSTAL_DATABASE_RATE_LIMIT', 'The crystal database is rate limited. Wait before searching again.');
-    if ([401, 403].includes(response.status) && url.hostname === 'api.materialsproject.org') throw new CrystalDatabaseError(503, 'MP_API_ERROR', 'Materials Project rejected its API key. Update it in Settings → Compute.');
+    if ([401, 403].includes(response.status) && url.hostname === 'api.materialsproject.org') throw new CrystalDatabaseError(503, 'MP_API_ERROR', 'Materials Project rejected its API key. Update it in Materials → Materials Project.');
     throw new CrystalDatabaseError(502, 'CRYSTAL_DATABASE_UNAVAILABLE', `The crystal database returned HTTP ${response.status}. No structure was imported.`);
   }
   if (Number(response.headers.get('content-length')) > maximum) { await response.body.cancel(); throw new CrystalDatabaseError(502, 'CRYSTAL_RESPONSE_LIMIT', 'The crystal database response exceeds the import size limit. Use an exact ID.'); }
@@ -112,7 +112,7 @@ export async function searchCrystalDatabase(rawQuery: unknown, options: CrystalS
   if (requestedSource !== 'auto' && crystalSources[requestedSource].endpoint) return searchOptimade(query, requestedSource, options, retrieve);
   const codId = query.match(/^(?:cod-)?(\d{7})$/i)?.[1], mpId = /^mp-[a-z0-9]+$/i.test(query), database = (codId ? 'cod' : mpId ? 'materials-project' : requestedSource === 'auto' ? apiKey || options.materialsProjectSearch ? 'materials-project' : 'cod' : requestedSource) as 'cod' | 'materials-project';
   if (requestedSource !== 'auto' && (codId && requestedSource !== 'cod' || mpId && requestedSource !== 'materials-project')) throw new CrystalDatabaseError(400, 'CRYSTAL_SOURCE_INVALID', 'The database ID does not belong to the selected source.');
-  if (database === 'materials-project' && !apiKey && !options.materialsProjectSearch) throw new CrystalDatabaseError(503, 'MP_API_KEY_MISSING', 'Add your Materials Project API key in Settings → Compute. Choose COD for public searches without an account.');
+  if (database === 'materials-project' && !apiKey && !options.materialsProjectSearch) throw new CrystalDatabaseError(503, 'MP_API_KEY_MISSING', 'Add your Materials Project API key in Materials → Materials Project.');
   const { limit, offset, filters, sort } = validateCrystalOptions(database, options), fetcher = options.fetcher ?? fetch, signal = options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(25000)]) : AbortSignal.timeout(25000), retrievedAt = new Date().toISOString(), warnings: string[] = [], materials: CrystalDatabaseMaterial[] = [];
   let total: number | null = null, hasMore = false;
   const request = { headers: { Accept: 'application/json', 'User-Agent': 'PhyniteLab (crystal structure lookup)' }, signal };

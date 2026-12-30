@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { FcGoogle } from 'react-icons/fc';
 import { Cloud, ExternalLink } from 'lucide-react';
 import { SettingsRow } from '@/components/SettingsPage';
 import { localRequest } from '@/lib/local-api';
@@ -30,7 +31,7 @@ function bytes(value: number, locale: string) {
   return (value / 1024 ** index).toLocaleString(locale, { maximumFractionDigits: 2 }) + ' ' + ['B', 'KiB', 'MiB', 'GiB'][index];
 }
 
-export function GoogleConnection({ configured, reconnect }: { configured: boolean; reconnect?: boolean }) {
+export function GoogleConnection({ configured, reconnect, welcome = false }: { configured: boolean; reconnect?: boolean; welcome?: boolean }) {
   const { t } = useLocale();
   const [flow, setFlow] = useState<Handoff | null>(null);
   const [busy, setBusy] = useState(false);
@@ -87,13 +88,13 @@ export function GoogleConnection({ configured, reconnect }: { configured: boolea
   }, [flow, busy, t]);
 
   return <div className="local-cloud-login-card">
-    <header>
+    {!welcome && <header>
       <span className="local-cloud-login-mark"><Cloud size={18} aria-hidden="true" /></span>
       <div>
         <h3>{reconnect ? t('Reconnect this computer', 'Hubungkan ulang komputer ini') : t('Connect this computer', 'Hubungkan komputer ini')}</h3>
-        <p>{reconnect ? t('Sign in again with the same account, then review your monitoring choices.', 'Login lagi dengan akun yang sama, lalu tinjau pilihan pemantauan Anda.') : t('You can keep working locally without an account.', 'Anda tetap bisa bekerja secara lokal tanpa akun.')}</p>
+        <p>{reconnect ? t('Sign in again with the same account, then review your monitoring choices.', 'Login lagi dengan akun yang sama, lalu tinjau pilihan pemantauan Anda.') : t('Sign in to unlock this workspace. Your files stay on this computer.', 'Login untuk membuka workspace ini. Berkas tetap di komputer Anda.')}</p>
       </div>
-    </header>
+    </header>}
     <div className="local-settings-actions local-cloud-login-form">
       {flow ? <>
         <div className="local-device-code" role="status">
@@ -104,7 +105,8 @@ export function GoogleConnection({ configured, reconnect }: { configured: boolea
         <a href={flow.verificationUrl} className="lab-button" target="_blank" rel="noopener noreferrer">{t('Open browser', 'Buka browser')}<ExternalLink size={14} /></a>
         <button className="lab-button" disabled={busy} onClick={() => void cancel()}>{t('Cancel', 'Batal')}</button>
       </> : <button className="lab-button lab-button-primary" disabled={busy || !configured} onClick={() => void start()}>
-        {busy ? t('Connecting…', 'Menghubungkan…') : reconnect ? t('Reconnect with Google', 'Hubungkan ulang dengan Google') : t('Sign in with Google', 'Login dengan Google')}
+        {welcome && <FcGoogle size={14} />}
+        {busy ? t('Connecting…', 'Menghubungkan…') : reconnect ? t('Reconnect with Google', 'Hubungkan ulang dengan Google') : welcome ? t('Continue with Google','Lanjutkan dengan Google') : t('Sign in with Google', 'Login dengan Google')}
       </button>}
     </div>
     {setup && <p role="status" className="local-cloud-login-note">

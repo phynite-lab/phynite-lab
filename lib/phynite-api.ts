@@ -1,7 +1,18 @@
 import { prepareComputeRequest, type ComputeSelection } from './compute-selection.ts';
 import { coalescedBrowserRead } from './browser-poll.ts';
 import { controlPlaneFetch, controlPlaneJson } from './control-plane-fetch.ts';
+export type ProjectLatestRun = {
+  id: string;
+  kind: "CALCULATION" | "MD_SIMULATION" | "MD_ANALYSIS";
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+  compute?: "personal" | "hpc" | "cloud";
+};
+
 export type PhyniteProject = {
+  latestRun?: ProjectLatestRun;
+  primaryFormula?: string;
   id: string;
   name: string;
   description: string;

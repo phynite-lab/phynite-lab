@@ -1,4 +1,5 @@
-import { researchProfile } from '../packages/phynite-lab/lib/launcher.mjs';
+import { printStartBanner } from '../packages/phynite-lab/lib/start-banner.mjs';
+import { prepareProfile, runningResearchWorkspace, researchRequested } from '../packages/phynite-lab/lib/launcher.mjs';
 import { waitExecutor } from '../packages/phynite-lab/lib/executor-ready.mjs';
 import { teamQualificationEnvironment } from '../packages/phynite-lab/lib/team-qualification.mjs';
 /** Start the SQLite/filesystem desktop core, local AI bridge and Vite UI for source testing. */
@@ -13,13 +14,13 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createLocalAiServer } from '../packages/phynite-lab/lib/ai-server.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const usage = 'Usage: npm run dev:local -- [--research] [--data-dir PATH] [--api-port PORT] [--port PORT]';
-const research = process.argv.slice(2).includes('--research');
+const usage = 'Usage: npm run dev:local -- [--research | --local] [--data-dir PATH] [--api-port PORT] [--port PORT]';
+const research = researchRequested(process.argv.slice(2));
 const options = { dataDir: join(homedir(), research ? '.phynite-lab-research-dev' : '.phynite-lab-dev'), apiPort: research ? 8794 : 8792, port: research ? 3025 : 3001 };
 
 for (let index = 2; index < process.argv.length; index += 1) {
   const name = process.argv[index];
-  if (name === '--research') continue;
+  if (name === '--research' || name === '--local') continue;
   if (name === '--help' || name === '-h') { console.log(usage); process.exit(0); }
   if (!['--data-dir', '--api-port', '--port'].includes(name)) throw new Error(usage);
   const value = process.argv[++index];
@@ -122,11 +123,18 @@ process.once('SIGTERM', () => { void shutdown(); });
 
 try {
   await mkdir(options.dataDir, { recursive: true, mode: 0o700 });
-  await researchProfile(options.dataDir, research);
+  await prepareProfile(options.dataDir, research);
   if (!(await portAvailable(options.apiPort))) throw new Error(`API port ${options.apiPort} is already in use. Use --api-port with another port.`);
   if (!(await portAvailable(options.port))) throw new Error(`UI port ${options.port} is already in use. Use --port with another port.`);
 
-  aiServer = await createLocalAiServer({ dataDir: options.dataDir });
+  aiServer = await createLocalAiServer({
+    dataDir: options.dataDir,
+    openResearch: research ? undefined : async () => {
+      const origin = await runningResearchWorkspace(join(homedir(), '.phynite-lab-research-dev'));
+      if (!origin) throw new Error('Start the development Research workspace first.');
+      return origin;
+    },
+  });
   const apiOrigin = `http://127.0.0.1:${options.apiPort}`;
   const uiOrigin = `http://127.0.0.1:${options.port}`;
   const cloud = await readCloudConfig();
@@ -165,11 +173,9 @@ try {
   const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
   const web = childProcess(npm, ['run', 'dev', '--', '--host', '127.0.0.1', '--port', String(options.port)], { ...baseEnvironment, PHYNITE_LOCAL_SERVICE_TOKEN: service.token, PHYNITE_LOCAL_EXECUTOR: '1' });
   children.push(web);
-  await waitFor(`${uiOrigin}/api/auth/session`, web, 'The local UI', 60_000);
-  console.log(`\nPhynite local development workspace: ${uiOrigin}`);
-  console.log(`Data: ${options.dataDir}`);
-  console.log('Local AI bridge is active. Install and sign in with the official Codex, Claude Code or Antigravity CLI, then open Local settings → Your local AI.');
-  console.log('Press Ctrl+C to stop the core, AI bridge and UI.');
+  const session = await waitFor(`${uiOrigin}/api/auth/session`, web, 'The local UI', 60_000);
+  if ((await session.json()).cloud?.research !== research) throw new Error('Unexpected workspace profile.');
+  printStartBanner(uiOrigin, { foreground: true });
 
   await new Promise(resolve => {
     for (const child of children) child.once('exit', () => { if (!stopping) { console.error('A local service stopped.'); void shutdown(1).finally(resolve); } });

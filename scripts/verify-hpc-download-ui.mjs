@@ -56,9 +56,17 @@ export async function verifyHpcDownloadUi(page, origin, output, viewport = { wid
     await expect(toolbar.locator('.workflow-config-input')).toHaveCount(0);
     const mode = toolbar.getByRole('group', { name: 'Configuration mode', exact: true });
     const run = toolbar.getByRole('button', { name: 'Run', exact: true });
-    const [downloadBox, modeBox, runBox] = await Promise.all([download.boundingBox(), mode.boundingBox(), run.boundingBox()]);
-    assert.ok(downloadBox && modeBox && runBox);
-    assert.ok(downloadBox.x + downloadBox.width <= modeBox.x && modeBox.x + modeBox.width <= runBox.x, 'Toolbar must retain Download → Simple/Manual → Run order.');
+    // Also check the narrowest supported phone before capturing the usual mobile menu.
+    const widths = prefix === 'mobile' && viewport.width > 320 ? [320, viewport.width] : [viewport.width];
+    for (const width of widths) {
+      if (width !== page.viewportSize().width) await page.setViewportSize({ ...viewport, width });
+      const [downloadBox, modeBox, runBox] = await Promise.all([download.boundingBox(), mode.boundingBox(), run.boundingBox()]);
+      assert.ok(downloadBox && modeBox && runBox);
+      assert.ok(downloadBox.x >= 0 && runBox.x + runBox.width <= width, `Download and Run must fit at ${width}px.`);
+      assert.ok(downloadBox.x + downloadBox.width <= modeBox.x && modeBox.x + modeBox.width <= runBox.x, 'Toolbar must retain Download → Simple/Manual → Run order.');
+      assert.equal(downloadBox.height, runBox.height, 'Download and Run must use the same button height.');
+      if (prefix === 'mobile') assert.ok(downloadBox.height >= 44 && downloadBox.width >= 44 && runBox.width >= 44, 'Mobile actions need 44px touch targets.');
+    }
     await download.click();
     const menu = page.getByRole('menu', { name: 'Download outputs', exact: true });
     await expect(menu.getByRole('menuitem', { name: 'All Results (.zip)', exact: true })).toBeVisible();

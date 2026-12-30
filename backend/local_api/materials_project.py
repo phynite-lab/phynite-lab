@@ -69,7 +69,7 @@ class MaterialsProjectConnection:
         with self.lock:
             key, _ = self._effective()
         if not key:
-            raise ApiError(503, "Add your Materials Project API key in Settings → Compute.", "MP_API_KEY_MISSING")
+            raise ApiError(503, "Add your Materials Project API key in Materials → Materials Project.", "MP_API_KEY_MISSING")
         return key
 
     def save(self, payload: dict[str, Any]) -> dict[str, Any]:
@@ -144,7 +144,7 @@ class MaterialsProjectConnection:
                 with self.lock:
                     if self.verified_key == self._fingerprint(key):
                         self.verified_key = self.checked_at = None
-                raise ApiError(503, "Materials Project rejected this API key. Replace it in Settings → Compute.", "MP_API_ERROR") from None
+                raise ApiError(503, "Materials Project rejected this API key. Replace it in Materials → Materials Project.", "MP_API_ERROR") from None
             if error.code == 429:
                 raise ApiError(429, "Materials Project's request limit was reached. Wait before retrying.", "MP_RATE_LIMITED") from None
             raise ApiError(502, "Materials Project could not complete this request. Try again later.", "MP_API_ERROR") from None

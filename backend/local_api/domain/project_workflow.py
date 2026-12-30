@@ -16,6 +16,11 @@ from backend.local_api.domain.phynite_core import ApiError, json_safe, new_id, o
 WORKFLOW_PATH = re.compile('^/v1/projects/([A-Za-z0-9_-]+)/workflow(?:/(plan|runs|import)(?:/([A-Za-z0-9_-]+)(?:/(cancel))?)?)?$')
 PORTS = {'structure': (None, 'structure'), 'trajectory': (None, 'trajectory'), 'scf': ('structure', 'electronic'), 'relax': ('structure', 'structure'), 'bands': (('electronic', 'structure'), 'dataset'), 'dos': ('electronic', 'dataset'), 'phonon': ('electronic', 'dataset'), 'btp2': ('electronic', 'dataset'), 'md': ('structure', 'trajectory'), 'md-analysis': ('trajectory', 'dataset'), 'extract-frame': ('trajectory', 'structure'), 'figure': ('dataset', 'dataset'), 'legacy': (None, 'dataset')}
 JOB_KINDS = {'md': 'MD_SIMULATION', 'md-analysis': 'MD_ANALYSIS'}
+RUNTIME_MODULES = {
+    'qe': ('DFT', 'Quantum ESPRESSO', 'qe'),
+    'md-simulation': ('MD', 'LAMMPS', 'lammps'),
+    'md-analysis': ('MD analysis', 'OVITO', 'ovito'),
+}
 DFT_TYPES = {'scf': 'Total energy', 'relax': 'Structural relaxation', 'bands': 'Band structure', 'dos': 'Density of states', 'phonon': 'Phonon dispersion', 'btp2': 'Thermoelectric properties'}
 SUCCESS = {'completed', 'ready', 'reused'}
 FINAL = SUCCESS | {'failed', 'blocked', 'cancelled'}
@@ -648,13 +653,16 @@ class ProjectWorkflowApi:
                 raise ApiError(400, 'Submit online compute through the optional Cloud connection. This workflow runner executes on Your computer.', 'INVALID_COMPUTE_TARGET')
             capability = 'qe' if node['kind'] in DFT_TYPES else 'md-simulation' if node['kind'] == 'md' else 'md-analysis' if node['kind'] in {'md-analysis', 'extract-frame'} else None
             if action == 'run' and not error and capability:
-                runtime = 'DFT (Quantum ESPRESSO)' if capability == 'qe' else 'MD and analysis (LAMMPS/OVITO)'
+                runtime, title, module_id = RUNTIME_MODULES[capability]
+                setup = f'Modules → {title} (/workspace?view=modules&module={module_id})'
                 if not hpc_compute and (not worker.get('tokenHash') or int(worker.get('lastSeenAtEpoch') or 0) < now - 90):
-                    error = 'Your computer is offline. Start or restart phynite-lab and wait for Your computer in Settings > Compute (/local#runtime) to become ready.'
+                    error = 'Your computer is offline. Start or restart phynite-lab.'
                     if capability not in (worker.get('capabilities') or []):
-                        error += f' If the {runtime} runtime is not installed for this workspace, install it there (/local#runtime).'
+                        error += f' If the {runtime} runtime is missing, install it in {setup}.'
+                    else:
+                        error += ' Check readiness in Modules → Runtimes (/workspace?view=modules&tab=runtimes).'
                 elif not hpc_compute and capability not in (worker.get('capabilities') or []):
-                    error = f'Install the {runtime} runtime for this workspace in Settings > Compute (/local#runtime), then wait for Your computer to become ready.'
+                    error = f'Install the {runtime} runtime in {setup}, then wait for it to become ready.'
                 elif capability == 'qe' and getattr(self.services, 'local_workspace', False):
                     from backend.local_api.pseudopotentials import execution_pseudopotential_error
                     error = execution_pseudopotential_error(self.services.data_dir, node['configuration'].get('execution', {}))

@@ -140,6 +140,18 @@ test('complete synthetic schema validates offline and publisher defaults to a ve
   } finally { await rm(root, { recursive: true }); }
 });
 
+test('login, external guide installation and local provider compatibility each require smoke evidence', async () => {
+  for (const missing of ['default-research-login', 'external-agent-skills', 'local-ai-provider-connections']) {
+    const root = await fixture();
+    try {
+      await editReport(root, 'darwin-arm64', 'smoke', value => {
+        value.checkIds = value.checkIds.filter((id: string) => id !== missing);
+      });
+      await assert.rejects(verifyLocalRelease(join(root, 'release.json')), /incomplete smoke acceptance/);
+    } finally { await rm(root, { recursive: true }); }
+  }
+});
+
 test('every shipped platform requires evidence and cannot be waived', async () => {
   const root = await fixture();
   try {

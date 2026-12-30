@@ -110,7 +110,7 @@ export function AccountMenu({ session, variant = 'header', onNavigate }: { sessi
             } finally {
               setBusy(false);
             }
-          }}><LogOut size={16} />{busy ? t('Disconnecting cloud…', 'Memutus cloud…') : t('Sign out of Phynite Cloud', 'Keluar dari Phynite Cloud')}</button> : <Link role="menuitem" href="/account/account#cloud" onClick={close}><SlidersHorizontal size={16} /><span>{t('Connect Phynite Cloud', 'Hubungkan Phynite Cloud')}</span></Link> : <button role="menuitem" aria-disabled={busy} onClick={async () => {
+          }}><LogOut size={16} />{session.cloud?.research ? (busy ? t('Signing out…', 'Sedang keluar…') : t('Sign out', 'Keluar')) : busy ? t('Disconnecting cloud…', 'Memutus cloud…') : t('Sign out of Phynite Cloud', 'Keluar dari Phynite Cloud')}</button> : <Link role="menuitem" href="/account/account#cloud" onClick={close}><SlidersHorizontal size={16} /><span>{t('Connect Phynite Cloud', 'Hubungkan Phynite Cloud')}</span></Link> : <button role="menuitem" aria-disabled={busy} onClick={async () => {
             // Keep focus in the menu so a failed request leaves its error visible.
             if (busy || !confirmUnsavedSettings()) return;
             setBusy(true);

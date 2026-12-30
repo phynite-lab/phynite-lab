@@ -4,8 +4,7 @@ export const settingsSections = [
   { id: 'keyboard', href: '/account/keyboard', group: 'device', en: 'Keyboard shortcuts', idn: 'Pintasan keyboard', keywords: 'keyboard shortcut hotkey keys pintasan tombol' },
   { id: 'notifications', href: '/account/notifications', group: 'device', en: 'Notifications', idn: 'Notifikasi', keywords: 'email results jobs inbox notifications hasil pemberitahuan' },
   { id: 'compute', href: '/account/compute', group: 'research', en: 'Compute', idn: 'Komputasi', keywords: 'computer core cpu ram gpu vram resources cloud hardware duration komputer memori durasi sumber daya' },
-  { id: 'ai-providers', href: '/account/ai-providers', group: 'ai', en: 'AI provider accounts', idn: 'Akun provider AI', keywords: 'ai provider account codex antigravity claude gemini token quota limit reset akun model' },
-  { id: 'account', href: '/account/account', group: 'ai', en: 'Account', idn: 'Akun', keywords: 'account cloud login logout identity plan akun cloud masuk keluar identitas paket' },
+  { id: 'account', href: '/account/account', group: 'connections', en: 'Account', idn: 'Akun', keywords: 'account cloud login logout identity plan akun cloud masuk keluar identitas paket' },
   { id: 'usage', href: '/account/usage', group: 'research', en: 'Usage', idn: 'Pemakaian', keywords: 'hours time runs receipts charge refund history jam waktu kalkulasi biaya riwayat' },
   { id: 'storage', href: '/account/storage', group: 'research', en: 'Storage', idn: 'Penyimpanan', keywords: 'files capacity quota trajectory figures data berkas kapasitas kuota' },
   { id: 'billing', href: '/billing', group: 'account', en: 'Billing', idn: 'Tagihan', keywords: 'quanta balance top up payments plans saldo pembayaran paket' },
@@ -22,14 +21,13 @@ export const settingsControls = [
   { section: 'appearance', anchor: 'interface-language', en: 'Interface language', idn: 'Bahasa antarmuka', keywords: 'english indonesia browser bahasa' },
   { section: 'keyboard', anchor: 'keyboard-shortcuts', en: 'Keyboard shortcuts', idn: 'Pintasan keyboard', keywords: 'keyboard shortcut hotkey keys pintasan tombol' },
   { section: 'notifications', anchor: 'notifications', en: 'Email notifications', idn: 'Notifikasi email', keywords: 'jobs results inbox product language hasil pesan bahasa' },
-  { section: 'compute', anchor: 'compute-defaults', en: 'CPU, RAM & duration', idn: 'CPU, RAM & durasi', keywords: 'cpu core ram gpu vram cloud resource funding duration minutes hours dft memori inti menit jam perkiraan' },
-  { section: 'compute', anchor: 'compute-defaults', query: '?workload=md-simulation', en: 'MD simulation resources', idn: 'Resource simulasi MD', keywords: 'lammps cpu ram local simulasi lokal' },
-  { section: 'compute', anchor: 'compute-defaults', query: '?workload=md-analysis', en: 'MD analysis resources', idn: 'Resource analisis MD', keywords: 'ovito analysis cpu ram local analisis lokal' },
-  { section: 'compute', anchor: 'your-computer', en: 'Worker connection', idn: 'Koneksi worker', keywords: 'computer connect pair install komputer hubungkan pemasangan' },
-  { section: 'compute', anchor: 'pseudopotentials', localOnly: true, en: 'DFT pseudopotentials', idn: 'Pseudopotential DFT', keywords: 'sssp pbe upf pseudopotential dft qe library pustaka' },
-  { section: 'compute', anchor: 'materials-project', localOnly: true, en: 'Materials Project API key', idn: 'API key Materials Project', keywords: 'api key kunci materials project crystal database kristal struktur' },
+  { section: 'compute', anchor: 'compute-defaults', hostedOnly: true, en: 'CPU, RAM & duration', idn: 'CPU, RAM & durasi', keywords: 'cpu core ram gpu vram cloud resource funding duration minutes hours dft memori inti menit jam perkiraan' },
+  { section: 'compute', anchor: 'compute-defaults', hostedOnly: true, query: '?workload=md-simulation', en: 'MD simulation resources', idn: 'Resource simulasi MD', keywords: 'lammps cpu ram local simulasi lokal' },
+  { section: 'compute', anchor: 'compute-defaults', hostedOnly: true, query: '?workload=md-analysis', en: 'MD analysis resources', idn: 'Resource analisis MD', keywords: 'ovito analysis cpu ram local analisis lokal' },
+  { section: 'compute', anchor: 'your-computer', hostedOnly: true, en: 'Worker connection', idn: 'Koneksi worker', keywords: 'computer connect pair install komputer hubungkan pemasangan' },
+  { section: 'compute', anchor: 'compute-defaults', localOnly: true, en: 'CPU, RAM & parallel jobs', idn: 'CPU, RAM & job paralel', keywords: 'computer capacity budget cores memory hardware memori inti komputer anggaran' },
   { section: 'compute', anchor: 'hpc-clusters', en: 'HPC Clusters', idn: 'Kluster HPC', keywords: 'hpc supercomputer slurm pbs cluster remote ssh brin mahameru node queue partition scratch' },
-  { section: 'ai-providers', anchor: 'provider-accounts', en: 'AI usage & reset', idn: 'Pemakaian & reset AI', keywords: 'codex antigravity remaining weekly session limit kuota sisa batas mingguan sesi' },
+  { section: 'privacy', anchor: 'external-skills', localOnly: true, en: 'External coding agents', idn: 'Agen pemrograman eksternal', keywords: 'ai skills codex antigravity claude code install external pasang' },
   { section: 'account', anchor: 'account-identity', en: 'Phynite Cloud account', idn: 'Akun Phynite Cloud', keywords: 'account cloud login logout sync connect akun masuk keluar sinkronisasi koneksi' },
   { section: 'usage', anchor: 'recorded-compute', en: 'Run time & CPU-hours', idn: 'Waktu run & jam CPU', keywords: 'solver wall time hours elapsed waktu jam durasi' },
   { section: 'usage', anchor: 'job-receipts', en: 'Job charges & refunds', idn: 'Biaya job & refund', keywords: 'history ledger cost quanta riwayat biaya' },
@@ -42,7 +40,7 @@ export const settingsControls = [
 export function searchSettingsControls(query: string, mode: 'local' | 'hosted' = 'hosted') {
   const terms = query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
   if (!terms.length) return [];
-  return settingsControls.filter(control => (mode === 'local' || !('localOnly' in control && control.localOnly)) && terms.every(term => `${control.en} ${control.idn} ${control.keywords}`.toLocaleLowerCase().includes(term))).map(control => {
+  return settingsControls.filter(control => (mode === 'local' ? !('hostedOnly' in control) : !('localOnly' in control)) && terms.every(term => `${control.en} ${control.idn} ${control.keywords}`.toLocaleLowerCase().split(/[^a-z0-9]+/).some(word => word.startsWith(term)))).map(control => {
     const anchor = mode === 'local' && control.anchor === 'cloud-storage' ? 'local-storage' : mode === 'local' && control.anchor === 'sign-in-details' ? 'account-identity' : control.anchor;
     const en = mode === 'local' && control.anchor === 'cloud-storage' ? 'Local storage & archives' : mode === 'local' && control.section === 'notifications' ? 'Device notifications' : control.en;
     const idn = mode === 'local' && control.anchor === 'cloud-storage' ? 'Penyimpanan lokal & arsip' : mode === 'local' && control.section === 'notifications' ? 'Notifikasi perangkat' : control.idn;
@@ -58,8 +56,22 @@ export function searchSettingsSections(query: string) {
 }
 
 export function legacyAccountDestination(section: string, hash = '') {
+  if (section === 'ai-providers') return { pathname: '/account/privacy', hash: '#external-skills' };
   if (section === 'computer') return { pathname: '/account/compute', hash: hash || '#your-computer' };
   if (section === 'preferences') return { pathname: hash === '#notifications' ? '/account/notifications' : hash === '#privacy' ? '/account/privacy' : '/account/appearance', hash };
   if (section === 'subscription') return { pathname: '/billing', hash };
   return null;
+}
+
+// Preserve bookmarks from the old local all-in-one Compute page.
+export function localSetupDestination(hash: string) {
+  switch (hash) {
+    case '#materials-project': return '/workspace?view=materials&tab=materials-project';
+    case '#pseudopotentials':
+    case '#mlip': return '/workspace?view=modules&module=qe' + hash;
+    case '#runtime':
+    case '#your-computer': return '/workspace?view=modules&tab=runtimes';
+    case '#cloud-compute': return '/workspace?view=compute&source=cloud';
+    default: return null;
+  }
 }

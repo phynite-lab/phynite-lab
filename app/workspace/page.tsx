@@ -1,5 +1,9 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { ResearchLabbook } from "@/components/ResearchLabbook";
+import { ResearchRuns, ResearchCompute } from "@/components/ResearchActivity";
+import { ResearchMaterials } from "@/components/ResearchMaterials";
+import { ResearchModules } from "@/components/ResearchModules";
 import { WorkspaceShell } from "./workspace-shell";
 import { ResearchAccessGate } from '../research-access-gate';
 
@@ -18,5 +22,11 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
     }
     redirect(`/workspace${query.size ? `?${query}` : ''}`);
   }
-  return <ResearchAccessGate><WorkspaceShell /></ResearchAccessGate>;
+  const view = params.view === 'modules' ? <ResearchModules />
+    : params.view === 'runs' ? <ResearchRuns />
+    : params.view === 'compute' ? <ResearchCompute />
+    : params.view === 'materials' ? <ResearchMaterials />
+    : params.view === 'labbook' ? <ResearchLabbook />
+    : <WorkspaceShell />;
+  return <ResearchAccessGate>{view}</ResearchAccessGate>;
 }
