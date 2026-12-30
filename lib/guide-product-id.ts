@@ -3,12 +3,15 @@ import type { GuideSection } from './guide-content.ts';
 export const productGuideSectionsId: GuideSection[] = [
   {
     id: 'npm-local-app', group: 'Instal & perbarui', title: 'Instal, perbarui, dan diagnosis aplikasi npm',
-    intro: 'Aplikasi npm publik adalah jalur local-first untuk menjalankan workspace, DFT, MD, dan analisis native di komputer Anda. Login Phynite, Docker, checkout source, dan Python global tidak diperlukan.',
+    intro: 'Aplikasi npm menjalankan DFT, MD, dan analisis di komputer Anda. Profil utama Research memerlukan login Google. Gunakan phynite-lab --local untuk profil offline yang terpisah. Kedua profil dapat berjalan tanpa Docker, kode sumber, atau Python global.',
     blocks: [
-      { title: 'Instal dan jalankan', visuals: [{ kind: 'screenshot', src: '/docs/guide/onboarding-workspace-desktop-dark.png', alt: 'Workspace lokal Phynite Lab saat pertama dibuka', caption: 'Workspace lokal terbuka tanpa login Cloud.' }, { kind: 'icon', src: '/brand/phynite-mark-dark.png', alt: 'Logo Phynite Lab', caption: 'Launcher lokal membuka workspace di komputer Anda.' }], code: 'npm install -g phynite-lab@latest\nphynite-lab', paragraphs: [
+      { title: 'Instal dan jalankan', visuals: [{ kind: 'screenshot', src: '/docs/guide/onboarding-workspace-desktop-dark.png', alt: 'Daftar proyek di profil offline', caption: 'Gunakan phynite-lab --local untuk membuka profil ini tanpa login.' }, { kind: 'icon', src: '/brand/phynite-mark-dark.png', alt: 'Logo Phynite Lab', caption: 'Launcher lokal membuka workspace di komputer Anda.' }], code: 'npm install -g phynite-lab@latest\nphynite-lab', paragraphs: [
         'Panduan ini membahas phynite-lab@{{LOCAL_NPM_VERSION}}. Gunakan Node.js dengan versi yang memenuhi {{NODE_REQUIREMENT}}. npm memasang launcher dan paket aplikasi native opsional yang sesuai dengan OS serta CPU.',
         'Pastikan optional dependencies npm tidak dinonaktifkan. Jika paket dipasang dengan --omit=optional atau paket platform dihapus, launcher menampilkan error runtime yang hilang dan tidak diam-diam memakai fixture development.',
-        'Launcher mengikat layanan ke loopback, membuka browser, dan menyimpan workspace lokal di ~/.phynite-lab. Project serta runtime pengguna berada di luar direktori instalasi npm.',
+        'Jalankan phynite-lab untuk membuka Research di port loopback 3024. Perintah phynite-lab --research adalah alias untuk profil yang sama di ~/.phynite-lab-research.',
+        'Pilih Lanjutkan dengan Google. Biarkan tab lokal tetap terbuka dan setujui kode yang ditampilkan dalam lima menit. Setelah login pertama, tur pengenalan menjelaskan workspace dan menawarkan panduan opsional untuk agen eksternal.',
+        'Login tidak mengunggah proyek, mengaktifkan Cloud Sync, atau memulai pemantauan. Saat Anda keluar, Research terkunci sampai Anda login kembali dengan akun yang sama. Data tetap tersimpan di komputer.',
+        'Jalankan phynite-lab --local untuk membuka profil offline lama di port loopback 3000. Proyek dan instalasi solver tetap di ~/.phynite-lab, terpisah dari Research. Kedua profil tidak saling mengimpor data secara otomatis.',
       ] },
       { title: 'Platform yang didukung', table: { headings: ['Platform', 'Paket/runtime', 'Catatan'], rows: [
         ['macOS Apple Silicon', 'darwin-arm64', 'Paket native arm64.'],
@@ -16,16 +19,17 @@ export const productGuideSectionsId: GuideSection[] = [
         ['Linux x64', 'linux-x64', 'Memerlukan glibc >=2.39 (seperti Ubuntu 24.04+, Arch Linux) dan user namespace yang tersedia.'],
         ['Windows', 'WSL2 linux-x64', 'Jalankan npm dan phynite-lab di dalam WSL2; solver native Windows tidak dipasang.'],
       ] }, note: 'Paket mendeklarasikan target darwin/linux dan arm64/x64. Platform didukung setelah runtime native, probe isolasi, dan pemeriksaan scientific-nya lulus; tersedianya paket saja bukan bukti kualifikasi.' },
-      { title: 'Perintah launcher dan identitas workspace', code: 'phynite-lab --no-open --port 3000 --data-dir /path/to/workspace\nphynite-lab status --data-dir /path/to/workspace\nphynite-lab doctor --data-dir /path/to/workspace\nphynite-lab stop --data-dir /path/to/workspace', paragraphs: [
+      { title: 'Perintah launcher dan identitas workspace', code: 'phynite-lab status\nphynite-lab doctor\nphynite-lab stop\nphynite-lab --local --no-open --port 3000 --data-dir /path/to/workspace', paragraphs: [
         'Perintah biasa menjalankan service di foreground. --no-open mencetak URL loopback tanpa membuka browser. --port meminta port tertentu; bila sudah dipakai, launcher memilih port loopback yang tersedia dan mencetak origin aktual. --data-dir memberi setiap workspace database, project, runtime, dan log sendiri.',
         'status melaporkan instance sehat untuk data directory tersebut. stop meminta instance workspace berhenti dengan tertib. doctor memeriksa identitas distribusi, kesiapan service, path data, dan diagnosis startup. Menjalankan workspace yang sama lagi memakai instance sehat yang ada, bukan membuat duplikat.',
-        'Untuk pemantauan opsional di Research, jalankan phynite-lab --research, lanjutkan dengan Google, lalu buka Pengaturan → Akun. Pilih workspace dan proyek. Tinjau data yang akan dibagikan sebelum mengonfirmasi. Pemasangan skill tidak mengaktifkan pemantauan.',
+        'Untuk profil offline, tambahkan --local pada setiap perintah, misalnya phynite-lab status --local. Gunakan --data-dir yang sama jika memilih lokasi khusus. Gunakan folder kosong untuk profil Research baru. Folder Research tidak dapat dibuka dengan --local.',
+        'Untuk mengaktifkan pemantauan opsional, buka Pengaturan → Akun → Pemantauan langsung di Research. Pilih workspace tujuan dan proyek. Tinjau metadata yang dibagikan, lalu konfirmasi pilihan. Pemasangan skill tidak mengaktifkan pemantauan.',
       ] },
       { title: 'Perbarui tanpa menghapus project', code: 'npm install -g phynite-lab@latest\nphynite-lab --version', steps: [
         'Selesaikan atau batalkan job aktif lalu hentikan instance.',
         'Jalankan perintah update npm dari instalasi Node yang sama dengan pemilik paket global.',
         'Buka kembali aplikasi dan periksa kesiapan solver di Modul → Runtimes.',
-        'Jika startup gagal, jalankan phynite-lab doctor dan baca log di data directory; memasang ulang paket tidak menghapus ~/.phynite-lab.',
+        'Jika aplikasi gagal dibuka, jalankan phynite-lab doctor untuk Research atau phynite-lab doctor --local untuk profil offline. Periksa log di folder data yang dipilih. Instalasi ulang mempertahankan kedua profil.',
       ], paragraphs: [
         'Aplikasi lokal dapat menampilkan notifikasi update setelah memeriksa https://registry.npmjs.org/phynite-lab/latest. Pemeriksaan berhasil disimpan maksimal enam jam; response tidak tersedia atau tidak valid dicoba lagi sekitar lima menit. Pemeriksaan tidak mengirim data project atau kredensial, tidak memasang update otomatis, dan tidak memblokir pekerjaan lokal saat offline.',
       ] },
@@ -33,7 +37,7 @@ export const productGuideSectionsId: GuideSection[] = [
         ['Versi Node ditolak', 'Jalankan node --version dan gunakan versi Node.js yang memenuhi {{NODE_REQUIREMENT}}.'],
         ['Paket runtime hilang', 'Pasang ulang dengan optional dependencies aktif dan cek target paket melalui doctor.'],
         ['Port sudah dipakai', 'Gunakan --no-open, ikuti port yang dicetak, atau pilih --port yang kosong.'],
-        ['Project tidak terlihat', 'Gunakan --data-dir yang sama; setiap directory adalah workspace terpisah.'],
+        ['Project tidak terlihat', 'Gunakan phynite-lab --local untuk proyek offline lama. Jika memakai lokasi khusus, periksa profil dan --data-dir.'],
         ['Service berhenti saat startup', 'Jalankan status dan doctor lalu baca logs/<service>.log di data directory.'],
         ['Update tidak tersedia', 'Lanjutkan offline, cek npm/jaringan nanti, lalu coba lagi; notifikasi bersifat informatif.'],
       ] }, links: [{ label: 'Referensi distribusi lokal', href: '/id/guide/local-compute' }, { label: 'Pemecahan masalah dan pemulihan', href: '/id/guide/troubleshooting' }] },
@@ -62,13 +66,13 @@ export const productGuideSectionsId: GuideSection[] = [
   },
   {
     id: 'cloud-sync', group: 'Phynite Cloud', title: 'Phynite Cloud, Cloud Sync, dan compute online',
-    intro: 'Layanan Cloud adalah koneksi opsional di atas workspace lokal yang lengkap. Login tidak mengunggah project lokal atau mengganti identitas lokalnya.',
+    intro: 'Login Google membuka Research. Pemantauan bersifat opsional. Login tidak mengunggah file, memulai Cloud Sync, atau memindahkan proyek offline lama.',
     blocks: [
       { title: 'Lokal, Cloud Sync, dan compute cloud', visuals: [{ kind: 'screenshot', src: '/docs/guide/cloud-account-desktop-dark.png', alt: 'Halaman pengaturan akun Phynite Cloud', caption: 'Login Cloud terpisah dari komputasi lokal.' }, { kind: 'diagram', src: '/brand/phynite-mark-light.png', alt: 'Logo koneksi Phynite Cloud', caption: 'Layanan Cloud adalah koneksi opsional di atas pekerjaan lokal.' }], table: { headings: ['Pilihan', 'Yang terjadi'], rows: [
-        ['Lokal saja', 'Project, input, hasil, dan runtime tetap di komputer yang dipilih. Login Cloud tidak diperlukan.'],
-        ['Login Cloud', 'Membuka fitur akun; project lokal tetap lokal sampai aksi project mengaktifkan sync.'],
+        ['phynite-lab --local', 'Profil offline terbuka tanpa login. Proyek, input, hasil, dan runtime tersimpan di folder profil ini.'],
+        ['Research', 'Setelah login Google, tinjau workspace dan proyek di Pengaturan → Akun sebelum mengaktifkan pemantauan. Keluar dari akun mengunci profil dan menjeda pelaporan.'],
         ['Cloud Sync', 'Diaktifkan per project setelah meninjau cakupan, ukuran, dan kuota. Revision serta artefak project yang diizinkan disinkronkan.'],
-        ['Komputasi → Phynite Cloud', 'Buka Komputasi di workspace untuk memeriksa ketersediaan. Tinjau input dan dependensi job sebelum transfer. Eksekusi cloud tidak mengubah pengaturan sinkronisasi proyek.'],
+        ['Komputasi → Phynite Cloud', 'Komputasi cloud tidak tersedia di Research. Pada profil yang memiliki akses, tinjau input dan dependensi job sebelum transfer. Eksekusi cloud tidak mengubah pengaturan sinkronisasi proyek.'],
       ] } },
       { title: 'Siklus sync dan konflik', steps: [
         'Langkah ini berlaku untuk koneksi Cloud Sync yang sudah ada di Pengaturan → Akun. Membuka profil Research yang terpisah tidak mengaktifkan Cloud Sync.',
@@ -91,7 +95,7 @@ export const productGuideSectionsId: GuideSection[] = [
       { title: 'Yang diukur Storage lokal', table: { headings: ['Dihitung', 'Di luar inventaris project'], rows: [
         ['Struktur, input, konfigurasi, hasil selesai, trajectory, dan arsip project yang terinventarisasi.', 'Metadata SQLite, file instalasi solver/runtime, log worker, cache browser, dan file lain di disk.'],
         ['State intermediate yang dipertahankan sebagai artefak project.', 'Ruang kosong sistem operasi dan data aplikasi lain.'],
-      ] }, paragraphs: ['Data directory default adalah ~/.phynite-lab. Gunakan --data-dir bila disk yang lebih besar atau terpisah lebih sesuai. Mode lokal tidak memiliki kuota tetap 10 GiB dan tidak menghapus artefak otomatis setelah tujuh hari; ruang disk kosong adalah batas praktisnya.'] },
+      ] }, paragraphs: ['Research menyimpan data di ~/.phynite-lab-research. Profil --local memakai ~/.phynite-lab. Gunakan --data-dir untuk memilih lokasi khusus. Mode lokal tidak memiliki kuota tetap 10 GiB dan tidak menghapus artefak otomatis setelah tujuh hari; ruang disk kosong adalah batas praktisnya.'] },
       { title: 'File intermediate dan wavefunction QE', bullets: [
         'Pengaturan disk_io dan state sementara dapat jauh lebih besar daripada ringkasan SCF akhir.',
         'Data wavefunction dan tmp mungkin diperlukan untuk band, DOS, fonon, workflow projected, checkpoint, atau interoperabilitas eksternal.',
@@ -100,7 +104,7 @@ export const productGuideSectionsId: GuideSection[] = [
       ], links: [{ label: 'Dokumentasi Quantum ESPRESSO', href: 'https://www.quantum-espresso.org/documentation/' }, { label: 'Dokumentasi Wannier90', href: 'https://wannier.org/documentation/' }] },
       { title: 'Ekspor, impor, dan backup', steps: [
         'Ekspor arsip project dari Pengaturan → Penyimpanan sebelum memindahkan workspace atau melakukan perubahan destruktif.',
-        'Simpan backup kedua di luar ~/.phynite-lab, termasuk input eksak, identitas/checksum potential, provenance, dan state intermediate yang diperlukan workflow lanjutan.',
+        'Simpan cadangan kedua di luar folder data aktif, termasuk input eksak, identitas/checksum potential, provenance, dan state intermediate yang diperlukan workflow lanjutan.',
         'Impor ke data directory baru terlebih dahulu dan periksa struktur, konfigurasi, hasil, serta checksum sebelum mengganti salinan kerja.',
         'Gunakan Source package untuk figur; itu tidak menggantikan arsip project atau backup runtime solver.',
       ], links: [{ label: 'Pengaturan penyimpanan', href: '/account/storage' }] },
@@ -119,7 +123,7 @@ export const productGuideSectionsId: GuideSection[] = [
         ['Material → Materials Project', 'Atur atau uji API key Materials Project.', 'Penyimpanan kredensial sistem operasi bila tersedia, atau sesi saat ini.'],
         ['Komputasi → Phynite Cloud', 'Periksa ketersediaan komputasi jarak jauh dan tinjau transfer job.', 'Akun Cloud bila tersedia.'],
         ['Privasi & sesi', 'Skill opsional untuk agen eksternal.', 'Folder skill lokal yang dipilih.'],
-        ['Akun', 'Login/logout Phynite Cloud dan sync per project.', 'Akun Cloud; data lokal tetap lokal.'],
+        ['Akun', 'Pemantauan Research atau sinkronisasi per proyek pada koneksi Cloud yang mendukungnya.', 'Akun Cloud; data lokal tetap lokal.'],
         ['Profil', 'Identitas riset yang tampil setelah login Cloud.', 'Akun Cloud.'],
         ['Pemakaian', 'Job ilmiah yang tercatat.', 'Catatan eksekusi.'],
         ['Penyimpanan / Privasi', 'Inventaris project, arsip, session, dan batas data lokal.', 'Workspace lokal dan browser.'],
@@ -130,7 +134,7 @@ export const productGuideSectionsId: GuideSection[] = [
         'Perubahan keyboard berlaku untuk binding aplikasi yang didukung pada browser ini. Shortcut browser dan sistem operasi dapat tetap mengambil alih.',
       ] },
       { title: 'Profil dan visibilitas login', paragraphs: [
-        'Workspace lokal tanpa login Cloud tidak menampilkan user profile. Hubungkan akun Cloud sebelum membuka Profil; logout menghapus kontrol profil tetapi mempertahankan project dan identitas lokal.',
+        'Login Google membuka workspace dan profil Research. Saat Anda keluar, Research terkunci dan proyek tetap tersimpan. Workspace --local yang terpisah dapat dibuka tanpa akun Google.',
         'Kelola akun agen eksternal di agen masing-masing.',
       ] },
     ],

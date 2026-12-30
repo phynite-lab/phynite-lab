@@ -426,7 +426,7 @@ def qualify(args: argparse.Namespace) -> int:
     def start_application() -> tuple[str, str]:
         nonlocal child
         with launch_log.open("a") as log:
-            child = subprocess.Popen([node, str(launcher), "--no-open", "--port", "3000", "--data-dir", str(data)],
+            child = subprocess.Popen([node, str(launcher), "--local", "--no-open", "--port", "3000", "--data-dir", str(data)],
                                      cwd=output, env=child_env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
         deadline = time.monotonic() + 90
         while time.monotonic() < deadline:
@@ -446,7 +446,7 @@ def qualify(args: argparse.Namespace) -> int:
         if child is None:
             return
         try:
-            subprocess.run([node, str(launcher), "stop", "--data-dir", str(data)], env=child_env,
+            subprocess.run([node, str(launcher), "stop", "--local", "--data-dir", str(data)], env=child_env,
                            capture_output=True, check=True, timeout=30)
             child.wait(timeout=30)
         except (subprocess.SubprocessError, OSError):

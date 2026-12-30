@@ -11,6 +11,15 @@ npm install -g phynite-lab
 phynite-lab
 ```
 
+On first launch, choose **Continue with Google** and enter the displayed code
+in the verification tab. npm installation itself needs no Phynite sign-in.
+The app restores a valid saved session on subsequent launches. Signing out
+locks Research and keeps your files. Signing in starts no sync or monitoring.
+
+**Upgrading?** Run `phynite-lab --local` for your original workspace or to
+work offline without a login. Research opens a separate workspace and leaves
+your earlier projects, runtime installations and credentials in place.
+
 Requires Node.js 22.13 or later. Each published version ships matching native
 packages for macOS
 Apple Silicon (`darwin-arm64`), Linux ARM64
@@ -30,19 +39,27 @@ isolation before enabling manual LAMMPS runs. A blocked probe displays the
 repair needed instead of weakening OS policy. Browser opening uses `xdg-open`;
 `--no-open` also prints the local URL for manual opening.
 
-The application binds to `127.0.0.1`, opens a browser, and keeps user data in
-`~/.phynite-lab`. A busy default port is replaced with an available local port.
-Press Ctrl+C to stop the application without removing saved data.
+The terminal prints the active `127.0.0.1` URL. If the preferred port is busy,
+the launcher selects another available port. Press Ctrl+C to stop the app
+without removing saved data.
+
+| Profile | Start | Preferred port | Data directory |
+| --- | --- | --- | --- |
+| Research | `phynite-lab` or `phynite-lab --research` | 3024 | `~/.phynite-lab-research` |
+| Local | `phynite-lab --local` | 3000 | `~/.phynite-lab` |
 
 ```sh
-phynite-lab --no-open --port 3000 --data-dir /path/to/workspace
+phynite-lab --no-open --port 3024
 phynite-lab status
 phynite-lab stop
 phynite-lab doctor
 ```
 
-Use the same `--data-dir` for status, stop, and doctor when using a custom location.
-Repeating the launch command opens the existing instance for that data directory.
+Add `--local` to each command for the offline workspace. For a custom location,
+use the same `--data-dir PATH` with every command. Choose an empty directory for
+a new Research profile. The launcher refuses to open Research data with
+`--local`. Repeating the launch command reopens the running instance.
+
 No installer runs during npm installation. Keep npm optional dependencies enabled.
 Incomplete or mismatched distributions fail with an actionable error rather than
 falling back to development fixtures. `distribution.json` identifies the exact
@@ -91,9 +108,8 @@ error, execution log and any retained artifacts.
 
 ## Storage and backups
 
-The default workspace is `~/.phynite-lab`; pass `--data-dir` to use another
-location. SQLite is the metadata store and the filesystem holds project
-artifacts, runtime installations, and logs. The local Storage page measures only
+Back up each profile separately. SQLite stores metadata and the filesystem
+holds project artifacts, runtime installations and logs. The local Storage page measures only
 inventoried project artifacts. It excludes SQLite metadata, installed solvers,
 logs, and unrelated files, and local mode has no fixed 10 GB quota or automatic
 seven-day cleanup. Available disk is the practical limit, so export important
@@ -123,12 +139,9 @@ A missing runtime hides the corresponding new nodes while saved workflows
 keep their existing nodes. **Labbook** holds local discussions.
 The Labbook tab in a project opens its versioned Notes editor.
 
-Local work needs no login. To use a separate Research profile, start
-`phynite-lab --research` and choose **Continue with Google**. Its default
-directory is `~/.phynite-lab-research`. Open **Settings → Account** to review
-the destination and projects before enabling monitoring. Signing in alone
-does not share your projects. Run `phynite-lab stop --research` to stop that
-instance. Your original local profile remains available with `phynite-lab`.
+To share run metadata, open **Settings → Account → Live monitoring** in
+Research. Choose a destination and projects, then review and confirm the
+selection. Files, inputs, results and logs stay on your computer.
 
 The tour and **Settings → Privacy & session → External coding agents** offer
 optional text guides for Codex, Claude Code and Antigravity. Each selected

@@ -14,6 +14,38 @@ from a clean demo workspace, platform-specific launcher commands, update
 notices, and recovery steps. The guide's **Compute paths** topic explains how
 the local npm runtime differs from the optional hosted worker.
 
+## Launch profiles
+
+Installing with npm needs no Phynite sign-in. Starting the application opens
+Research by default. Follow the local **Web interface** URL in the terminal
+and [sign in with Google](#connect-with-google) on first launch. Later launches
+restore a valid saved session. Signing out locks Research and keeps its files.
+Sign-in alone enables neither monitoring nor project sync.
+
+| Command | Profile | UI port | Data directory |
+| --- | --- | --- | --- |
+| `phynite-lab` | Research | 3024 | `~/.phynite-lab-research` |
+| `phynite-lab --local` | Local, usable offline | 3000 | `~/.phynite-lab` |
+| `npm run dev:local` | Research development | 3025 | `~/.phynite-lab-research-dev` |
+| `npm run dev:local -- --local` | Local development | 3001 | `~/.phynite-lab-dev` |
+
+The `--research` flag remains an alias for the default. To open your previous
+local projects without signing in, use `--local`. Each profile keeps its own
+database, solver installations and credentials. To start a new Research
+profile with `--data-dir`, choose an empty directory. The launcher refuses to
+open an existing Research directory with `--local`.
+
+The packaged launcher opens a browser and selects another loopback port if
+the preferred one is busy. `--no-open` prints the address without starting a
+browser. Piped output and `NO_COLOR=1` give a plain startup line. To inspect,
+diagnose or stop Research, use `phynite-lab status`, `phynite-lab doctor` or
+`phynite-lab stop`. Add `--local` for the offline profile and repeat any
+custom `--data-dir`.
+
+For a [development checkout](../README.md#develop-and-contribute), open the
+printed URL manually. If a port is busy, pass `--port` for the UI or
+`--api-port` for the core after npm's `--` separator.
+
 ## Native builds
 
 Build the standalone app and frozen core on each exact target, using the source
@@ -45,7 +77,7 @@ scientific reference tests pass. A cross-platform dependency solve is insufficie
 
 Use Node.js >=22.13 and npm from your preferred user-managed Node installation.
 Install with `npm install -g phynite-lab`, then run `phynite-lab` in the normal
-desktop session. In the 0.1.37 interface, open **Modules → Browse**. Choose
+desktop session. After sign-in, open **Modules → Browse**. Choose
 **Quantum ESPRESSO** for DFT or **LAMMPS** for the shared LAMMPS and OVITO
 runtime. Where available, choose **Install**, review the target and disk budget,
 then **Install runtime**. Follow progress in **Modules → Runtimes**.
@@ -55,9 +87,8 @@ installation. Do not omit npm optional dependencies.
 The Linux x64 package requires glibc >=2.39. It carries its own non-setuid
 bubblewrap and libcap rather than depending on an Ubuntu package manager. Runtime
 packages pin their full native library closure. The desktop session opens
-the local app through `xdg-open`; use `phynite-lab --no-open` and the printed URL
-if no default browser is configured. Saved data stays in `~/.phynite-lab` across
-updates.
+the local app through `xdg-open`. Use `phynite-lab --no-open` and the printed URL
+if no default browser is configured. Updates preserve both profile directories.
 
 Packaged local releases check npm for a newer version in the background (at most
 once every six hours after a successful check). The web notice shows the installed
@@ -84,11 +115,11 @@ Direct testing across every Linux desktop environment is not part of this releas
 
 ## A run fails before the solver starts
 
-The npm launcher uses `~/.phynite-lab`; `npm run dev:local` uses
-`~/.phynite-lab-dev`. Runtime installations belong to the selected data directory,
-just like its projects. Do not copy a scientific environment between directories:
-its native library prefixes may refer to its installation location. Install the
+Check the [launch profile](#launch-profiles) first. Runtime installations
+belong to the selected data directory, just like its projects. Install the
 required DFT or MD/analysis runtime through **Modules** in the active profile.
+Copying a scientific environment across directories can break native library
+references to its installation location.
 DFT also requires its selected pseudopotential inputs. **Modules → Quantum
 ESPRESSO → DFT pseudopotentials** downloads the chosen SSSP Precision or
 Efficiency library from the official pinned archive and verifies its checksums
@@ -112,8 +143,8 @@ and the selected data directory's `logs/worker-*.log` for worker startup failure
 
 ## Local storage and QE intermediate state
 
-The local workspace defaults to `~/.phynite-lab` and the separate Research
-profile to `~/.phynite-lab-research`. Use `--data-dir` for a custom directory.
+Research defaults to `~/.phynite-lab-research` and `--local` to `~/.phynite-lab`.
+Use `--data-dir` for a custom directory and back up each profile separately.
 SQLite stores metadata and the filesystem holds project artifacts. The Storage page reports only inventoried project artifacts. It does
 not include SQLite metadata, solver/runtime installations, worker logs, browser
 cache, or unrelated files on the disk. Local mode has no fixed 10 GB quota and
@@ -216,8 +247,10 @@ configuring MCP or enabling monitoring.
 
 By default the assembler embeds only the public metadata from
 `config/phynite-cloud.public.json`: exactly `apiOrigin`, `region` and `clientId`.
-Use `--offline-only` to omit Cloud, or `--cloud-config PUBLIC_JSON` to select another
-reviewed public configuration. These options are mutually exclusive. The assembler
+Use `--offline-only` to omit Cloud and start that build with
+`phynite-lab --local`. Google sign-in is unavailable in this build.
+Use `--cloud-config PUBLIC_JSON` to select another reviewed public
+configuration. These options are mutually exclusive. The assembler
 never reads development `.env` files, copies the configuration file, or accepts
 credentials/client secrets. The launcher discards inherited Phynite/AWS settings
 and supplies only verified release metadata server-side. Login does not enable
@@ -225,9 +258,9 @@ Cloud Sync or upload a local project automatically.
 
 ### Connect with Google
 
-Local work needs no login. Choose **Settings → Account → Open Research
-workspace** or run `phynite-lab --research` to start a separate profile with its
-own projects, solver installations and credentials. Choose **Continue with
+Run `phynite-lab` to start Research. From the offline profile, **Settings →
+Account → Open Research workspace** opens it separately. In development,
+start the default Research preview first. Choose **Continue with
 Google** on the Research welcome screen. Enter the code shown in
 the app on the verification page at `https://phynitelab.com/auth/device` within
 five minutes. Keep the local tab open while signing in. If the browser blocks
@@ -237,16 +270,18 @@ and sign in again. In **Settings → Account → Live monitoring**, select a
 destination and projects. Choose **Review monitoring**, check the scope and
 confirm with **Enable monitoring**. This shares selected run metadata. Project
 files, inputs, outputs and logs stay local. See [monitoring permissions](../README.md#optional-research-monitoring).
-Use `phynite-lab stop --research` to stop this instance. Your default local
-profile remains available with `phynite-lab`.
+Use `phynite-lab stop` to stop Research and `phynite-lab stop --local` to
+stop the offline instance.
 
 The native core creates the PKCE verifier and nonce. It exchanges the one-time
 code directly over HTTPS and checks the token claims and the authenticated
 owner returned by the federated API. The browser never receives cloud tokens
 from the local API. The app uses the OS credential store when available and
-keeps credentials in memory otherwise. Signing out pauses sync, clears local
-credentials and requests revocation of this client's refresh token. An
-in-flight transfer may finish its current chunk before stopping. A rejected
+keeps credentials in memory otherwise. In the latter case, sign in again
+after restarting. Signing out locks Research, pauses reporting, clears local
+credentials and requests revocation of this client's refresh token. In
+eligible local profiles, signing out also pauses sync. A transfer in progress
+may finish its current chunk before stopping. A rejected
 session pauses transfers until you use **Reconnect with Google**. All local
 project files remain on this computer.
 
@@ -297,8 +332,9 @@ node scripts/smoke-local-distribution.mjs \
 ```
 
 Use `--browser-executable PATH` for a reviewed system Chromium. Browser checks cover
-local work without login, external guide installation in a disposable home,
-the separate Research welcome screen, compute budgets, legacy setup links,
+the default Research sign-in screen, blocked project reads and writes before
+sign-in, `--local` work without login, external guide installation in a
+disposable home, compute budgets, legacy setup links,
 structure bytes, project/workflow persistence, archive export/import, restart,
 desktop/mobile layouts and same-origin/Host boundaries. Solver references,
 actual Cloud behavior, AI providers and other OS/WSL2 targets
@@ -316,7 +352,7 @@ it in a URL, package, log, browser storage or project archive.
 `PHYNITE_RELEASE_VERSION` are set from validated release metadata, not inherited
 shell settings. The core/web monitor `PHYNITE_PARENT_PID` and stop if orphaned.
 All listeners bind loopback; authenticated instance control never signals a PID
-from an unverified stale file. Shutdown retains user data in `~/.phynite-lab`.
+from an unverified stale file. Shutdown retains the selected profile's data.
 Release preparation is a deliberate manual operation: assemble the exact source
 commit, run the package, browser, scientific, sandbox, and license checks, inspect
 the manifests, then publish the immutable packages in platform order. No push or

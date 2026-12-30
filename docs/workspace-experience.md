@@ -3,20 +3,31 @@
 These directions cover the 0.1.37 interface. Check `phynite-lab --version`
 if your installed menus differ.
 
-| Profile | Launcher | From a [prepared checkout](../README.md#develop-and-contribute) |
-| --- | --- | --- |
-| Local | `phynite-lab` | `npm run dev:local` |
-| Research | `phynite-lab --research` | `npm run dev:local -- --research` |
+| Profile | Command | Default port | Data directory |
+| --- | --- | --- | --- |
+| Research | `phynite-lab` | 3024 | `~/.phynite-lab-research` |
+| Local | `phynite-lab --local` | 3000 | `~/.phynite-lab` |
+| Research in a [prepared checkout](../README.md#develop-and-contribute) | `npm run dev:local` | 3025 | `~/.phynite-lab-research-dev` |
+| Local in a prepared checkout | `npm run dev:local -- --local` | 3001 | `~/.phynite-lab-dev` |
 
-Local work needs no login. **Settings → Account → Open Research workspace**
-opens a separate profile with its own projects, solver installations and
-credentials. In development, start that profile in a second terminal first.
-For Research, choose **Continue with Google** and approve the displayed code.
-Signing in leaves sharing off. Review the projects, destination and metadata
-under **Settings → Account → Live monitoring** before enabling monitoring.
-For details, see [Research monitoring](../README.md#optional-research-monitoring).
+Open the local URL printed in the terminal. The first Research launch asks
+you to **Continue with Google**. Enter the code in the verification tab.
+A valid saved session is restored on later launches. Signing out locks
+Research and preserves your projects. Signing in leaves sharing off.
+Review the projects, destination and metadata under **Settings → Account →
+Live monitoring** before enabling [monitoring](../README.md#optional-research-monitoring).
+
+Use `--local` for an earlier local workspace or offline work without a login.
+Each profile has its own projects, solver installations and credentials.
+**Settings → Account → Open Research workspace** opens the separate Research
+profile. During development, first start `npm run dev:local` in a second terminal.
+The `--research` flag remains an alias for the default.
 
 ## Find your work
+
+Click the sidebar edge to collapse it or drag to resize. Move the pointer
+to the far left of the window to reveal it temporarily. Press `[` outside
+text fields to toggle the sidebar. Settings uses the same controls.
 
 - **Projects** opens a project on Canvas. Sort by a column heading, including
   **Updated**. On a phone, **Filter and sort** also contains project creation,

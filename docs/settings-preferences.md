@@ -2,7 +2,7 @@
 
 This reference covers the 0.1.37 workspace. Use the settings sidebar or
 search to find device preferences, scientific resources, privacy controls
-and optional cloud connections. On smaller screens, open the Settings
+and sharing controls. On smaller screens, open the Settings
 navigation drawer. **Back to workspace** returns to the app.
 
 ## Find the right page
@@ -13,15 +13,15 @@ navigation drawer. **Back to workspace** returns to the app.
 | Keyboard shortcuts | Customize supported application shortcuts; restore defaults | This browser |
 | Notifications | Job/runtime alerts and optional desktop notifications in local mode; hosted notification choices on the website | Browser in local mode; account for hosted delivery settings |
 | Compute | Local CPU, RAM, parallel jobs and HPC cluster profiles. The website has separate worker controls. | Local workspace or signed-in hosted account |
-| Account | Research monitoring or optional Phynite Cloud connection and project sync | Local connection associated with the signed-in cloud account |
+| Account | Research monitoring or, in eligible local profiles, Phynite Cloud and project sync | Local connection associated with the signed-in cloud account |
 | Usage | Recorded job time and resources | Execution records |
 | Storage | Measured local artifacts and project archives in local mode; measured cloud inventory on the website | Local workspace or cloud account, clearly labeled |
 | Research profile | Phynite display identity and photo | Connected Phynite account |
 | Privacy & session | Privacy, current session and optional external agent guides | Session controls are mode-specific. Guides live in selected local skill folders. |
 
-A research profile is offered only when a Phynite account is connected. The profile page is separate from the
-profile editor. An unsigned local workspace has a stable local identity and
-connection/settings actions; it does not pretend to be a signed-in user.
+The Research profile page requires a connected Phynite account.
+The offline workspace (`phynite-lab --local`) keeps its own stable local
+identity. **Account → Open Research workspace** opens Research separately.
 
 Local Billing opens [the Phynite website](https://phynitelab.com/billing), where
 cloud purchases and invoices are managed. Installing the local application does
@@ -45,9 +45,10 @@ switching language.
 Preferences are local to the browser profile and site origin. Another computer,
 another browser, or a different localhost port may have different choices.
 Signing in or out of Phynite Cloud does not turn appearance into an account
-preference. Clearing site data resets these choices; it does not remove the
-native workspace stored in `~/.phynite-lab`. If browser storage is unavailable,
-changes remain usable for the current visit but may not survive reopening.
+preference. Clearing site data resets these choices and leaves both
+[profile directories](local-distribution.md#launch-profiles) intact. If
+browser storage is unavailable, changes remain usable for the current visit
+but may not survive reopening.
 
 ## Keyboard shortcuts
 
@@ -148,11 +149,16 @@ guides](local-ai.md) for installation paths and permissions.
 
 ## Account, sync, usage, and storage
 
-Local work needs no login. In the separate `--research` profile, choose
-**Continue with Google** at the welcome screen. Sign-in alone does not
-enable monitoring, upload projects or start sync. To share run metadata,
-open **Account → Live monitoring**, select projects and a destination,
-then review and confirm. Cloud compute is unavailable in Research mode.
+`phynite-lab` opens Research. On first launch, choose **Continue with Google**
+and complete verification. The app restores a valid saved session on later
+launches. Signing out locks Research and pauses reporting. To work offline
+without signing in, run `phynite-lab --local`. This opens the original local
+workspace and leaves Research data separate.
+
+Signing in alone does not enable monitoring, upload projects or start sync.
+To share run metadata, open **Account → Live monitoring**, select projects
+and a destination, then review and confirm. After signing out, review the
+selection again to resume reporting. Cloud compute is unavailable in Research.
 
 The legacy **Share new prompts** setting lets you review previous project
 chat permissions. Clear it and confirm the updated selection to remove
@@ -173,13 +179,13 @@ Storage shows the measured local artifact inventory and provides project archive
 available project inputs, configuration, results, provenance, and checksums;
 restricted potential assets retain license rules. Keep independent backups of
 important projects. A browser draft is a recovery aid, not the native database.
-Cloud logout stops sync and keeps local files. Account changes must not resume
+Signing out of Phynite Cloud pauses sync and keeps local files. Account changes must not resume
 another account's pending uploads. Review conflicts explicitly instead of
 silently overwriting a local or cloud revision.
 
 | Storage question | Local application | Cloud service |
 | --- | --- | --- |
-| Where data lives | `~/.phynite-lab` (or `--data-dir`), SQLite plus filesystem | Account-backed cloud project and artifact storage |
+| Where data lives | `~/.phynite-lab-research` by default, `~/.phynite-lab` for `--local`, or a custom `--data-dir`. Each uses SQLite and the filesystem. | Account-backed cloud project and artifact storage |
 | What the Storage page measures | Inventoried project artifacts and archives | Cloud inventory and account quota |
 | What is outside that measurement | Database metadata, solver/runtime installs, logs, browser cache, and other disk files | Provider-side service data and any unlisted account usage |
 | Automatic cleanup | None for local artifacts; disk space is the practical limit | Hosted retention, tombstones, and Trash rules shown by the cloud service |
@@ -211,8 +217,9 @@ coding agents**. `/local#cloud` opens Account and `/local#storage` opens
 Storage. Other `/local` bookmarks open **Settings → Compute**.
 
 If a control seems missing, confirm the app mode and current page. Native setup
-belongs to the local npm app; hosted worker pairing belongs to the website. Use
-`phynite-lab doctor` for installation checks, inspect the exact runtime/job error,
-and keep the failed log. For notification failures, check
+belongs to the local npm app. Hosted worker pairing belongs to the website.
+Run `phynite-lab doctor` for Research or `phynite-lab doctor --local` for the
+offline workspace. Include the same `--data-dir` if you set one. Inspect the
+exact runtime or job error and keep the failed log. For notification failures, check
 site permission and keep the app open. For a theme that resets, verify browser
 storage and whether the URL's origin changed.

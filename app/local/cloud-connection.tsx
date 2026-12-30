@@ -92,7 +92,7 @@ export function GoogleConnection({ configured, reconnect, welcome = false }: { c
       <span className="local-cloud-login-mark"><Cloud size={18} aria-hidden="true" /></span>
       <div>
         <h3>{reconnect ? t('Reconnect this computer', 'Hubungkan ulang komputer ini') : t('Connect this computer', 'Hubungkan komputer ini')}</h3>
-        <p>{reconnect ? t('Sign in again with the same account, then review your monitoring choices.', 'Login lagi dengan akun yang sama, lalu tinjau pilihan pemantauan Anda.') : t('You can keep working locally without an account.', 'Anda tetap bisa bekerja secara lokal tanpa akun.')}</p>
+        <p>{reconnect ? t('Sign in again with the same account, then review your monitoring choices.', 'Login lagi dengan akun yang sama, lalu tinjau pilihan pemantauan Anda.') : t('Sign in to unlock this workspace. Your files stay on this computer.', 'Login untuk membuka workspace ini. Berkas tetap di komputer Anda.')}</p>
       </div>
     </header>}
     <div className="local-settings-actions local-cloud-login-form">

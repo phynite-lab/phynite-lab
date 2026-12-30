@@ -41,13 +41,13 @@ let current, browser, activePage;
 
 function command(executable, args, settings = {}) {
   const child = spawn(executable, args, { cwd: output, stdio: ['ignore', 'pipe', 'pipe'], ...settings });
-  let text = '';
-  child.stdout.on('data', value => { text += value; }); child.stderr.on('data', value => { text += value; });
+  let text = '', stdout = '';
+  child.stdout.on('data', value => { text += value; stdout += value; }); child.stderr.on('data', value => { text += value; });
   const finished = new Promise((accept, reject) => {
     child.once('error', reject);
     child.once('exit', code => accept({ code, text }));
   });
-  return { child, finished, output: () => text };
+  return { child, finished, stdout: () => stdout };
 }
 
 async function npmExecutable() {
@@ -76,7 +76,7 @@ const cli = join(install, 'node_modules', 'phynite-lab', 'bin', 'phynite-lab.mjs
 
 async function stop() {
   if (!current) return;
-  await checked(process.execPath, [cli, 'stop', '--data-dir', current.dataDir], { env: childEnv }, 'stop');
+  await checked(process.execPath, [cli, 'stop', ...current.profileArgs], { env: childEnv }, 'stop');
   const timeout = new AbortController();
   let ended;
   try { ended = await Promise.race([current.finished, delay(15000, undefined, { signal: timeout.signal }).then(() => null)]); }
@@ -87,18 +87,27 @@ async function stop() {
   current = undefined;
 }
 
-async function start({ research = false } = {}) {
-  const directory = research ? join(output, 'research-data') : dataDir;
-  current = command(process.execPath, [cli, '--no-open', '--port', '3000', '--data-dir', directory, ...(research ? ['--research'] : [])], { env: childEnv });
-  current.dataDir = directory;
+async function start({ local = false } = {}) {
+  // The default invocation must select Research without a profile or path hint.
+  const directory = local ? dataDir : join(home, '.phynite-lab-research');
+  const profileArgs = local ? ['--local', '--data-dir', dataDir] : [];
+  current = command(process.execPath, [cli, '--no-open', ...profileArgs], { env: childEnv });
+  current.profileArgs = profileArgs;
   for (let count = 0; count < 600; count++) {
     assert.equal(current.child.exitCode, null, 'Packaged launcher stopped before readiness.');
+    let ready;
     try {
       const instance = JSON.parse(await readFile(join(directory, 'runtime', 'instance.json'), 'utf8'));
       assert.match(instance.url, /^http:\/\/127\.0\.0\.1:[0-9]+$/);
       const response = await fetch(instance.url + '/api/auth/session', { signal: AbortSignal.timeout(3000) });
-      if (response.ok) return { origin: instance.url, session: await response.json() };
+      if (response.ok) ready = { origin: instance.url, session: await response.json() };
     } catch { /* The real core and web server are still starting. */ }
+    if (ready) {
+      await expect.poll(() => current.stdout().split(/\r?\n/),
+        { message: 'Piped startup must print the active loopback URL in plain text.' })
+        .toContain(`Phynite Lab is running at ${ready.origin}`);
+      return ready;
+    }
     await delay(100);
   }
   throw new Error('Packaged application did not become ready within 60 seconds.');
@@ -144,7 +153,7 @@ async function visit(page, origin, path) {
 }
 
 async function verifyAccountEntry(page, origin, { research, configured }) {
-  for (const path of research ? ['/workspace', '/login', '/register'] : ['/login', '/register']) {
+  for (const path of research ? ['/', '/workspace', '/account/compute', '/login', '/register'] : ['/login', '/register']) {
     await page.goto(origin + path, { waitUntil: 'domcontentloaded' });
     if (research) {
       const welcome = page.locator('.v6-welcome');
@@ -319,7 +328,7 @@ try {
   assert.ok(['7f454c46', 'cffaedfe', 'feedfacf', 'cefaedfe', 'feedface', 'cafebabe', 'bebafeca'].includes(magic.toString('hex')), 'Acceptance requires a real frozen native core, never a shell/Node fixture.');
   report.checkIds.push('clean-install', 'native-core');
   report.checks.push('Offline clean-prefix npm installation; real native core; runtime PATH empty; no cloud, Python or Docker environment.');
-  const initial = await start();
+  const initial = await start({ local: true });
   assert.equal(initial.session.mode, 'local'); assert.equal(initial.session.authenticated, false);
   assert.equal(initial.session.cloud.authenticated, false);
   assert.equal(initial.session.cloud.research, false);
@@ -333,7 +342,7 @@ try {
   assert.equal(spoofed, 403, 'Loopback web server must reject an untrusted Host.');
   assert.equal((await fetch(initial.origin + '/api/phynite/v1/projects', { method: 'POST', headers: { Origin: 'https://untrusted.invalid', 'Content-Type': 'application/json' }, body: '{"name":"Must reject"}', signal: AbortSignal.timeout(5000) })).status, 403);
   report.checkIds.push('local-workspace', 'loopback-security');
-  report.checks.push('Local workspace is available without cloud sign-in; wrong Host and cross-origin mutations rejected.');
+  report.checks.push('The separate --local workspace is available without cloud sign-in. Wrong Host and cross-origin mutations rejected.');
   browser = await chromium.launch({ headless: true, ...(options['--browser-executable'] ? { executablePath: resolve(options['--browser-executable']) } : {}) });
   const desktop = await contextFor(initial.origin, { width: 1440, height: 900 });
   const page = await desktop.context.newPage();
@@ -543,7 +552,7 @@ try {
   assert.deepEqual(desktop.externalRequests, []); assert.deepEqual(mobile.externalRequests, []);
   await desktop.context.close(); await mobile.context.close();
   await stop();
-  const research = await start({ research: true });
+  const research = await start();
   assert.equal(research.session.mode, 'local');
   assert.equal(research.session.authenticated, false);
   assert.equal(research.session.cloud.authenticated, false);
@@ -554,14 +563,28 @@ try {
   const researchPage = await isolated.context.newPage();
   activePage = researchPage;
   await verifyAccountEntry(researchPage, research.origin, research.session.cloud);
-  assert.deepEqual((await api(researchPage, '/api/phynite/v1/projects')).projects, []);
+  // Use the real same-origin service, with neither session fixtures nor Google approval.
+  const locked = await researchPage.evaluate(async () => {
+    const projects = '/api/phynite/v1/projects';
+    const read = await fetch(projects, { cache: 'no-store', redirect: 'error' });
+    const write = await fetch(projects, { method: 'POST', redirect: 'error',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Must reject before sign-in' }) });
+    return [read.status, write.status];
+  });
+  assert.deepEqual(locked, [401, 401], 'Signed-out Research must reject project reads and writes.');
+  const alias = await checked(process.execPath, [cli, 'status', '--research'], { env: childEnv }, 'research-status');
+  assert.ok(alias.text.includes(research.origin), 'The --research alias must identify the default instance.');
+  const rejected = await command(process.execPath,
+    [cli, '--no-open', '--local', '--data-dir', join(home, '.phynite-lab-research')],
+    { env: childEnv, timeout: 15000 }).finished;
+  assert.ok(rejected.code > 0, 'The local profile must refuse to open an existing Research directory.');
   assert.deepEqual(isolated.externalRequests, []);
   assert.deepEqual(isolated.unexpectedWrites, []);
   await isolated.context.close();
   await stop();
-  report.checkIds.push('research-workspace');
-  report.checks.push('Login and registration point to a separate Research workspace. It starts empty, gates access to the Research UI on Google sign-in when configured and makes no external browser requests.');
-  const restarted = await start();
+  report.checkIds.push('research-workspace', 'default-research-login');
+  report.checks.push('Default launch prints the active URL and opens a separate Research profile. Signed-out users see the welcome screen on launch, settings, login and registration. Project reads and writes return 401. No Google approval or external browser requests.');
+  const restarted = await start({ local: true });
   assert.equal(restarted.session.cloud.research, false);
   assert.equal(restarted.session.user.id, owner, 'Workspace identity must survive restart.');
   const fresh = await contextFor(restarted.origin, { width: 1440, height: 900 });

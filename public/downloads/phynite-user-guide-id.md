@@ -56,7 +56,11 @@ Ikuti checklist ini sekali sebelum memulai studi besar. Panduan memisahkan aplik
 
 Gunakan Node.js >=22.13.0 dan paket native yang saat ini didukung. macOS Apple Silicon dan Linux ARM64/x64 tersedia; Linux memerlukan glibc >=2.39. Pada Windows, gunakan lingkungan Linux x64 di dalam WSL2. Baca bukti rilis untuk platform yang benar-benar diuji.
 
-Biarkan optional dependencies npm aktif. npm memasang aplikasi dan core native yang cocok; solver ilmiah DFT dan MD dipasang pada langkah berikutnya. Aplikasi lokal publik tidak membutuhkan Docker, Python global, checkout source, atau login Phynite.
+Biarkan dependensi opsional npm aktif agar core native yang sesuai ikut terpasang. Pasang solver DFT dan MD secara terpisah. Docker, Python global, dan kode sumber tidak diperlukan.
+
+Jalankan phynite-lab untuk membuka Research. Pilih Lanjutkan dengan Google dan setujui kode yang ditampilkan dalam lima menit. Saat pertama kali masuk, tur pengenalan muncul setelah login. Anda dapat melewatinya atau memilih panduan untuk agen eksternal.
+
+Profil utama memakai ~/.phynite-lab-research di port 3024. Perintah phynite-lab --research adalah aliasnya. Jalankan phynite-lab --local untuk membuka workspace offline lama tanpa login. Profil ini memakai ~/.phynite-lab di port 3000.
 
 ```text
 node --version
@@ -64,7 +68,7 @@ npm install -g phynite-lab@latest
 phynite-lab
 ```
 
-> Biarkan terminal ini berjalan. Browser adalah antarmuka; launcher menjalankan layanan lokal. Ikuti URL loopback aktual yang dicetak launcher bila port 3000 sudah terpakai.
+> Biarkan terminal tetap berjalan. Jika port terpakai, buka URL loopback yang ditampilkan launcher.
 
 - [Metadata paket npm saat ini](<https://www.npmjs.com/package/phynite-lab>)
 - [Source rilis dan bukti pengujian](<https://github.com/phynite-lab/phynite-lab/releases>)
@@ -73,13 +77,13 @@ phynite-lab
 
 ### 2. Kenali workspace
 
-![Workspace lokal tanpa login](<https://phynitelab.com/docs/guide/onboarding-workspace-desktop-light.png>)
+![Daftar proyek di profil offline](<https://phynitelab.com/docs/guide/onboarding-workspace-desktop-light.png>)
 
-Workspace demo lokal nyata. Mulai dengan New project; login Cloud opsional.
+Contoh ini menampilkan profil --local. Research memerlukan login Google sebelum tur pengenalan dan workspace terbuka.
 
 1. Buka Workspace lalu pilih New project. Namai studi berdasarkan pertanyaan atau material, misalnya Silicon ground state.
 2. Buka project. Canvas menghubungkan modul ilmiah; membuka modul menampilkan editornya. Simpan satu studi yang koheren dalam satu project dan beri nama jelas pada varian material.
-3. Gunakan Pengaturan untuk mengonfigurasi komputer ini. Workspace lokal tanpa login Cloud tidak memiliki profil Cloud.
+3. Login tidak mengunggah proyek, mengaktifkan Cloud Sync, atau memulai pemantauan. Buka Pengaturan → Akun untuk meninjau pilihan pemantauan. Saat Anda keluar, Research terkunci dan pekerjaan tetap tersimpan.
 
 - [Kenali alat dan ikon](<#tools-reference>)
 - [Project dan catatan kalkulasi](<#project>)
@@ -94,7 +98,7 @@ Workspace demo lokal nyata. Mulai dengan New project; login Cloud opsional.
 4. Untuk DFT, instal pustaka SSSP Precision atau Efficiency yang dipilih secara eksplisit di Modul → Quantum ESPRESSO → Pseudopotential DFT, atau sediakan file UPF eksak yang diperlukan input. Untuk MD, pilih force field yang kompatibel dan verifikasi pemetaan elemen, lisensi, serta sumber model.
 5. Di Pengaturan → Komputasi, tetapkan alokasi CPU, RAM, dan jumlah job paralel yang kecil untuk latihan pertama. Di sini Anda juga bisa mengelola profil kluster HPC. Sisakan ruang bagi sistem operasi dan file sementara. Core lebih banyak tidak menjamin eksekusi lebih cepat.
 
-> Runtime mengikuti --data-dir terpilih. Menginstal di ~/.phynite-lab-dev tidak memasangnya di ~/.phynite-lab. Buka workspace yang benar alih-alih menyalin lingkungan native antarpath.
+> Setiap profil dan folder khusus --data-dir memiliki runtime sendiri. Periksa folder aktif sebelum memasang solver. Buka kembali profil yang sesuai tanpa menyalin lingkungan native.
 
 <a id="docs-getting-started-4"></a>
 
@@ -147,7 +151,7 @@ Project menampung satu studi material: struktur, pengaturan kalkulasi, riwayat e
 
 Diagram konsep: simpan setiap tahap; proses selesai tetap memerlukan pemeriksaan ilmiah.
 
-1. Buka aplikasi lokal tanpa login, atau masuk saat memakai website hosted. Workspace menampilkan project dan alat riset; identitas lokal terpisah dari login Phynite Cloud opsional.
+1. Jalankan phynite-lab dan pilih Lanjutkan dengan Google. Login terlebih dahulu untuk membuka tur pengenalan dan workspace. Gunakan phynite-lab --local untuk membuka workspace offline lama.
 2. Pilih Project baru, beri nama yang menjelaskan studi, lalu buka project tersebut. Project juga dapat dibuat dari panel Project di DFT Lab.
 3. Impor struktur, bangun sel, atau ambil dari Materials Project. Periksa satuan, vektor kisi, spesies, dan jumlah atom.
 4. Periksa geometri ruang nyata. Tentukan arah periodik untuk tampilan dan tambahkan vakum secara eksplisit bila model slab, kawat, atau molekul membutuhkannya.
@@ -192,15 +196,15 @@ Diagram konsep: simpan setiap tahap; proses selesai tetap memerlukan pemeriksaan
 
 ## Instal, perbarui, dan diagnosis aplikasi npm
 
-Aplikasi npm publik adalah jalur local-first untuk menjalankan workspace, DFT, MD, dan analisis native di komputer Anda. Login Phynite, Docker, checkout source, dan Python global tidak diperlukan.
+Aplikasi npm menjalankan DFT, MD, dan analisis di komputer Anda. Profil utama Research memerlukan login Google. Gunakan phynite-lab --local untuk profil offline yang terpisah. Kedua profil dapat berjalan tanpa Docker, kode sumber, atau Python global.
 
 <a id="docs-npm-local-app-1"></a>
 
 ### Instal dan jalankan
 
-![Workspace lokal tanpa login](<https://phynitelab.com/docs/guide/onboarding-workspace-desktop-light.png>)
+![Daftar proyek di profil offline](<https://phynitelab.com/docs/guide/onboarding-workspace-desktop-light.png>)
 
-Workspace demo lokal nyata. Mulai dengan New project; login Cloud opsional.
+Contoh ini menampilkan profil --local. Research memerlukan login Google sebelum tur pengenalan dan workspace terbuka.
 
 ![Logo Phynite Lab](<https://phynitelab.com/brand/phynite-mark-dark.png>)
 
@@ -210,7 +214,13 @@ Panduan ini membahas phynite-lab@0.1.37. Gunakan Node.js dengan versi yang memen
 
 Pastikan optional dependencies npm tidak dinonaktifkan. Jika paket dipasang dengan --omit=optional atau paket platform dihapus, launcher menampilkan error runtime yang hilang dan tidak diam-diam memakai fixture development.
 
-Launcher mengikat layanan ke loopback, membuka browser, dan menyimpan workspace lokal di ~/.phynite-lab. Project serta runtime pengguna berada di luar direktori instalasi npm.
+Jalankan phynite-lab untuk membuka Research di port loopback 3024. Perintah phynite-lab --research adalah alias untuk profil yang sama di ~/.phynite-lab-research.
+
+Pilih Lanjutkan dengan Google. Biarkan tab lokal tetap terbuka dan setujui kode yang ditampilkan dalam lima menit. Setelah login pertama, tur pengenalan menjelaskan workspace dan menawarkan panduan opsional untuk agen eksternal.
+
+Login tidak mengunggah proyek, mengaktifkan Cloud Sync, atau memulai pemantauan. Saat Anda keluar, Research terkunci sampai Anda login kembali dengan akun yang sama. Data tetap tersimpan di komputer.
+
+Jalankan phynite-lab --local untuk membuka profil offline lama di port loopback 3000. Proyek dan instalasi solver tetap di ~/.phynite-lab, terpisah dari Research. Kedua profil tidak saling mengimpor data secara otomatis.
 
 ```text
 npm install -g phynite-lab@latest
@@ -238,13 +248,15 @@ Perintah biasa menjalankan service di foreground. --no-open mencetak URL loopbac
 
 status melaporkan instance sehat untuk data directory tersebut. stop meminta instance workspace berhenti dengan tertib. doctor memeriksa identitas distribusi, kesiapan service, path data, dan diagnosis startup. Menjalankan workspace yang sama lagi memakai instance sehat yang ada, bukan membuat duplikat.
 
-Untuk pemantauan opsional di Research, jalankan phynite-lab --research, lanjutkan dengan Google, lalu buka Pengaturan → Akun. Pilih workspace dan proyek. Tinjau data yang akan dibagikan sebelum mengonfirmasi. Pemasangan skill tidak mengaktifkan pemantauan.
+Untuk profil offline, tambahkan --local pada setiap perintah, misalnya phynite-lab status --local. Gunakan --data-dir yang sama jika memilih lokasi khusus. Gunakan folder kosong untuk profil Research baru. Folder Research tidak dapat dibuka dengan --local.
+
+Untuk mengaktifkan pemantauan opsional, buka Pengaturan → Akun → Pemantauan langsung di Research. Pilih workspace tujuan dan proyek. Tinjau metadata yang dibagikan, lalu konfirmasi pilihan. Pemasangan skill tidak mengaktifkan pemantauan.
 
 ```text
-phynite-lab --no-open --port 3000 --data-dir /path/to/workspace
-phynite-lab status --data-dir /path/to/workspace
-phynite-lab doctor --data-dir /path/to/workspace
-phynite-lab stop --data-dir /path/to/workspace
+phynite-lab status
+phynite-lab doctor
+phynite-lab stop
+phynite-lab --local --no-open --port 3000 --data-dir /path/to/workspace
 ```
 
 <a id="docs-npm-local-app-4"></a>
@@ -256,7 +268,7 @@ Aplikasi lokal dapat menampilkan notifikasi update setelah memeriksa https://reg
 1. Selesaikan atau batalkan job aktif lalu hentikan instance.
 2. Jalankan perintah update npm dari instalasi Node yang sama dengan pemilik paket global.
 3. Buka kembali aplikasi dan periksa kesiapan solver di Modul → Runtimes.
-4. Jika startup gagal, jalankan phynite-lab doctor dan baca log di data directory; memasang ulang paket tidak menghapus ~/.phynite-lab.
+4. Jika aplikasi gagal dibuka, jalankan phynite-lab doctor untuk Research atau phynite-lab doctor --local untuk profil offline. Periksa log di folder data yang dipilih. Instalasi ulang mempertahankan kedua profil.
 
 ```text
 npm install -g phynite-lab@latest
@@ -272,7 +284,7 @@ phynite-lab --version
 | Versi Node ditolak | Jalankan node --version dan gunakan versi Node.js yang memenuhi >=22.13.0. |
 | Paket runtime hilang | Pasang ulang dengan optional dependencies aktif dan cek target paket melalui doctor. |
 | Port sudah dipakai | Gunakan --no-open, ikuti port yang dicetak, atau pilih --port yang kosong. |
-| Project tidak terlihat | Gunakan --data-dir yang sama; setiap directory adalah workspace terpisah. |
+| Project tidak terlihat | Gunakan phynite-lab --local untuk proyek offline lama. Jika memakai lokasi khusus, periksa profil dan --data-dir. |
 | Service berhenti saat startup | Jalankan status dan doctor lalu baca logs/<service>.log di data directory. |
 | Update tidak tersedia | Lanjutkan offline, cek npm/jaringan nanti, lalu coba lagi; notifikasi bersifat informatif. |
 
@@ -289,7 +301,7 @@ phynite-lab --version
 
 ## Compute npm lokal dan worker hosted
 
-Aplikasi npm lokal menjalankan DFT, MD, dan analisis melalui runtime native tanpa login Phynite atau Docker. Gunakan Modul untuk memasang solver dan Pengaturan → Komputasi untuk mengatur batas sumber daya lokal. Website hosted memakai alur worker terhubung yang berbeda, dijelaskan setelah bagian native; worker hosted bukan fallback runtime untuk aplikasi npm.
+Aplikasi npm menjalankan DFT, MD, dan analisis melalui runtime native. Login dengan Google untuk Research atau jalankan phynite-lab --local untuk bekerja offline. Pasang solver di Modul dan atur batas sumber daya di Pengaturan → Komputasi. Worker hosted memiliki alur penyiapan tersendiri.
 
 <a id="docs-local-compute-1"></a>
 
@@ -309,9 +321,11 @@ Diagram konsep: login, sync project, dan transfer job adalah pilihan terpisah.
 
 ### Aplikasi native: instal dan buka
 
-Gunakan Node.js 22.13 atau lebih baru. Launcher membuka browser pada loopback dan menyimpan database, project, artefak, runtime, serta log di ~/.phynite-lab. Paket publik lengkap menyertakan core native; tidak memerlukan checkout source, Python global, Docker, AWS CLI, atau akun Phynite.
+Gunakan Node.js 22.13 atau lebih baru. Paket menyertakan core native dan tidak memerlukan kode sumber, Python global, Docker, atau AWS CLI. Jalankan phynite-lab atau aliasnya phynite-lab --research untuk membuka Research di port loopback 3024. Pilih Lanjutkan dengan Google sebelum tur pengenalan dan workspace terbuka.
 
-Buka Modul → Runtimes untuk memeriksa platform dan solver terpasang. Pilih modul untuk melihat ukuran unduhan dan kebutuhan ruang disk. Instalasi awal memerlukan internet. Setelah runtime dan potensial tersedia, komputasi lokal dapat berjalan offline.
+Untuk profil offline, gunakan phynite-lab --local di port 3000. Ikuti URL yang ditampilkan jika port bawaan terpakai. Profil ini menyimpan proyek lama dan instalasi solver terpisah dari Research.
+
+Periksa platform dan solver yang terpasang di Modul → Runtimes. Buka modul untuk melihat ukuran unduhan dan kebutuhan ruang disk. Unduhan awal memerlukan internet. Setelah runtime dan potensial terpasang, profil --local bisa berjalan offline.
 
 Unduhan memakai versi serta checksum terkunci, staging, dan aktivasi atomik. Pembaruan gagal mempertahankan runtime sebelumnya. Pilih file potensial sesuai lisensi, identitas eksak, checksum, dan pemetaan unsur.
 
@@ -337,6 +351,8 @@ phynite-lab doctor
 phynite-lab stop
 ```
 
+> Untuk profil offline, tambahkan --local pada setiap perintah, misalnya phynite-lab doctor --local.
+
 <a id="docs-local-compute-4"></a>
 
 ### Kalkulasi lokal pertama: alur aman paling singkat
@@ -357,7 +373,7 @@ phynite-lab stop
 
 Data SQLite dan filesystem adalah salinan lokal utama. Gunakan Pengaturan → Penyimpanan untuk ekspor/impor arsip project dan simpan backup terpisah. Storage browser menampung draft pemulihan serta preferensi perangkat, bukan seluruh workspace native.
 
-Tampilan, bahasa, pintasan keyboard, dan pilihan notifikasi lokal tetap di browser ini. Skill eksternal opsional berupa berkas teks di komputer ini. Akun mengelola Phynite Cloud secara terpisah. Login tidak mengunggah proyek. Cloud Sync diaktifkan per proyek, dan komputasi cloud meninjau transfer input sendiri tanpa mengaktifkan sinkronisasi.
+Tampilan, bahasa, pintasan keyboard, dan notifikasi tersimpan di browser ini. Skill eksternal opsional berupa file teks di komputer ini. Login ke Research tidak mengunggah proyek, mengaktifkan Cloud Sync, atau memulai pemantauan. Saat Anda keluar, Research terkunci. Komputasi cloud memerlukan koneksi terpisah yang memiliki akses dan peninjauan input.
 
 Tagihan membuka website Phynite. Selesaikan atau batalkan job, hentikan aplikasi, perbarui dengan npm install -g phynite-lab@latest, lalu buka kembali. Pembaruan paket mempertahankan data di luar direktori instalasi.
 
@@ -365,7 +381,7 @@ Tagihan membuka website Phynite. Selesaikan atau batalkan job, hentikan aplikasi
 
 ### Penyimpanan lokal dan state Quantum ESPRESSO yang besar
 
-Workspace lokal default adalah ~/.phynite-lab; gunakan phynite-lab --data-dir /path/to/workspace bila disk lain lebih sesuai. SQLite menyimpan metadata dan filesystem menyimpan artefak project, instalasi runtime, serta log. Halaman Penyimpanan hanya mengukur artefak project yang terinventarisasi; metadata database, instalasi solver/runtime, log, dan file lain di disk tidak termasuk angka itu.
+Research memakai ~/.phynite-lab-research dan --local memakai ~/.phynite-lab. Gunakan --data-dir untuk memilih folder khusus. SQLite menyimpan metadata dan filesystem menyimpan artefak project, instalasi runtime, serta log. Halaman Penyimpanan hanya mengukur artefak project yang terinventarisasi; metadata database, instalasi solver/runtime, log, dan file lain di disk tidak termasuk angka itu.
 
 Mode lokal tidak memiliki kuota tetap 10 GiB dan tidak melakukan pembersihan otomatis tujuh hari. Batas praktisnya adalah ruang kosong pada disk yang dipilih; installer runtime dan log tetap memakai disk walau tidak masuk inventaris. Ekspor/impor arsip project dan backup terpisah wajib untuk data penting.
 
@@ -842,7 +858,7 @@ Selesaikan kalkulasi keadaan dasar kecil sebelum menjalankan studi besar. Tutori
 
 Diagram konsep: simpan setiap tahap; proses selesai tetap memerlukan pemeriksaan ilmiah.
 
-- Buka aplikasi lokal tanpa login, atau masuk ke website hosted dengan akun pemilik project.
+- Login dengan Google untuk membuka Research. Untuk proyek offline lama, jalankan phynite-lab --local.
 - Pada aplikasi npm, pasang runtime DFT dari Modul → Quantum ESPRESSO dan pertahankan CLI berjalan. Pada website hosted, hubungkan Komputer Anda melalui worker berpasangan dan pertahankan Docker aktif.
 - Siapkan struktur silikon diamond-cubic dalam CIF, POSCAR, atau format lain yang didukung. Simpan sumber serta parameter kisinya.
 - Gunakan sel primitif dua atom untuk latihan. Sel konvensional delapan atom juga valid secara fisik, tetapi energi total, vektor resiprok, dan biayanya berbeda.
@@ -1139,7 +1155,7 @@ Gunakan sistem argon kecil untuk mempelajari alur struktur, pengaturan, eksekusi
 
 ### Siapkan komputer dan struktur
 
-1. Pada aplikasi npm, buka Modul → LAMMPS untuk MD dan Modul → OVITO untuk analisis. Biarkan CLI berjalan. Pekerjaan lokal tidak memerlukan login Phynite. Website hosted memakai akun yang masuk serta worker pribadi terhubung.
+1. Pada aplikasi npm, buka Modul → LAMMPS untuk MD dan Modul → OVITO untuk analisis. Biarkan CLI berjalan. Research terbuka setelah login Google. Gunakan phynite-lab --local untuk bekerja offline. Website hosted memakai akun yang masuk serta worker pribadi terhubung.
 2. Buka MD Lab dan buat project bernama Ekuilibrasi argon.
 3. Impor atau bangun struktur argon kecil dengan kotak periodik yang sesuai secara fisik. Periksa jumlah atom, identitas unsur, koordinat, ukuran kotak, satuan, dan massa atom. XYZ dengan spesies Ar atau berkas data LAMMPS yang memuat Masses dapat dipakai; dump yang hanya berisi nomor tipe tidak punya massa untuk dinamika.
 4. Simpan berkas struktur asli serta sumbernya. Pengulangan tampilan tidak menambah atom dalam simulasi.
@@ -1317,7 +1333,7 @@ Pemasangan skill tidak mengonfigurasi MCP, memberi akses ke proyek atau eksekusi
 
 ## Phynite Cloud, Cloud Sync, dan compute online
 
-Layanan Cloud adalah koneksi opsional di atas workspace lokal yang lengkap. Login tidak mengunggah project lokal atau mengganti identitas lokalnya.
+Login Google membuka Research. Pemantauan bersifat opsional. Login tidak mengunggah file, memulai Cloud Sync, atau memindahkan proyek offline lama.
 
 <a id="docs-cloud-sync-1"></a>
 
@@ -1329,18 +1345,18 @@ Diagram konsep: login, sync project, dan transfer job adalah pilihan terpisah.
 
 | Pilihan | Yang terjadi |
 | --- | --- |
-| Lokal saja | Project, input, hasil, dan runtime tetap di komputer yang dipilih. Login Cloud tidak diperlukan. |
-| Login Cloud | Membuka fitur akun; project lokal tetap lokal sampai aksi project mengaktifkan sync. |
+| phynite-lab --local | Profil offline terbuka tanpa login. Proyek, input, hasil, dan runtime tersimpan di folder profil ini. |
+| Research | Setelah login Google, tinjau workspace dan proyek di Pengaturan → Akun sebelum mengaktifkan pemantauan. Keluar dari akun mengunci profil dan menjeda pelaporan. |
 | Cloud Sync | Diaktifkan per project setelah meninjau cakupan, ukuran, dan kuota. Revision serta artefak project yang diizinkan disinkronkan. |
-| Komputasi → Phynite Cloud | Buka Komputasi di workspace untuk memeriksa ketersediaan. Tinjau input dan dependensi job sebelum transfer. Eksekusi cloud tidak mengubah pengaturan sinkronisasi proyek. |
+| Komputasi → Phynite Cloud | Komputasi cloud tidak tersedia di Research. Pada profil yang memiliki akses, tinjau input dan dependensi job sebelum transfer. Eksekusi cloud tidak mengubah pengaturan sinkronisasi proyek. |
 
 <a id="docs-cloud-sync-2"></a>
 
 ### Siklus sync dan konflik
 
-![Login Phynite Cloud opsional](<https://phynitelab.com/docs/guide/cloud-account-desktop-light.png>)
+![Pengaturan akun di profil offline](<https://phynitelab.com/docs/guide/cloud-account-desktop-light.png>)
 
-Demo belum login. Login tidak mengaktifkan sync project.
+Login ke Research tidak mengaktifkan sinkronisasi proyek.
 
 1. Langkah ini berlaku untuk koneksi Cloud Sync yang sudah ada di Pengaturan → Akun. Membuka profil Research yang terpisah tidak mengaktifkan Cloud Sync.
 2. Buka kontrol sync project, tinjau file, ukuran, kuota, dan retensi yang ditampilkan, lalu aktifkan Cloud Sync secara eksplisit.
@@ -1374,7 +1390,7 @@ MD Cloud belum tersedia sampai service yang didukung muncul di katalog aktif. Ja
 
 ## Pengaturan, akun, profil, dan pemakaian
 
-Pengaturan memisahkan preferensi browser, compute ilmiah, dan login Phynite Cloud opsional. Pemakaian berasal dari record eksekusi nyata; pengukuran yang tidak ada tidak dibuat-buat.
+Pengaturan memisahkan preferensi browser, komputasi ilmiah, dan kontrol akun. Pemakaian berasal dari record eksekusi nyata; pengukuran yang tidak ada tidak dibuat-buat.
 
 <a id="docs-account-1"></a>
 
@@ -1390,7 +1406,7 @@ Profil baru muncul setelah autentikasi Cloud.
 | Pintasan keyboard | Binding aplikasi yang didukung dan disimpan pada browser ini. |
 | Notifikasi | Alert job/runtime lokal dan izin desktop; preferensi pengiriman hosted pada website. |
 | Komputasi | Batas CPU, RAM, job paralel lokal, dan profil kluster HPC. Website hosted mengelola worker dan pengaturan komputasi akun. |
-| Akun | Login/logout Phynite Cloud opsional dan sync per project. |
+| Akun | Pemantauan Research dan keluar dari akun, atau sinkronisasi per proyek pada koneksi Cloud yang mendukungnya. |
 | Pemakaian / Penyimpanan | Pengukuran job / arsip project dan inventaris penyimpanan. |
 | Profil riset / Privasi & sesi | Identitas Phynite terhubung / privasi serta sesi sesuai mode. |
 
@@ -1400,13 +1416,13 @@ Profil baru muncul setelah autentikasi Cloud.
 
 Pengaturan memakai satu sidebar kategori dan pencarian. Pada mobile, tutup panel navigasi dengan Escape atau ketuk area di luar panel. Menu akun mendukung navigasi keyboard. Bookmark Runtime lokal & cloud lama diarahkan ke kategori yang sesuai.
 
-Workspace lokal yang belum login menampilkan aksi pengaturan serta koneksi tanpa profil pengguna palsu. Setelah akun Phynite terhubung, Profil membuka halaman profil tersendiri dengan aksi Edit profil.
+Profil offline --local memiliki pengaturan perangkat. Di Research, login dengan Google untuk membuka workspace dan mengedit profil. Saat Anda keluar, Research terkunci dan proyek tetap tersimpan.
 
 <a id="docs-account-3"></a>
 
 ### Mengedit profil riset terhubung
 
-1. Hubungkan akun Phynite Cloud sebelum membuka Profil; project lokal tetap tersedia tanpa login itu.
+1. Jalankan phynite-lab, login dengan Google, lalu buka Profil riset.
 2. Pilih Edit profil lalu isi nama tampilan, institusi, peran, dan bidang riset.
 3. Pilih foto JPG, PNG, atau WebP hingga 20 MB. Crop, perbesar, dan putar foto; browser menyimpan gambar 256 piksel terkompresi.
 4. Periksa preview lalu Simpan profil. Penghapusan foto berlaku setelah disimpan. Draft akun yang belum disimpan memerlukan keputusan sebelum navigasi.
@@ -1414,15 +1430,15 @@ Workspace lokal yang belum login menampilkan aksi pengaturan serta koneksi tanpa
 
 <a id="docs-account-4"></a>
 
-### Menentukan username login cloud
+### Login ke Research dengan Google
 
-1. Buat akun Phynite Cloud dengan email lalu verifikasi email, ketika pendaftaran tersedia.
-2. Buka editor profil riset. Nama tampilan boleh mengandung spasi dan tidak harus unik.
-3. Pada Username, masukkan 3–30 karakter dengan awalan huruf atau angka. Huruf, angka, titik, tanda hubung, dan garis bawah didukung; nama yang dicadangkan tidak dapat dipakai.
-4. Pilih Simpan username. Aksi ini terpisah dari menyimpan identitas riset; keunikan diperiksa tanpa membedakan huruf besar dan kecil.
-5. Saat login berikutnya, gunakan username atau email dengan password sama. Username lama berhenti berlaku setelah diganti dan dapat tersedia bagi akun lain. Pemulihan memakai email terverifikasi.
+1. Jalankan phynite-lab dan pilih Lanjutkan dengan Google. Biarkan tab lokal tetap terbuka. Jika halaman verifikasi belum muncul, pilih Buka browser.
+2. Konfirmasi kode perangkat yang ditampilkan di phynitelab.com dalam lima menit. Jika diminta, selesaikan penyiapan akun lalu login kembali.
+3. Saat pertama kali masuk, ikuti atau lewati tur pengenalan. Login tidak mengunggah proyek, mengaktifkan Cloud Sync, atau membagikan status run.
+4. Untuk pemantauan opsional, pilih workspace dan proyek melalui Pengaturan → Akun → Pemantauan langsung. Tinjau dan konfirmasi pilihan Anda.
+5. Keluar dari akun untuk mengunci Research dan menjeda pelaporan. Login kembali dengan akun Google yang sama untuk membukanya.
 
-> Username tidak membuat akun lain, membagikan project, atau mengubah email. Pekerjaan lokal native tidak memerlukan username login.
+> Rahasiakan kode perangkat. Buka proyek offline lama dengan phynite-lab --local.
 
 <a id="docs-account-5"></a>
 
@@ -1513,7 +1529,7 @@ Diagram konsep: inventaris project hanya sebagian penggunaan disk.
 
 ### Cakupan penyimpanan lokal
 
-Workspace lokal default adalah ~/.phynite-lab dan dapat dipindahkan dengan phynite-lab --data-dir /path/to/workspace. SQLite menyimpan metadata, sedangkan filesystem menyimpan artefak project, instalasi runtime, dan log. Pengaturan → Penyimpanan hanya mengukur artefak project yang terinventarisasi; metadata database, instalasi solver/runtime, log, cache browser, dan file lain di disk berada di luar pengukuran.
+Research menggunakan ~/.phynite-lab-research. Profil offline yang terpisah menggunakan ~/.phynite-lab. Gunakan --data-dir untuk memilih folder khusus bagi profil tersebut. SQLite menyimpan metadata, sedangkan filesystem menyimpan artefak project, instalasi runtime, dan log. Pengaturan → Penyimpanan hanya mengukur artefak project yang terinventarisasi; metadata database, instalasi solver/runtime, log, cache browser, dan file lain di disk berada di luar pengukuran.
 
 Mode lokal dibatasi ruang kosong disk, bukan kuota hosted 10 GiB, dan artefak lokal tidak mendapat pembersihan otomatis tujuh hari. Installer runtime dan log tetap memakai disk. Ekspor/impor arsip project dan backup terpisah diperlukan untuk pekerjaan penting.
 
@@ -1604,7 +1620,7 @@ Diagram konsep: login, sync project, dan transfer job adalah pilihan terpisah.
 
 | Paket | Aksi | Efek |
 | --- | --- | --- |
-| Free | Gunakan Free | Mencakup run DFT dan MD lokal. Aplikasi npm memakai runtime native tanpa login; website hosted memakai worker pribadi terhubung. |
+| Free | Gunakan Free | Mencakup run DFT dan MD lokal. Profil --local menggunakan runtime native tanpa login. Website hosted memakai worker pribadi terhubung. |
 | Cloud | Top-up Quanta | Akun early access memakai kredit produksi terverifikasi; pengunjung publik tetap melalui waitlist. Pembayaran tidak langsung menjalankan job. |
 | Enterprise | Diskusikan kebutuhan | Membuka kontak untuk kapasitas dan ketentuan institusi. |
 
@@ -1652,7 +1668,7 @@ Storage lokal adalah disk yang tersedia untuk workspace terpilih. Storage Cloud 
 
 Diagram konsep: inventaris project hanya sebagian penggunaan disk.
 
-Data directory default adalah ~/.phynite-lab. Gunakan --data-dir bila disk yang lebih besar atau terpisah lebih sesuai. Mode lokal tidak memiliki kuota tetap 10 GiB dan tidak menghapus artefak otomatis setelah tujuh hari; ruang disk kosong adalah batas praktisnya.
+Research menyimpan data di ~/.phynite-lab-research. Profil --local memakai ~/.phynite-lab. Gunakan --data-dir untuk memilih lokasi khusus. Mode lokal tidak memiliki kuota tetap 10 GiB dan tidak menghapus artefak otomatis setelah tujuh hari; ruang disk kosong adalah batas praktisnya.
 
 | Dihitung | Di luar inventaris project |
 | --- | --- |
@@ -1680,7 +1696,7 @@ Data directory default adalah ~/.phynite-lab. Gunakan --data-dir bila disk yang 
 Ekspor project penting dan verifikasi backup terpisah.
 
 1. Ekspor arsip project dari Pengaturan → Penyimpanan sebelum memindahkan workspace atau melakukan perubahan destruktif.
-2. Simpan backup kedua di luar ~/.phynite-lab, termasuk input eksak, identitas/checksum potential, provenance, dan state intermediate yang diperlukan workflow lanjutan.
+2. Simpan cadangan kedua di luar folder data aktif, termasuk input eksak, identitas/checksum potential, provenance, dan state intermediate yang diperlukan workflow lanjutan.
 3. Impor ke data directory baru terlebih dahulu dan periksa struktur, konfigurasi, hasil, serta checksum sebelum mengganti salinan kerja.
 4. Gunakan Source package untuk figur; itu tidak menggantikan arsip project atau backup runtime solver.
 
@@ -1716,7 +1732,7 @@ Preferensi perangkat terpisah dari pengaturan akun Cloud.
 | Material → Materials Project | Atur atau uji API key Materials Project. | Penyimpanan kredensial sistem operasi bila tersedia, atau sesi saat ini. |
 | Komputasi → Phynite Cloud | Periksa ketersediaan komputasi jarak jauh dan tinjau transfer job. | Akun Cloud bila tersedia. |
 | Privasi & sesi | Skill opsional untuk agen eksternal. | Folder skill lokal yang dipilih. |
-| Akun | Login/logout Phynite Cloud dan sync per project. | Akun Cloud; data lokal tetap lokal. |
+| Akun | Pemantauan Research atau sinkronisasi per proyek pada koneksi Cloud yang mendukungnya. | Akun Cloud; data lokal tetap lokal. |
 | Profil | Identitas riset yang tampil setelah login Cloud. | Akun Cloud. |
 | Pemakaian | Job ilmiah yang tercatat. | Catatan eksekusi. |
 | Penyimpanan / Privasi | Inventaris project, arsip, session, dan batas data lokal. | Workspace lokal dan browser. |
@@ -1735,7 +1751,7 @@ Perubahan keyboard berlaku untuk binding aplikasi yang didukung pada browser ini
 
 ### Profil dan visibilitas login
 
-Workspace lokal tanpa login Cloud tidak menampilkan user profile. Hubungkan akun Cloud sebelum membuka Profil; logout menghapus kontrol profil tetapi mempertahankan project dan identitas lokal.
+Login Google membuka workspace dan profil Research. Saat Anda keluar, Research terkunci dan proyek tetap tersimpan. Workspace --local yang terpisah dapat dibuka tanpa akun Google.
 
 Kelola akun agen eksternal di agen masing-masing.
 
@@ -2367,8 +2383,8 @@ Status Completed berarti proses dan persistence yang diwajibkan selesai; itu bel
 
 ### Urutan pemulihan launcher
 
-1. Jalankan phynite-lab status dengan --data-dir yang sama saat aplikasi dijalankan.
-2. Jalankan phynite-lab doctor dan catat diagnosis distribusi, port, runtime, dan path data.
+1. Jalankan phynite-lab status untuk Research atau phynite-lab status --local untuk profil offline. Jika memakai folder khusus, gunakan --data-dir yang sama pada semua perintah.
+2. Jalankan doctor untuk profil dan folder yang sama. Catat informasi distribusi, port, runtime, dan lokasi data.
 3. Baca log service serta worker terbaru di data directory terpilih.
 4. Jika instance sehat, buka origin loopback yang dicetak dan jangan membuat workspace baru.
 5. Jika aktivasi update atau runtime gagal, pertahankan runtime aktif sebelumnya, perbaiki penyebabnya, lalu coba lagi dari halaman Modul yang sesuai.
@@ -2434,15 +2450,16 @@ Diagram konsep: periksa tahap pertama yang gagal sebelum mencoba lagi.
 
 | Gejala | Pemulihan |
 | --- | --- |
-| Service lokal berhenti saat startup | Jalankan status dan doctor dengan --data-dir yang sama. Baca log startup yang dicetak atau disimpan di data directory; jangan membuat workspace kedua dengan mengganti path. |
-| Browser tidak terbuka | Gunakan --no-open dan buka URL loopback eksak yang dicetak launcher. Port 3000 mungkin diganti port yang tersedia. |
+| Layanan lokal berhenti saat dijalankan | Jalankan status dan doctor untuk profil yang sama. Tambahkan --local untuk profil offline dan sertakan kembali --data-dir jika memakai folder khusus. Periksa log di folder tersebut. |
+| Browser tidak terbuka | Gunakan --no-open lalu buka URL loopback yang ditampilkan. Launcher dapat memilih port kosong jika port 3024 untuk Research atau 3000 untuk --local terpakai. |
+| Login Google tidak tersedia | Gunakan versi yang mendukung Research. Untuk bekerja offline, jalankan phynite-lab --local. Perintah ini tidak dapat membuka folder Research. |
 | Perintah kedua menunjukkan instance yang sudah ada | Gunakan URL yang dilaporkan atau hentikan instance dengan tertib sebelum memulai data directory berbeda. |
-| Project tampak kosong | Periksa --data-dir awal, status, dan identitas workspace. Memasang ulang npm tidak mengambil data dari directory lain. |
+| Daftar proyek kosong | Research memiliki profil tersendiri. Jalankan phynite-lab --local untuk membuka proyek offline lama. Periksa --data-dir sebelumnya jika memakai folder khusus. |
 
 ```text
-phynite-lab status --data-dir ~/.phynite-lab
-phynite-lab doctor --data-dir ~/.phynite-lab
-phynite-lab --no-open --port 3000 --data-dir ~/.phynite-lab
+phynite-lab status
+phynite-lab doctor
+phynite-lab --no-open
 ```
 
 <a id="docs-local-troubleshooting-2"></a>
@@ -2526,7 +2543,7 @@ Diagram konsep: periksa tahap pertama yang gagal sebelum mencoba lagi.
 | --- | --- | --- |
 | Project baru belum aktif | Pemuatan Workspace akun. | Tunggu atau muat ulang pada error cloud; jangan hapus edit yang belum tersinkron. |
 | Impor struktur gagal | Parser atau geometri. | Format, encoding, kisi, koordinat, dan okupansi. |
-| Run langsung ditolak | Validasi submit. | Pesan field, status runtime/isolasi lokal, batas resource, serta metode; autentikasi cloud hanya untuk aksi cloud. |
+| Run langsung ditolak | Validasi submit. | Periksa pesan kolom input, status runtime dan isolasi lokal, batas sumber daya, metode, serta izin akun yang diperlukan. |
 | Run tetap Queued | Worker atau dependensi. | Tujuan, heartbeat personal, kapasitas shared, dan pendahulu. |
 | Worker mulai tetapi QE keluar | Runtime atau input ilmiah. | Error solver pertama, pseudopotensial, spesies, sintaks, memori, dan disk. |
 | SCF tidak stabil | Self-consistency. | Geometri, okupansi, magnetisme, mixing, toleransi, dan keadaan hampir degenerat. |

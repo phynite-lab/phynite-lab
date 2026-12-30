@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { OpenResearch, ResearchMonitor } from './research-monitor';
 import { CloudSync, GoogleConnection, type Connection, type Project, type SyncInventory } from './cloud-connection';
 import { useSession } from '../use-session';
-import { notifySessionChange, subscribeToSession } from '../auth-client';
+import { notifySessionChange, signOut, subscribeToSession } from '../auth-client';
 import { useSettingsAnchor } from '../use-settings-anchor';
 import { useLocale } from '../locale-provider';
 import { SettingsRow, SettingsSection } from '@/components/SettingsPage';
@@ -129,7 +129,16 @@ export function LocalSettings({ section }: { section: 'cloud-compute' | 'account
   }, [cloudPrepared]);
   const act = async (path: string, method = 'POST', body?: unknown) => {
     setBusy(true); setError(''); setMessage('');
-    try { await localRequest(path, method, body); if (path === 'cloud/logout' || path === 'cloud/google/access') notifySessionChange(); await refresh(); if (path !== 'cloud/google/access') setMessage(t('Changes saved on this computer.', 'Perubahan disimpan di komputer ini.')); }
+    try {
+      if (path === 'cloud/logout') {
+        await signOut({ mode: 'local', accountId: connection.accountId });
+        return;
+      }
+      await localRequest(path, method, body);
+      if (path === 'cloud/google/access') notifySessionChange();
+      await refresh();
+      if (path !== 'cloud/google/access') setMessage(t('Changes saved on this computer.', 'Perubahan disimpan di komputer ini.'));
+    }
     catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); if (path === 'cloud/google/access') notifySessionChange(); }
     finally { setBusy(false); }
   };
@@ -231,8 +240,8 @@ export function LocalSettings({ section }: { section: 'cloud-compute' | 'account
     {section === 'account' && <SettingsSection id="cloud" title="Phynite Cloud" description={t('Signing in keeps your projects local. Choose what to monitor in Research.', 'Setelah login, proyek Anda tetap lokal. Pilih yang ingin dipantau di Research.')}>
       {connection.configured === false && <p className="settings-group-content">{t('Cloud connection is not configured in this build.', 'Koneksi cloud belum dikonfigurasi pada build ini.')}</p>}
       {connection.authenticated ? <>
-        <SettingsRow title={connection.account ?? t('Connected', 'Terhubung')} description={connection.research ? t('Signing out pauses updates. Stop sharing to remove items.', 'Keluar menjeda pembaruan. Berhenti berbagi untuk menghapus item.') : t('Signing out pauses sync and keeps local data.', 'Keluar menjeda sinkronisasi dan menyimpan data lokal.')}>
-            <button className="lab-button" disabled={busy} onClick={() => void act('cloud/logout', 'POST', { accountId: connection.accountId })}>{t('Sign out of cloud', 'Keluar dari cloud')}</button>
+        <SettingsRow title={connection.account ?? t('Connected', 'Terhubung')} description={connection.research ? t('Signing out locks this workspace and pauses monitoring. Your projects stay on this computer.', 'Keluar akan mengunci workspace dan menjeda pemantauan. Proyek tetap di komputer ini.') : t('Signing out pauses sync and keeps local data.', 'Keluar menjeda sinkronisasi dan menyimpan data lokal.')}>
+            <button className="lab-button" disabled={busy} onClick={() => void act('cloud/logout')}>{connection.research ? t('Sign out', 'Keluar') : t('Sign out of cloud', 'Keluar dari cloud')}</button>
         </SettingsRow>
         {!connection.persistent && <p className="settings-group-content">{t('Sign in again after restarting this app. Secure credential storage is unavailable.', 'Login lagi setelah aplikasi dimulai ulang. Penyimpanan kredensial aman tidak tersedia.')}</p>}
         {connection.research && connection.accountId && <ResearchMonitor key={connection.accountId}

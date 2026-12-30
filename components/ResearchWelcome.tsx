@@ -14,7 +14,7 @@ export function ResearchWelcome({ cloud }: { cloud: NonNullable<PhyniteSession['
     <BrandLockup />
     <p>{t('Your research, on this computer.', 'Riset Anda, di komputer ini.')}</p>
     {cloud.configured ? <GoogleConnection configured reconnect={cloud.reconnectRequired} welcome /> :
-      <p role="alert">{t('Google sign-in is unavailable in this build. Start phynite-lab without --research to work locally.', 'Login Google tidak tersedia. Jalankan phynite-lab tanpa --research untuk bekerja lokal.')}</p>}
+      <p role="alert">{t('Google sign-in is unavailable in this build. Install the official Phynite Lab package to continue.', 'Login Google tidak tersedia di versi ini. Pasang paket resmi Phynite Lab untuk melanjutkan.')}</p>}
     <footer>{['terms', 'privacy', 'contact'].map((page, index) =>
       <a key={page} href={'https://phynitelab.com/' + page} target="_blank" rel="noopener noreferrer">{[t('Terms','Ketentuan'), t('Privacy','Privasi'), t('Contact','Kontak')][index]}</a>)}</footer>
   </main>;

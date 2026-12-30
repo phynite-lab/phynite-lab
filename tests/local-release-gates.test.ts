@@ -140,8 +140,8 @@ test('complete synthetic schema validates offline and publisher defaults to a ve
   } finally { await rm(root, { recursive: true }); }
 });
 
-test('external guide installation and local provider compatibility require distinct smoke checks', async () => {
-  for (const missing of ['external-agent-skills', 'local-ai-provider-connections']) {
+test('login, external guide installation and local provider compatibility each require smoke evidence', async () => {
+  for (const missing of ['default-research-login', 'external-agent-skills', 'local-ai-provider-connections']) {
     const root = await fixture();
     try {
       await editReport(root, 'darwin-arm64', 'smoke', value => {

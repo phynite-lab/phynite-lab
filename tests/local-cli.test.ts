@@ -53,14 +53,15 @@ writeFileSync(dir + '/core-service.json', JSON.stringify({ token, origin: 'http:
 appendFileSync(dir + '/core-starts', 'start\\n');
 writeFileSync(dir + '/core-cloud-config.json', JSON.stringify({ apiOrigin: process.env.PHYNITE_CLOUD_API_URL ?? null, region: process.env.PHYNITE_CLOUD_AWS_REGION ?? null, clientId: process.env.PHYNITE_CLOUD_COGNITO_CLIENT_ID ?? null }));
 writeFileSync(dir + '/core-feature-flags.json', JSON.stringify({ notes: process.env.PHYNITE_PROJECT_NOTES ?? null, files: process.env.PHYNITE_CONNECTED_FILES ?? null }));
-const server = createServer((request, response) => { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(request.url === '/__local/session' ? { mode: 'local', user: { id: dir } } : { ready: true, environment: 'local' })); });
+const server = createServer((request, response) => { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(request.url === '/__local/session' ? { mode: 'local', user: { id: dir }, cloud: { research: existsSync(dir + '/research-profile-v1.json') } } : { ready: true, environment: 'local' })); });
 server.listen(port, '127.0.0.1');
 process.on('SIGTERM', () => { server.close(); competitor?.close(); });
 `);
   await chmod(executable, 0o755);
   await writeFile(join(directory, 'distribution.json'), JSON.stringify({ schemaVersion: 1, targets: { [target]: { executable: `core/${target}/phynite-core`, sha256: createHash('sha256').update(await readFile(executable)).digest('hex') } } }));
   await writeFile(join(directory, 'app', 'server.js'), `import { createServer } from 'node:http';
-const server = createServer((request, response) => { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(request.url === '/api/auth/session' ? { mode: 'local', user: { id: process.env.PHYNITE_DATA_DIR } } : { local: process.env.PHYNITE_APP_MODE === 'local', session: process.env.PHYNITE_LOCAL_SERVICE_TOKEN === 'fixture-service-session-token-with-32-characters', inheritedAws: !!process.env.AWS_SECRET_ACCESS_KEY, inheritedProvider: !!process.env.PHYNITE_AI_AUTH_TOKEN })); });
+import { existsSync } from 'node:fs';
+const server = createServer((request, response) => { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(request.url === '/api/auth/session' ? { mode: 'local', user: { id: process.env.PHYNITE_DATA_DIR }, cloud: { research: existsSync(process.env.PHYNITE_DATA_DIR + '/research-profile-v1.json') } } : { local: process.env.PHYNITE_APP_MODE === 'local', session: process.env.PHYNITE_LOCAL_SERVICE_TOKEN === 'fixture-service-session-token-with-32-characters', inheritedAws: !!process.env.AWS_SECRET_ACCESS_KEY, inheritedProvider: !!process.env.PHYNITE_AI_AUTH_TOKEN })); });
 server.listen(Number(process.env.PORT), process.env.HOST);
 process.on('SIGTERM', () => server.close());
 `);
@@ -83,7 +84,13 @@ async function waitForInstance(dataDir: string, output: () => string) {
 test('CLI accepts documented options and rejects unsupported arguments', () => {
   const options = parseArguments(['status', '--port', '4389', '--data-dir', '/tmp/custom-workspace', '--no-open'], '/home/test');
   assert.equal(options.command, 'status'); assert.equal(options.port, 4389); assert.equal(options.open, false);
-  assert.equal(parseArguments([], '/home/test').dataDir, '/home/test/.phynite-lab');
+  assert.equal(parseArguments([], '/home/test').dataDir, '/home/test/.phynite-lab-research');
+  assert.equal(options.research, true);
+  for (const command of ['start', 'stop', 'status', 'doctor']) {
+    assert.deepEqual(parseArguments([command]), parseArguments([command, '--research']));
+    assert.equal(parseArguments([command, '--local'], '/home/test').dataDir, '/home/test/.phynite-lab');
+  }
+  assert.throws(() => parseArguments(['--local', '--research']), /either/);
   for (const args of [['--port', '0'], ['--port', '3000x'], ['--data-dir'], ['--host', '0.0.0.0'], ['start', 'stop']]) assert.throws(() => parseArguments(args));
   assert.equal(distributionPlatform('linux', 'x64'), 'linux-x64');
   assert.throws(() => distributionPlatform('win32', 'x64'), /WSL2/);
@@ -92,7 +99,7 @@ test('CLI accepts documented options and rejects unsupported arguments', () => {
 test('Research opens an independent stable profile and refuses existing local data', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'phynite-research-profile-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const existing = parseArguments([], directory);
+  const existing = parseArguments(['--local'], directory);
   const research = parseArguments(['--research'], directory);
   assert.notEqual(existing.port, research.port);
   assert.notEqual(existing.dataDir, research.dataDir);
@@ -165,10 +172,13 @@ test('CLI adopts a healthy source local workspace without starting a duplicate c
     await new Promise<void>(accept => api.close(() => accept()));
     await new Promise<void>(accept => ui.close(() => accept()));
   });
-  const result = await launch(['--no-open', '--data-dir', dataDir], join(directory, 'does-not-contain-a-package')).finished;
+  const refused = await launch(['--no-open', '--data-dir', dataDir], join(directory, 'does-not-contain-a-package')).finished;
+  assert.notEqual(refused.code, 0);
+  assert.match(refused.output, /empty directory/);
+  const result = await launch(['--local', '--no-open', '--data-dir', dataDir], join(directory, 'does-not-contain-a-package')).finished;
   assert.equal(result.code, 0);
-  assert.match(result.output, /already running at/);
-  assert.match(result.output, /healthy local service/);
+  assert.match(result.output, /already running under another process/);
+  assert.ok(result.output.includes(`http://127.0.0.1:${uiPort}`));
   assert.equal(await runningResearchWorkspace(dataDir), null);
   await writeFile(join(dataDir, 'research-profile-v1.json'), JSON.stringify({ version: 1, deviceId: 'a'.repeat(32) }));
   assert.equal(await runningResearchWorkspace(dataDir), null);
@@ -320,7 +330,8 @@ test('split-package launcher uses the verified helper app and ignores inherited 
   const directory = await mkdtemp(join(tmpdir(), 'phynite-native-launch-'));
   const { packageRoot, runtimeRoot, source } = await splitFixture(directory), dataDir = join(directory, 'data');
   await writeFile(join(runtimeRoot, 'app', 'server.js'), `import { createServer } from 'node:http';
-const server = createServer((request, response) => { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(request.url === '/api/auth/session' ? { mode: 'local', user: { id: process.env.PHYNITE_DATA_DIR } } : { source: process.env.PHYNITE_RELEASE_SOURCE_COMMIT, version: process.env.PHYNITE_RELEASE_VERSION, bootstrap: process.env.PHYNITE_NATIVE_TOOLS_DIR, entry: process.env.PHYNITE_PACKAGED_WEB_ENTRY })); });
+import { existsSync } from 'node:fs';
+const server = createServer((request, response) => { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(request.url === '/api/auth/session' ? { mode: 'local', user: { id: process.env.PHYNITE_DATA_DIR }, cloud: { research: existsSync(process.env.PHYNITE_DATA_DIR + '/research-profile-v1.json') } } : { source: process.env.PHYNITE_RELEASE_SOURCE_COMMIT, version: process.env.PHYNITE_RELEASE_VERSION, bootstrap: process.env.PHYNITE_NATIVE_TOOLS_DIR, entry: process.env.PHYNITE_PACKAGED_WEB_ENTRY })); });
 server.listen(Number(process.env.PORT), process.env.HOST); process.on('SIGTERM', () => server.close());`);
   const started = launch(['--no-open', '--data-dir', dataDir], packageRoot, { PHYNITE_RELEASE_SOURCE_COMMIT: 'untrusted-source', PHYNITE_RELEASE_VERSION: 'bad-version', PHYNITE_PACKAGED_WEB_ENTRY: '/untrusted/app.js', PHYNITE_NATIVE_TOOLS_DIR: '/untrusted/tools' });
   t.after(async () => {
@@ -399,7 +410,7 @@ test('launcher retries a stolen port without accepting another workspace as read
   const instance = await waitForInstance(dataDir, started.output);
   assert.notEqual(instance.url, await readFile(join(dataDir, 'stolen-web-origin'), 'utf8'));
   const session = await (await fetch(instance.url + '/api/auth/session')).json();
-  assert.deepEqual(session, { mode: 'local', user: { id: await realpath(dataDir) } });
+  assert.deepEqual(session, { mode: 'local', user: { id: await realpath(dataDir) }, cloud: { research: true } });
   assert.equal(await readFile(join(dataDir, 'core-starts'), 'utf8'), 'start\nstart\n');
   await launch(['stop', '--data-dir', dataDir], packageRoot).finished;
   assert.equal((await started.finished).code, 0);

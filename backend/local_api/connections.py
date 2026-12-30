@@ -53,6 +53,10 @@ class DesktopConnections:
         # Never auto-resume a pre-Research connection or consume its outbox.
         # The old state file, keychain entry and snapshots remain untouched.
         self.state_path = self.root / ("research-connection.json" if self.monitor else "cloud-connection-v2.json")
+        # Set only after a successful owner-bound device handoff or restore.
+        # In particular CloudClient.resume sets account *before* verification.
+        self._research_owner: str | None = None
+        self._restoring = False
         self.resume_account: str | None = None
         self.resume_attempt = 0.0
         if self.state_path.exists():
@@ -62,6 +66,7 @@ class DesktopConnections:
                 self.resume_account = value["account"]
 
     def _expired(self) -> None:
+        self._research_owner = None
         if self.monitor:
             self.monitor.pause()
         self._save_account(None, reconnect=True)
@@ -87,12 +92,50 @@ class DesktopConnections:
             raise CloudError(403, "CLOUD_ACCESS_REQUIRED", "Cloud sync and compute are not available for this account.")
         return self.cloud, self.cloud.account
 
+    def _research_user(self) -> dict[str, Any] | None:
+        cloud, monitor, owner = self.cloud, self.monitor, self._research_owner
+        if not cloud or not monitor or not owner:
+            return None
+
+        def current() -> bool:
+            return (owner == self._research_owner == cloud.account == monitor.saved.get("account")
+                    and not self._stopping(owner))
+
+        if not current():
+            return None
+        # Monitor reports can hold the connection lock across slow network
+        # calls. Valid local sessions only need a read of the bound credential.
+        user = cloud.current_research_user(owner)
+        if not user:
+            # Refresh under the same lock as logout and resume, only when
+            # needed. A failed refresh never falls back to an expired token.
+            with self.lock:
+                if not current():
+                    return None
+                try:
+                    user = cloud.status()["user"]
+                except CloudError as exc:
+                    self._research_owner = cloud.account = None
+                    if exc.status == 401 and not self.reconnect_required:
+                        self._expired()
+                    return None
+        if not current():
+            return None
+        return {**user, "spaces": [{"id": space["id"], "name": space["name"]} for space in user["spaces"]]}
+
     def cloud_status(self) -> dict[str, Any]:
-        state = self.cloud.status() if self.cloud else {"connected": False, "accountId": None, "credentialStorage": "os-keychain" if self.vault.persistent else "session-only"}
-        if self.monitor and state.get("user"):
-            user = state["user"]
-            state["user"] = {**user, "spaces": [{"id": space["id"], "name": space["name"]} for space in user["spaces"]]}
-        return {**state, "research": self.monitor is not None, "reconnectRequired": self.reconnect_required, "configured": self.cloud is not None, "authenticated": state["connected"], "account": state.get("user", {}).get("email") if state.get("user") else state.get("accountId"), "persistent": self.vault.persistent}
+        state = {"connected": False, "accountId": None, "credentialStorage": "os-keychain" if self.vault.persistent else "session-only"}
+        if self.cloud and not self.monitor:
+            state = self.cloud.status()
+        elif self.monitor:
+            user = self._research_user()
+            if user:
+                state.update(connected=True, provider="google", accountId=user["id"], user=user)
+        return {**state, "research": self.monitor is not None, "restoring": self._restoring, "reconnectRequired": self.reconnect_required, "configured": self.cloud is not None, "authenticated": state["connected"], "account": state.get("user", {}).get("email") if state.get("user") else state.get("accountId"), "persistent": self.vault.persistent}
+
+    def require_research_login(self) -> None:
+        if self.monitor and not self._research_user():
+            raise ApiError(401, "Sign in with Google to open this Research workspace.", "RESEARCH_LOGIN_REQUIRED")
 
     def gateway_status(self) -> dict[str, Any]:
         state = self.gateway.status()
@@ -186,17 +229,26 @@ class DesktopConnections:
 
     def start(self) -> None:
         if self.thread is None:
+            # Only a matching saved profile can have a pending keychain
+            # restore. New installs should offer Google sign-in immediately.
+            self._restoring = bool(self.monitor and self.cloud and self.vault.persistent and self.resume_account
+                                   and self.monitor.saved.get("account") == self.resume_account)
             self.thread = threading.Thread(target=self._run, name="phynite-cloud-sync", daemon=True)
             self.thread.start()
 
     def _run(self) -> None:
-        while not self.closed.wait(2 if self.monitor else 5):
+        interval = 2 if self.monitor else 5
+        delay = 0 if self._restoring else interval
+        while not self.closed.wait(delay):
+            delay = interval
             try:
                 self.tick()
             except Exception:
                 # Individual project states carry safe actionable errors. Do not
                 # print endpoints, tokens, input payloads or private file paths.
                 continue
+            finally:
+                self._restoring = False
 
     def tick(self) -> None:
         with self.lock:
@@ -204,9 +256,18 @@ class DesktopConnections:
                 return
             if not self.cloud.account and self.resume_account and not self.cloud.google.current() and time.time() - self.resume_attempt >= 60:
                 self.resume_attempt = time.time()
-                self.cloud.resume(self.resume_account)
+                if self.monitor and self.monitor.saved.get("account") != self.resume_account:
+                    self._expired()
+                    return
+                self._restoring = self.monitor is not None and self.vault.persistent
+                try:
+                    self.cloud.resume(self.resume_account)
+                    if self.monitor:
+                        self._research_owner = self.cloud.account
+                finally:
+                    self._restoring = False
             if self.monitor:
-                if self.cloud.account and not self._stopping(self.cloud.account):
+                if self.cloud.account and self.cloud.account == self._research_owner and not self._stopping(self.cloud.account):
                     self.monitor.tick(self.cloud, self.cloud.account)
                 return
             if not self.cloud.account or _dashboard_only(self.cloud.status()):
@@ -389,6 +450,8 @@ class DesktopConnections:
                         self.cloud.logout()
                         raise
                 self._save_account(self.cloud.account)
+                if self.monitor:
+                    self._research_owner = self.cloud.account
             return {"status": status}
         if path == "/__local/cloud/login" and method == "POST":
             if self.monitor:
@@ -399,6 +462,7 @@ class DesktopConnections:
             self._save_account(self.cloud.account)
             return self.cloud_status()
         if path == "/__local/cloud/logout" and method == "POST":
+            self._research_owner = None
             if self.monitor:
                 self.monitor.pause()
             self.resume_account = None

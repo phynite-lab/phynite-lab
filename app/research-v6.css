@@ -145,8 +145,11 @@
 .v6-welcome .phynite-logo-mark { width:98px; }
 .v6-welcome .phynite-wordmark { font:500 38px/1 var(--font-brand); }
 .v6-welcome p { color:var(--v6-muted); margin:16px auto; max-width:360px; }
-.v6-welcome .local-cloud-login-card { margin-top:36px; }
-.v6-welcome .local-cloud-login-form { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:8px; }
+.v6-welcome .local-cloud-login-card { width:min(360px,100%); margin:20px 0 0; padding:0; background:none; border:0; border-radius:0; overflow:visible; overflow-wrap:anywhere; }
+.v6-welcome .local-cloud-login-form .lab-button:only-child { gap:9px; min-height:36px; padding:7px 22px; font-size:13px; }
+.v6-welcome .local-cloud-login-form .lab-button:only-child svg { width:16px; height:16px; stroke:none; }
+.v6-welcome .local-cloud-login-note a { text-decoration:underline; text-underline-offset:3px; }
+.v6-welcome .local-cloud-login-form { padding:0; margin:0; border:0; display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:8px; }
 .v6-welcome .local-device-code { flex-basis:100%; }
 .v6-welcome .local-device-code code { font:500 20px var(--font-code); letter-spacing:.18em; }
 .v6-welcome footer { display:flex; gap:24px; position:absolute; bottom:40px; color:var(--v6-muted); font-size:12px; }
@@ -180,6 +183,7 @@
   .research-v6 .settings-navigation :is(.settings-search, a), .research-v6 .settings-page .lab-button { min-height:44px; }
   .research-v6 .settings-main { padding:16px; }
 }
+@media (max-height:720px) { .v6-welcome:has(.local-device-code) footer { position:static; margin-top:30px; } }
 @media (max-height:600px) { .v6-welcome footer { position:static; margin-top:30px; } }
 @media (prefers-reduced-motion:no-preference) {
   .v6-tour[open], .v6-tour section, .v6-switch-menu, .v6-welcome > * { animation:v6-appear 180ms cubic-bezier(.22,1,.36,1); }

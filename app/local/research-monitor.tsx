@@ -44,7 +44,7 @@ export function OpenResearch() {
       </button>
     </SettingsRow>
     {fallback && <p className="settings-group-content" role="alert">
-      {t('Start a compatible version in a terminal.', 'Jalankan versi yang kompatibel di terminal.')} <code>phynite-lab --research</code>
+      {t('Start a compatible version in a terminal.', 'Jalankan versi yang kompatibel di terminal.')} <code>phynite-lab</code>
     </p>}
   </>;
 }

@@ -31,7 +31,7 @@ export const guideSections: GuideSection[] = [
     intro: 'A project is the container for a material study. It connects structures, calculation setups, execution records, numerical datasets, and reusable figures. Start with the physical question, then choose the calculations and comparisons that answer it.',
     blocks: [
       { title: 'Your first complete workflow', steps: [
-        'Open the local application without login, or sign in when using the hosted website. Workspace contains projects and research tools; local identity is independent from optional Phynite Cloud login.',
+        'Run phynite-lab and choose Continue with Google. Sign in before the first-run tour and workspace open. For the original offline workspace, run phynite-lab --local.',
         'In Workspace, choose New project and enter a meaningful name such as Silicon convergence or MoS2 strain study. Open the project to continue in DFT Lab.',
         'Add a structure by importing a file, building a cell, or using Materials Project. Check units, lattice vectors, species, and atom count before calculating.',
         'Inspect the real-space structure. Choose periodic directions for the physical model; add vacuum explicitly where an isolated slab, wire, or molecule needs it.',
@@ -255,7 +255,7 @@ export const guideSections: GuideSection[] = [
         ['Sync pending', 'The local copy is retained while upload retries.', 'Check network access and storage limits.'],
         ['Sync conflict', 'The remote revision differs from the one being edited.', 'Review the versions in History; avoid blindly overwriting another device.'],
       ] } },
-      { title: 'Local storage and research archives', paragraphs: ['The local workspace defaults to ~/.phynite-lab and can be moved with phynite-lab --data-dir /path/to/workspace. SQLite stores metadata while the filesystem stores project artifacts. Settings → Storage measures inventoried project artifacts only; database metadata, solver/runtime installations, logs, browser cache, and unrelated files on the disk are excluded.', 'Local mode is limited by free disk space, not a hosted 10 GiB allowance, and local artifacts do not receive an automatic seven-day cleanup. Runtime installers and logs still consume disk. Export/import project archives and keep an independent backup for important work.'], table: { headings: ['Counted by local Storage', 'Not counted by local Storage'], rows: [['Inventoried structures, inputs, configurations, completed results, trajectories, and exported project artifacts.', 'SQLite metadata, solver/runtime installations, logs, browser cache, and unrelated disk files.'], ['Large intermediate state when it is retained as a project artifact.', 'Operating-system free space or data owned by another application.']] }, links: [{ label: 'Storage settings', href: '/account/storage' }] },
+      { title: 'Local storage and research archives', paragraphs: ['Research uses ~/.phynite-lab-research. The separate offline profile uses ~/.phynite-lab. Use --data-dir to select a custom path for the chosen profile. SQLite stores metadata while the filesystem stores project artifacts. Settings → Storage measures inventoried project artifacts only; database metadata, solver/runtime installations, logs, browser cache, and unrelated files on the disk are excluded.', 'Local mode is limited by free disk space, not a hosted 10 GiB allowance, and local artifacts do not receive an automatic seven-day cleanup. Runtime installers and logs still consume disk. Export/import project archives and keep an independent backup for important work.'], table: { headings: ['Counted by local Storage', 'Not counted by local Storage'], rows: [['Inventoried structures, inputs, configurations, completed results, trajectories, and exported project artifacts.', 'SQLite metadata, solver/runtime installations, logs, browser cache, and unrelated disk files.'], ['Large intermediate state when it is retained as a project artifact.', 'Operating-system free space or data owned by another application.']] }, links: [{ label: 'Storage settings', href: '/account/storage' }] },
       { title: 'Quantum ESPRESSO intermediate data', paragraphs: ['QE disk_io choices and intermediate output can grow far beyond the final result. Wavefunction/tmp data may be needed for bands, DOS, phonon, projected workflows, or external interoperability; do not remove it until downstream workflows finish. Keep the exact input, pseudopotential identity and checksum, provenance, and state artifacts together.', 'Wannier90 is an external/manual workflow unless a separately documented native integration is available. Follow the official Quantum ESPRESSO and Wannier90 documentation; this guide does not claim a native Wannier90 runner.'], links: [{ label: 'Quantum ESPRESSO documentation', href: 'https://www.quantum-espresso.org/documentation/' }, { label: 'Wannier90 documentation', href: 'https://wannier.org/documentation/' }] },
       { title: 'Hosted Figure Lab autosave behavior', paragraphs: ['Figure Lab saves a local draft after approximately 350 ms without a new edit and starts cloud synchronization after approximately 1.2 seconds. Active uploads are serialized; an edit during upload is saved next.', 'Leaving Figure Lab flushes pending draft edits. Online and focus events help retry pending cloud saves. A failed save remains visible instead of being labeled successful.', 'There is no required Save revision button. Ctrl/Cmd+S is an optional explicit history checkpoint.'] },
       { title: 'Document limits and hosted storage history', table: { headings: ['Resource', 'Current limit'], rows: [
@@ -271,7 +271,7 @@ export const guideSections: GuideSection[] = [
     "id": "account",
     "group": "Account & compute",
     "title": "Settings, accounts, profile, and usage",
-    "intro": "Settings separates browser preferences, scientific compute, and optional Phynite Cloud login. Usage is based on actual execution records; missing measurements are never invented.",
+    "intro": "Settings separates browser preferences, scientific compute and account controls. Usage is based on actual execution records; missing measurements are never invented.",
     "blocks": [
       {
         "title": "Find the right settings page",
@@ -299,7 +299,7 @@ export const guideSections: GuideSection[] = [
             ],
             [
               "Account",
-              "Optional Phynite Cloud login/logout and per-project sync."
+              "Research monitoring and sign-out, or per-project sync for eligible Cloud connections."
             ],
             [
               "Usage / Storage",
@@ -316,13 +316,13 @@ export const guideSections: GuideSection[] = [
         "title": "Navigate without duplicate menus",
         "paragraphs": [
           "Settings has one category sidebar and search. On mobile, open the navigation drawer and press Escape or tap the backdrop to dismiss it. The account menu supports keyboard navigation. Legacy Local runtime & cloud bookmarks redirect to the appropriate category instead of opening another settings shell.",
-          "An unsigned local workspace shows settings and connection actions, without a fabricated user profile. Once a Phynite account is connected, Profile opens a dedicated profile page with an Edit profile action."
+          "The offline --local profile has device settings. In Research, sign in with Google to open your workspace and edit your profile. Signing out locks Research while preserving projects."
         ]
       },
       {
         "title": "Edit a connected research profile",
         "steps": [
-          "Connect your Phynite Cloud account before opening Profile; local projects remain available without that login.",
+          "Launch phynite-lab, sign in with Google and open Research profile.",
           "Choose Edit profile and set display name, institution, role, and research area.",
           "Choose a JPG, PNG, or WebP photo up to 20 MB. Crop, zoom, and rotate it; the browser saves a compressed 256-pixel image.",
           "Review the preview and choose Save profile. Removing a photo applies after saving. Unsaved account drafts require a decision before navigation.",
@@ -330,15 +330,15 @@ export const guideSections: GuideSection[] = [
         ]
       },
       {
-        "title": "Set a cloud sign-in username",
+        "title": "Sign in to Research with Google",
         "steps": [
-          "Create a Phynite Cloud account with email and confirm the email first, where registration is available.",
-          "Open the research-profile editor. Display name can include spaces and need not be unique.",
-          "In Username, enter 3–30 characters, starting with a letter or number. Letters, digits, periods, hyphens, and underscores are supported; reserved names cannot be claimed.",
-          "Choose Save username. This is separate from saving research identity; uniqueness is checked without case sensitivity.",
-          "Next time, use either username or email with the same password. After changing a username, the old name stops working and may become available to someone else. Recovery uses the verified email."
+          "Open phynite-lab and choose Continue with Google. Keep the local tab open. If the verification page does not open, choose Open browser.",
+          "Confirm the displayed device code at phynitelab.com within five minutes. Complete account setup if prompted, then sign in again.",
+          "On first use, follow the tour or skip it. Signing in alone does not upload projects, enable Cloud Sync or share run status.",
+          "For optional monitoring, choose the workspace and projects under Settings → Account → Live monitoring. Review and confirm the selection.",
+          "Sign out to lock Research and pause reporting. Use the same Google account to reopen it."
         ],
-        "note": "A username does not create another account, share projects, or change email. Native local work does not require a sign-in username."
+        "note": "Keep device codes private. Open previous offline projects with phynite-lab --local."
       },
       {
         "title": "Configure compute where it runs",
@@ -444,7 +444,7 @@ export const guideSections: GuideSection[] = [
         ['After solver start', 'The solver or analysis process returned an error or was interrupted.', 'Execution log, first meaningful solver error, saved input, provenance, and retained artifacts.'],
         ['Persistence/upload', 'The calculation may have finished but saving or transfer failed.', 'Result state, checksum/provenance, storage inventory, network, and Cloud transfer status.'],
       ] }, paragraphs: ['A Completed status means the process and required persistence steps finished; it does not establish convergence or scientific validity. Preserve the exact input and failed log before retrying. A new attempt should use an explicit, reviewed change.'] },
-      { title: 'Launcher recovery sequence', steps: ['Run phynite-lab status with the same --data-dir used to start the app.', 'Run phynite-lab doctor and record the displayed distribution, port, runtime, and data-path diagnostics.', 'Read the latest service and worker log in the selected data directory.', 'If the instance is healthy, open the printed loopback origin rather than starting another workspace.', 'If an update or runtime activation failed, keep the previous active runtime, fix the reported cause, and retry from the relevant page in Modules.', 'After a restart, inspect interrupted jobs; local jobs are not automatically rerun.'] },
+      { title: 'Launcher recovery sequence', steps: ['Run phynite-lab status for Research or phynite-lab status --local for the offline profile. Repeat any custom --data-dir for all commands.', 'Use doctor with the same profile and path. Record the distribution, port, runtime and data-path diagnostics.', 'Read the latest service and worker log in the selected data directory.', 'If the instance is healthy, open the printed loopback origin rather than starting another workspace.', 'If an update or runtime activation failed, keep the previous active runtime, fix the reported cause, and retry from the relevant page in Modules.', 'After a restart, inspect interrupted jobs; local jobs are not automatically rerun.'] },
       { title: 'Common problems', table: { headings: ['Problem', 'What to do'], rows: [
         ['Figure opens empty', 'Check that the project has completed plottable data. Open a specific run, retry source loading, or import an original numerical file.'],
         ['Band + DOS is not verified', 'Check geometry/electronic source identity and energy metadata. Do not force unrelated calculations into a verified pair.'],

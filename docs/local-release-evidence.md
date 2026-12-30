@@ -57,7 +57,18 @@ targets and qualification deferrals are rejected. No scientific gate is waived.
 
 Reports identify the exact source commit, version, launcher/runtime SHA-256 and actual platform, architecture, Node version, kernel release, WSL2 status and Linux glibc version. Every referenced artifact must be a nonempty regular file within its report directory and match its checksum. Missing, failed, mutated, mismatched or unsupported evidence blocks publication. Tests using synthetic evidence exercise these rules; synthetic test fixtures never qualify a release.
 
-Smoke reports must cover clean installation, the native core, loopback security, a local workspace without login, desktop/mobile UI, the HPC configuration toolbar and grouped download menu, persistence after restart, project import/export, optional Cloud without automatic upload and two distinct agent checks. The
+Smoke reports must cover a clean installation, the native core, loopback
+security and both launch profiles. The `default-research-login` check verifies
+the printed URL and Research welcome screen on a fresh launch, including
+direct workspace and settings links. Project reads and writes must return
+HTTP 401 before sign-in. Confirm `--research` identifies this instance and
+`--local` refuses its data directory. The Google button is available on
+configured builds. No real Google authorization occurs in this check.
+
+Use `--local` for work without login, desktop and mobile layouts, the HPC
+configuration toolbar and grouped download menu, persistence after restart,
+project import/export, optional Cloud without automatic upload and two
+distinct agent checks. The
 `external-agent-skills` check installs a selected text guide in a disposable
 home directory and checks the unselected destinations. The
 `local-ai-provider-connections` check verifies the compatibility bridge
@@ -86,9 +97,23 @@ Every native executable must still pass the real acceptance producer on its targ
 ## Registry acceptance after publication
 
 After publishing, manually verify `npm view` for the launcher and every optional
-runtime package, then install the exact version into a fresh prefix with a Node-only
-PATH. Check native startup, `status`, `stop`, project creation, restart persistence,
-loopback binding, and the installed launcher/runtime checksums on every target that
-is advertised. Keep only sanitized reports and never upload a temporary database,
+runtime package. Set `RELEASE_VERSION` and `FULL_PUBLIC_COMMIT` to the
+verified release values. Run the registry check on each advertised target.
+The script creates a fresh prefix and a Node-only PATH for the install.
+
+```sh
+node scripts/verify-registry-install.mjs \
+  --output /path/to/new-private-directory \
+  --version "$RELEASE_VERSION" --source-commit "$FULL_PUBLIC_COMMIT" \
+  --npm-executable "$(command -v npm)"
+```
+
+Verify installed launcher and runtime checksums, native startup, loopback
+binding and the piped URL. The default Research instance must reject project
+reads and writes before Google sign-in. Use the separate `--local` workspace
+to check project creation, instance reuse and persistence after restart.
+Confirm `status` and `stop` for both profiles.
+
+Keep only sanitized reports and never upload a temporary database,
 session, credential, or private process log. Stop when npm authentication,
 propagation, integrity, or platform behavior differs from the reviewed bundle.

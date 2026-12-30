@@ -107,7 +107,11 @@ class CloudClient:
         return status
 
     def status(self) -> dict[str, Any]:
-        session = self.vault.read(f"cloud:{self.api_origin}:{self.account}") if self.account else None
+        # Research uses the session as an access gate. A cached credential
+        # alone is insufficient after expiry or an account change.
+        session = None
+        if self.account:
+            session = self._session(self.account) if self.google.research else self.vault.read(f"cloud:{self.api_origin}:{self.account}")
         return {"connected": bool(session), "provider": session.get("provider") if session else None, "accountId": self.account if session else None, "user": session.get("user") if session else None, "credentialStorage": "os-keychain" if self.vault.persistent else "session-only"}
 
     def _pause_expired(self, account: str) -> None:
@@ -119,30 +123,55 @@ class CloudClient:
                 self.on_expired()
             self.vault.delete(f"cloud:{self.api_origin}:{account}")
 
-    def _session(self, account: str) -> dict[str, Any]:
+    def _cached_session(self, account: str) -> dict[str, Any]:
         if self.account != account:
             raise CloudError(401, "CLOUD_ACCOUNT_CHANGED", "Reconnect the cloud account associated with this project.")
         name = f"cloud:{self.api_origin}:{account}"
         session = self.vault.read(name)
         if not session:
             raise CloudError(401, "CLOUD_LOGIN_REQUIRED", "Sign in to use cloud services. Local work remains available.")
+        if self.google.research:
+            user = session.get("user")
+            if (session.get("provider") != "google" or not re.fullmatch(r"r_[0-9a-f]{32}", account)
+                    or not isinstance(user, dict) or user.get("id") != account
+                    or not isinstance(user.get("subject"), str) or not user["subject"]
+                    or not isinstance(user.get("spaces"), list) or not user["spaces"]
+                    or not all(isinstance(space, dict) and space.get("id") and space.get("name") for space in user["spaces"])
+                    or type(session.get("expiresAt")) is not int
+                    or not all(isinstance(session.get(key), str) and session[key] for key in ("accessToken", "refreshToken"))):
+                raise CloudError(401, "CLOUD_IDENTITY_INVALID", "Reconnect the Google account for this Research workspace.")
         if session.get("provider") == "google" and session["user"]["id"] != account:
             raise CloudError(401, "CLOUD_ACCOUNT_CHANGED", "Reconnect this cloud account.")
+        return session
+
+    def current_research_user(self, account: str) -> dict[str, Any] | None:
+        """A read-only check. Never wait for reporting or race a token refresh."""
+        if not self.google.research:
+            return None
+        try:
+            session = self._cached_session(account)
+        except CloudError:
+            return None
+        return session["user"] if session["expiresAt"] > time.time() + 30 else None
+
+    def _session(self, account: str) -> dict[str, Any]:
+        session = self._cached_session(account)
+        name = f"cloud:{self.api_origin}:{account}"
         if float(session.get("expiresAt", 0)) < time.time() + 30:
             if session.get("provider") == "google":
                 try:
                     session = self.google.session(session)
                 except CloudError as exc:
-                    if exc.status == 401:
+                    if exc.status == 401 or self.google.research and exc.code in {"CLOUD_IDENTITY_INVALID", "ACCOUNT_SETUP_REQUIRED"}:
                         self._pause_expired(account)
                     raise
-                self.vault.write(name, session)
+                self.vault.write(f"cloud:{self.api_origin}:{account}", session)
                 return session
             auth = self._identity("InitiateAuth", {"ClientId": self.client_id, "AuthFlow": "REFRESH_TOKEN_AUTH", "AuthParameters": {"REFRESH_TOKEN": session["refreshToken"]}}).get("AuthenticationResult") or {}
             if not auth.get("AccessToken"):
                 raise CloudError(401, "CLOUD_LOGIN_REQUIRED", "Cloud sign-in expired. Reconnect your account.")
             session.update(accessToken=auth["AccessToken"], expiresAt=time.time() + int(auth.get("ExpiresIn", 3600)))
-            self.vault.write(name, session)
+            self.vault.write(f"cloud:{self.api_origin}:{account}", session)
         return session
 
     def _authorized(self, account: str, path: str) -> tuple[str, dict[str, str]]:
@@ -176,7 +205,7 @@ class CloudClient:
         try:
             user = self.google.user(session["accessToken"], session["user"]["subject"], account)
         except CloudError as exc:
-            if exc.status == 401:
+            if exc.status == 401 or self.google.research and exc.code in {"CLOUD_IDENTITY_INVALID", "ACCOUNT_SETUP_REQUIRED"}:
                 self._pause_expired(account)
             raise
         self.vault.write(f"cloud:{self.api_origin}:{account}", {**session, "user": user})

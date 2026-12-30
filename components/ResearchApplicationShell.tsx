@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Bell, FolderOpen, Menu, Monitor, Search, X } from 'lucide-react';
 import { useSession } from '@/app/use-session';
+import { canOpenLocalWorkspace } from '@/lib/research-access';
 import { hasUserProfile } from '@/app/auth-client';
 import { useLabAccount } from '@/app/use-lab-account';
 import { ResearchAccessGate } from '@/app/research-access-gate';
@@ -58,8 +59,8 @@ export function ResearchShellBoundary({ children }: { children: ReactNode }) {
 function ResearchShellOwner({ children }: { children: ReactNode }) {
   const { session } = useSession();
   if (!session) return null;
-  if (session.mode === 'local' && session.cloud?.research && !session.cloud.authenticated) {
-    return <ResearchWelcome cloud={session.cloud} />;
+  if (session.mode === 'local' && !canOpenLocalWorkspace(session.cloud)) {
+    return <ResearchWelcome cloud={session.cloud ?? { authenticated: false }} />;
   }
   return <ResearchApplicationShell key={session.user.id}>{children}</ResearchApplicationShell>;
 }

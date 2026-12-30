@@ -21,10 +21,10 @@ await symlink(await realpath(process.execPath), join(nodeBin, 'node'));
 const env = { HOME: home, USERPROFILE: home, PATH: nodeBin, LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8', ...(process.env.TMPDIR ? { TMPDIR: process.env.TMPDIR } : {}) };
 function command(executable, args) {
   const child = spawn(executable, args, { cwd: output, env, stdio: ['ignore', 'pipe', 'pipe'] });
-  let text = '';
-  child.stdout.on('data', chunk => { text += chunk; }); child.stderr.on('data', chunk => { text += chunk; });
+  let text = '', stdout = '';
+  child.stdout.on('data', chunk => { text += chunk; stdout += chunk; }); child.stderr.on('data', chunk => { text += chunk; });
   const finished = new Promise((accept, reject) => { child.once('error', reject); child.once('exit', (code, signal) => accept({ code, signal, text })); });
-  return { child, finished };
+  return { child, finished, stdout: () => stdout };
 }
 async function checked(executable, args, label) {
   const result = await command(executable, args).finished;
@@ -42,45 +42,80 @@ assert.match(await checked(cli, ['doctor'], 'doctor-before'), /Packaged applicat
 let current;
 async function stop() {
   if (!current) return;
-  await checked(cli, ['stop'], 'stop');
+  await checked(cli, ['stop', ...current.profileArgs], 'stop');
   const result = await Promise.race([current.finished, delay(20000).then(() => undefined)]);
   assert.ok(result, 'Owned foreground launcher did not stop'); assert.equal(result.code, 0);
   current = undefined;
 }
-async function start() {
-  current = command(cli, ['--no-open']);
+async function start({ local = false } = {}) {
+  const directory = local ? dataDir : join(home, '.phynite-lab-research');
+  const profileArgs = local ? ['--local'] : [];
+  current = command(cli, ['--no-open', ...profileArgs]);
+  current.profileArgs = profileArgs;
   for (let count = 0; count < 900; count++) {
     assert.equal(current.child.exitCode, null, 'Foreground launcher exited early');
+    let ready;
     try {
-      const instance = JSON.parse(await readFile(join(dataDir, 'runtime', 'instance.json'), 'utf8'));
+      const instance = JSON.parse(await readFile(join(directory, 'runtime', 'instance.json'), 'utf8'));
       assert.match(instance.url, /^http:\/\/127\.0\.0\.1:\d+$/);
       const response = await fetch(instance.url + '/api/auth/session', { signal: AbortSignal.timeout(3000) });
-      if (response.ok) return { instance, session: await response.json() };
+      if (response.ok) ready = { instance, session: await response.json() };
     } catch { /* Wait for the real local service, never a fabricated session. */ }
+    if (ready) {
+      const printed = () => current.stdout().split(/\r?\n/).includes(`Phynite Lab is running at ${ready.instance.url}`);
+      for (let attempts = 0; attempts < 50 && !printed(); attempts++) await delay(100);
+      assert.ok(printed(), 'Piped startup must print the active loopback URL.');
+      return ready;
+    }
     await delay(100);
   }
   throw new Error('Registry-installed application did not become ready.');
 }
 try {
-  const first = await start();
+  const research = await start();
+  assert.equal(research.session.mode, 'local');
+  assert.equal(research.session.authenticated, false);
+  assert.equal(research.session.cloud.research, true);
+  assert.equal(research.session.cloud.authenticated, false);
+  assert.equal(research.session.cloud.configured, Boolean(installed.manifest.cloud));
+  const origin = research.instance.url;
+  assert.equal((await fetch(origin + '/')).status, 200);
+  for (const method of ['GET', 'POST']) {
+    const response = await fetch(origin + '/api/phynite/v1/projects', {
+      method, redirect: 'error', signal: AbortSignal.timeout(5000),
+      ...(method === 'POST' ? { headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Must reject before sign-in' }) } : {}),
+    });
+    assert.equal(response.status, 401, `Signed-out Research must reject project ${method}.`);
+  }
+  assert.ok((await checked(cli, ['status', '--research'], 'research-status')).includes(origin));
+  await stop();
+  assert.match(await checked(cli, ['status'], 'research-stopped'), /Phynite Lab is stopped/);
+
+  const first = await start({ local: true });
+  assert.equal(first.session.cloud.research, false);
+  assert.equal(first.session.cloud.authenticated, false);
+  assert.notEqual(first.session.user.id, research.session.user.id);
   assert.equal(first.session.mode, 'local'); assert.equal(first.session.authenticated, false);
   const owner = first.session.user.id;
   assert.equal((await fetch(first.instance.url + '/workspace')).status, 200);
   const created = await fetch(first.instance.url + '/api/phynite/v1/projects', { method: 'POST', headers: { Origin: first.instance.url, 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Registry installation persistence check' }) });
   assert.ok(created.ok); const project = (await created.json()).project; assert.ok(project.id);
-  assert.match(await checked(cli, ['--no-open'], 'reuse'), /Phynite Lab is running/);
+  assert.match(await checked(cli, ['--local', '--no-open'], 'reuse'), /Phynite Lab is running/);
   const reused = JSON.parse(await readFile(join(dataDir, 'runtime', 'instance.json'), 'utf8'));
   assert.equal(reused.instanceId, first.instance.instanceId);
-  assert.match(await checked(cli, ['doctor'], 'doctor-running'), /Local application: running/);
+  assert.match(await checked(cli, ['doctor', '--local'], 'doctor-running'), /Local application: running/);
   await stop();
-  const second = await start(); assert.equal(second.session.user.id, owner);
+  const second = await start({ local: true });
+  assert.equal(second.session.cloud.research, false);
+  assert.equal(second.session.user.id, owner);
   const retained = await fetch(second.instance.url + '/api/phynite/v1/projects/' + project.id); assert.ok(retained.ok);
   assert.equal((await retained.json()).project.name, project.name);
   await stop();
-  assert.match(await checked(cli, ['status'], 'status-stopped'), /Phynite Lab is stopped/);
+  assert.match(await checked(cli, ['status', '--local'], 'status-stopped'), /Phynite Lab is stopped/);
   await writeFile(join(output, 'report.json'), JSON.stringify({ passed: true, version, sourceCommit: installed.source.commit, platform: process.platform, arch: process.arch, node: process.version,
     ...(process.platform === 'linux' ? { glibcVersion: process.report.getReport().header.glibcVersionRuntime } : {}),
-    checks: ['real-registry-global-install', 'verified-native-core', 'launch-without-python-docker-or-cloud-credentials', 'default-home-data-directory', 'loopback-browser-workspace', 'local-project-create', 'reuse-running-instance', 'doctor', 'restart-project-persistence', 'stable-local-workspace-identity', 'clean-stop'] }, null, 2) + '\n');
+    checks: ['real-registry-global-install', 'verified-native-core', 'launch-without-python-docker-or-cloud-credentials', 'default-home-data-directory', 'default-research-login', 'piped-startup-url', 'loopback-browser-workspace', 'local-project-create', 'reuse-running-instance', 'doctor', 'restart-project-persistence', 'stable-local-workspace-identity', 'clean-stop'] }, null, 2) + '\n');
   console.log(`PASS: registry installation ${version} on ${process.platform}-${process.arch}; report ${join(output, 'report.json')}`);
 } finally {
   if (current) { try { await stop(); } catch { current?.child.kill('SIGTERM'); } }
