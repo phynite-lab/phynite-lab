@@ -587,8 +587,7 @@ export async function runCli(args = process.argv.slice(2), { packageRoot = PACKA
     await new Promise((accept, reject) => { controlServer.once('error', reject); controlServer.listen(0, HOST, accept); });
     await atomicJson(instanceFile, { instanceId, pid: process.pid, token, url, controlPort: controlServer.address().port });
     ready = true;
-    printStartBanner(url, { open: options.open });
-    console.log('Press Ctrl+C to stop.');
+    printStartBanner(url, { open: options.open, foreground: true });
     if (options.open) await openBrowser(url);
     await new Promise(accept => controlServer.once('close', accept));
   } finally {

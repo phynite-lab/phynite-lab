@@ -175,8 +175,7 @@ try {
   children.push(web);
   const session = await waitFor(`${uiOrigin}/api/auth/session`, web, 'The local UI', 60_000);
   if ((await session.json()).cloud?.research !== research) throw new Error('Unexpected workspace profile.');
-  printStartBanner(uiOrigin);
-  console.log('Press Ctrl+C to stop.');
+  printStartBanner(uiOrigin, { foreground: true });
 
   await new Promise(resolve => {
     for (const child of children) child.once('exit', () => { if (!stopping) { console.error('A local service stopped.'); void shutdown(1).finally(resolve); } });
