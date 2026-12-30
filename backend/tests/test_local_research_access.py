@@ -112,6 +112,41 @@ class ResearchAccessTests(unittest.TestCase):
             self.assertEqual((blocked.exception.status, blocked.exception.code), (401, "RESEARCH_LOGIN_REQUIRED"))
         self.assertEqual(self.transfer("GET", "/__local/projects/exports/" + "0"*32), 401)
 
+    def test_display_name_edits_leave_google_identity_unchanged(self):
+        self.me["user"]["name"] = "Nara Aditya"
+        self.login()
+        identity = self.call("GET", "/__local/session")["cloud"]["user"]
+        custom = {"displayName": "Dr. Nara", "displayNameSource": "custom"}
+        self.call("PUT", "/v1/profile", custom)
+        self.call("PATCH", "/v1/profile", {"institution": "Materials Lab"})
+        saved = self.call("GET", "/v1/account")["profile"]
+        self.assertEqual({k: saved[k] for k in custom}, custom)
+        self.assertEqual(self.call("GET", "/__local/session")["cloud"]["user"], identity)
+
+        self.call("PATCH", "/v1/profile", {**custom, "displayName": "N. Aditya"})
+        renamed = self.call("GET", "/v1/profile")["profile"]
+        self.assertEqual((renamed["displayName"], renamed["displayNameSource"]), ("N. Aditya", "custom"))
+        self.assertEqual(renamed["institution"], "Materials Lab")
+        self.assertEqual(self.call("GET", "/__local/session")["cloud"]["user"], identity)
+        for method in ("PATCH", "PUT"):
+            self.call("PATCH", "/v1/profile", custom)
+            legacy = self.call(method, "/v1/profile", {"displayName": "Legacy name"})["profile"]
+            self.assertEqual(legacy["displayName"], "Legacy name")
+            self.assertNotEqual(legacy.get("displayNameSource"), "custom")
+
+    def test_display_name_source_requires_a_valid_name_and_source_together(self):
+        self.login()
+        original = self.call("PUT", "/v1/profile", {"displayName": "Legacy name"})["profile"]
+        invalid = [{"displayNameSource": "custom"}, {"displayName": "   ", "displayNameSource": "google"}]
+        invalid.extend({"displayName": "New name", "displayNameSource": value}
+                       for value in ("unknown", None, False, [], {}))
+        for method in ("PUT", "PATCH"):
+            for payload in invalid:
+                with self.subTest(method=method, payload=payload), self.assertRaises(ApiError) as failure:
+                    self.call(method, "/v1/profile", payload)
+                self.assertEqual(failure.exception.status, 400)
+        self.assertEqual(self.call("GET", "/v1/account")["profile"], original)
+
     def test_personal_photo_is_an_optional_read_only_for_the_verified_owner(self):
         self.fixture.overrides["picture"] = PICTURE
         self.login()

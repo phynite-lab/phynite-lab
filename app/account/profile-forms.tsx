@@ -75,7 +75,8 @@ export function ProfileForm({ settings, exists, onSaved, onNotice, localMode = f
     if (editing) requestAnimationFrame(() => editButton.current?.focus());
   };
   const [photoCrop, setPhotoCrop] = useState<PhotoCropSource | null>(null);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
+  const dirty = JSON.stringify({ ...draft, displayName: draft.displayName.trim() }) !== JSON.stringify(saved);
+  const validName = !!draft.displayName.trim();
   useUnsavedSettings(dirty);
   useEffect(() => { if (!dirty && JSON.stringify(settings) !== JSON.stringify(saved)) { let active = true; queueMicrotask(() => { if (active) { setDraft(settings); setSaved(settings); } }); return () => { active = false; }; } }, [settings, saved, dirty]);
   const photoUrl = photoCrop?.url;
@@ -94,13 +95,17 @@ export function ProfileForm({ settings, exists, onSaved, onNotice, localMode = f
     finally { setPhotoBusy(false); }
   };
   const save = async (event: FormEvent) => {
-    event.preventDefault(); if (!dirty || busy) return;
+    event.preventDefault(); if (!dirty || busy || !validName) return;
     setBusy(true); setError('');
     try {
       const fields: (keyof AccountSettings)[] = research
         ? ['institution', 'role', 'researchArea']
         : ['displayName', 'institution', 'role', 'researchArea', 'avatarDataUrl'];
       const changes = Object.fromEntries(fields.filter(key => draft[key] !== saved[key]).map(key => [key, draft[key] ?? '']));
+      if (research && draft.displayName.trim() !== saved.displayName) {
+        changes.displayName = draft.displayName.trim();
+        changes.displayNameSource = 'custom';
+      }
       const profile = await saveProfilePatch(settings, changes, exists);
       setDraft(profile); setSaved(profile); closeEditor(); onSaved(profile); onNotice(t('Profile saved.', 'Profil tersimpan.'));
     } catch (failure) { setError(failure instanceof Error ? failure.message : t('Profile could not be saved. Your draft is still here.', 'Profil belum tersimpan. Draft Anda tetap tersedia.')); }
@@ -129,8 +134,8 @@ export function ProfileForm({ settings, exists, onSaved, onNotice, localMode = f
     </div>}
   </div>;
   const editor = <fieldset className="settings-fields settings-profile-fields" disabled={busy || photoBusy}>
-    {!research && <label className="lab-field">{t('Display name', 'Nama tampilan')}<input autoFocus={editing} value={draft.displayName} maxLength={100} required autoComplete="name" onChange={event => patch({ displayName: event.target.value })} /></label>}
-    <label className="lab-field">{t('Institution', 'Institusi')}<input autoFocus={editing && !!research} value={draft.institution} maxLength={160} autoComplete="organization" placeholder={t('University or organization', 'Universitas atau organisasi')} onChange={event => patch({ institution: event.target.value })} /></label>
+    <label className="lab-field">{t('Display name', 'Nama tampilan')}<input autoFocus={editing} value={draft.displayName} maxLength={100} required autoComplete="name" onChange={event => patch({ displayName: event.target.value })} /></label>
+    <label className="lab-field">{t('Institution', 'Institusi')}<input value={draft.institution} maxLength={160} autoComplete="organization" placeholder={t('University or organization', 'Universitas atau organisasi')} onChange={event => patch({ institution: event.target.value })} /></label>
     <UiSelect label={t('Role', 'Peran')} value={draft.role} options={roles} onChange={role => patch({ role })} />
     <label className="lab-field">{t('Research area', 'Bidang riset')}<input value={draft.researchArea} maxLength={240} placeholder={t('Electronic structure, nanomaterials…', 'Struktur elektronik, nanomaterial…')} onChange={event => patch({ researchArea: event.target.value })} /></label>
   </fieldset>;
@@ -155,7 +160,7 @@ export function ProfileForm({ settings, exists, onSaved, onNotice, localMode = f
       </SettingsSection>
     </>}
     {error && <p className="settings-notice" role="alert">{error}</p>}
-    {(!localMode || editing || dirty) && <SettingsSaveActions dirty={dirty} allowCancel={editing} busy={busy || photoBusy}
+    {(!localMode || editing || dirty) && <SettingsSaveActions dirty={dirty} valid={validName} allowCancel={editing} busy={busy || photoBusy}
       label={research ? undefined : t('Save profile', 'Simpan profil')} onCancel={() => { setDraft(saved); setError(''); setPhotoCrop(null); closeEditor(); }} />}
     {photoCrop && <PhotoCropEditor source={photoCrop} onCancel={() => setPhotoCrop(null)} onApply={photo => { patch({ avatarDataUrl: photo }); setPhotoCrop(null); }} />}
   </form>;

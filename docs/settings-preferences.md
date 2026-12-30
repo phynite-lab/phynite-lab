@@ -13,7 +13,7 @@ navigation drawer. **Back to workspace** returns to the app.
 | Keyboard shortcuts | Customize supported application shortcuts; restore defaults | This browser |
 | Notifications | Job/runtime alerts and optional desktop notifications in local mode; hosted notification choices on the website | Browser in local mode; account for hosted delivery settings |
 | Compute | Local CPU, RAM, parallel jobs and HPC cluster profiles. The website has separate worker controls. | Local workspace or signed-in hosted account |
-| Account | Profile, connection, monitoring, billing and sign-out | Google name, Personal photo and local research details |
+| Account | Profile, connection, monitoring, billing and sign-out | Personal photo in Research, display name and research details on this computer |
 | Usage | Recorded job time and resources | Execution records |
 | Storage | Measured local artifacts and project archives in local mode; measured cloud inventory on the website | Local workspace or cloud account, clearly labeled |
 | Tools | Open the scientific tools catalog in the workspace | Local workspace |
@@ -21,11 +21,14 @@ navigation drawer. **Back to workspace** returns to the app.
 | Skills | Browse or create skills and switch each one on or off for all agents at once | Local library and all three agent folders |
 | Privacy & session | Privacy and current session | Session controls depend on the current mode. |
 
-Open **Settings → Account** to see your Google name and email. The account
-menu and Personal workspace use your Research photo, then your Google
-photo or initials. On desktop, **Change photo** opens Research. Choose
-**Edit** beside **Research details** to update your institution, role and
-research area on this computer.
+Open **Settings → Account** and choose **Edit** beside **Research details**.
+**Display name** starts with your Google name. Type the name you want to use
+in the app. You can also update your institution, role and research area.
+Choose **Save changes**. These edits stay on this computer and leave your
+Google and Research accounts unchanged.
+
+The account menu and Personal workspace use your Research photo, then your
+Google photo or initials. On desktop, **Change photo** opens Research.
 
 The offline workspace (`phynite-lab --local`) keeps its own stable local
 identity. **Account → Open Research workspace** opens Research separately.

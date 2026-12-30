@@ -19,7 +19,7 @@ export type AccountSection = Exclude<SettingsSection, 'billing' | 'tools'>;
 export const settingsControls = [
   { section: 'profile', anchor: 'profile-photo', en: 'Profile photo', idn: 'Foto profil', keywords: 'avatar crop zoom rotate gambar foto' },
   { section: 'profile', anchor: 'research-identity', hostedOnly: true, en: 'Research identity', idn: 'Identitas riset', keywords: 'display name institution role area nama institusi bidang peran' },
-  { section: 'profile', anchor: 'research-identity', localOnly: true, en: 'Research details', idn: 'Detail riset', keywords: 'institution role area institusi bidang peran' },
+  { section: 'profile', anchor: 'research-identity', localOnly: true, en: 'Research details', idn: 'Detail riset', keywords: 'display name institution role area nama tampilan institusi bidang peran' },
   { section: 'profile', anchor: 'sign-in-details', hostedOnly: true, en: 'Username & email', idn: 'Username & email', keywords: 'login sign in masuk nama pengguna' },
   { section: 'appearance', anchor: 'device-appearance', en: 'Device appearance', idn: 'Tampilan perangkat', keywords: 'theme light dark browser local tema terang gelap lokal' },
   { section: 'appearance', anchor: 'interface-language', en: 'Interface language', idn: 'Bahasa antarmuka', keywords: 'english indonesia browser bahasa' },

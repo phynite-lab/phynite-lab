@@ -237,8 +237,9 @@ and the Settings sidebar for device and account preferences.
 | `/account/storage` | Local project archives and storage inventory |
 | `/account/privacy` | Local privacy and session information |
 
-Account shows your Google name and Personal photo when connected to Research. Research
-billing opens `https://research.phynitelab.com/#personal/billing`.
+When connected to Research, **Account** uses your Personal photo and defaults
+to your Google name. You can [change the display name](settings-preferences.md#find-the-right-page)
+for this computer. Research billing opens `https://research.phynitelab.com/#personal/billing`.
 Appearance and keyboard are browser
 preferences, independent of cloud accounts and workspace data. See [settings
 and preferences](settings-preferences.md#old-bookmarks-and-troubleshooting)

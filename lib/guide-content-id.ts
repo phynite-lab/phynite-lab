@@ -230,12 +230,13 @@ export const guideSectionsId: GuideSection[] = [
         ]
       },
       {
-        "title": "Mengelola foto dan detail riset",
+        "title": "Mengelola nama, foto, dan detail riset",
         "steps": [
-          "Buka Pengaturan → Akun di aplikasi. Nama Anda otomatis mengikuti akun Google yang terhubung ke Research.",
+          "Buka Pengaturan → Akun dan pilih Edit di samping Detail riset.",
+          "Nama tampilan awal mengikuti akun Google Anda. Ketik nama yang ingin Anda gunakan di aplikasi.",
+          "Anda juga bisa mengubah institusi, peran, dan bidang riset. Pilih Simpan perubahan. Perubahan hanya berlaku di komputer ini. Profil Google dan Research Anda tetap sama.",
           "Menu akun dan workspace Pribadi memakai foto yang sama. Jika Anda belum mengatur foto di Research, aplikasi memakai foto Google atau inisial Anda.",
           "Di desktop, pilih Ganti foto untuk membuka Research di browser. Perbarui foto di sana, lalu kembali ke aplikasi.",
-          "Pilih Edit di samping Detail riset, lalu isi institusi, peran, dan bidang riset. Pilih Simpan perubahan untuk menyimpan detail ini di komputer Anda.",
           "Di halaman Akun yang sama, Anda dapat mengatur pemantauan, membuka Tagihan, atau memilih Keluar."
         ]
       },

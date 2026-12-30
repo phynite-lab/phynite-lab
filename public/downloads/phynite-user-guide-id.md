@@ -1435,13 +1435,14 @@ Pilih Pengaturan di menu akun untuk membuka halaman Akun. Workspace --local yang
 
 <a id="docs-account-3"></a>
 
-### Mengelola foto dan detail riset
+### Mengelola nama, foto, dan detail riset
 
-1. Buka Pengaturan → Akun di aplikasi. Nama Anda otomatis mengikuti akun Google yang terhubung ke Research.
-2. Menu akun dan workspace Pribadi memakai foto yang sama. Jika Anda belum mengatur foto di Research, aplikasi memakai foto Google atau inisial Anda.
-3. Di desktop, pilih Ganti foto untuk membuka Research di browser. Perbarui foto di sana, lalu kembali ke aplikasi.
-4. Pilih Edit di samping Detail riset, lalu isi institusi, peran, dan bidang riset. Pilih Simpan perubahan untuk menyimpan detail ini di komputer Anda.
-5. Di halaman Akun yang sama, Anda dapat mengatur pemantauan, membuka Tagihan, atau memilih Keluar.
+1. Buka Pengaturan → Akun dan pilih Edit di samping Detail riset.
+2. Nama tampilan awal mengikuti akun Google Anda. Ketik nama yang ingin Anda gunakan di aplikasi.
+3. Anda juga bisa mengubah institusi, peran, dan bidang riset. Pilih Simpan perubahan. Perubahan hanya berlaku di komputer ini. Profil Google dan Research Anda tetap sama.
+4. Menu akun dan workspace Pribadi memakai foto yang sama. Jika Anda belum mengatur foto di Research, aplikasi memakai foto Google atau inisial Anda.
+5. Di desktop, pilih Ganti foto untuk membuka Research di browser. Perbarui foto di sana, lalu kembali ke aplikasi.
+6. Di halaman Akun yang sama, Anda dapat mengatur pemantauan, membuka Tagihan, atau memilih Keluar.
 
 <a id="docs-account-4"></a>
 
@@ -1748,7 +1749,7 @@ Preferensi perangkat terpisah dari pengaturan akun Cloud.
 | Komputasi → Phynite Cloud | Periksa ketersediaan komputasi jarak jauh dan tinjau transfer job. | Akun Cloud bila tersedia. |
 | Agen AI | Pasang, nonaktifkan, atau aktifkan kembali panduan Phynite Lab. | Folder skill lokal yang dipilih. |
 | Skill | Telusuri atau buat skill, lalu aktifkan atau nonaktifkan tiap skill untuk semua agen sekaligus. | Pustaka lokal dan ketiga folder agen. |
-| Akun | Nama, foto, detail riset, pemantauan, tagihan, dan opsi keluar. | Foto dikelola di Research. Detail riset tetap di komputer ini. |
+| Akun | Nama, foto, detail riset, pemantauan, tagihan, dan opsi keluar. | Foto dikelola di Research. Nama tampilan dan detail riset tetap di komputer ini. |
 | Pemakaian | Job ilmiah yang tercatat. | Catatan eksekusi. |
 | Penyimpanan / Privasi | Inventaris project, arsip, session, dan batas data lokal. | Workspace lokal dan browser. |
 
@@ -1766,9 +1767,11 @@ Perubahan keyboard berlaku untuk binding aplikasi yang didukung pada browser ini
 
 ### Akun Anda di komputer ini
 
-Buka Pengaturan → Akun. Nama Anda otomatis mengikuti akun Google yang terhubung. Di desktop, pilih Ganti foto untuk membuka Research dan memperbarui foto di menu akun dan workspace Pribadi.
+Buka Pengaturan → Akun dan pilih Edit di samping Detail riset. Nama tampilan awal mengikuti akun Google Anda. Ketik nama yang ingin Anda gunakan di aplikasi.
 
-Ubah institusi, peran, dan bidang riset, lalu pilih Simpan perubahan. Detail ini tetap tersimpan di komputer Anda.
+Anda juga bisa mengubah institusi, peran, dan bidang riset. Pilih Simpan perubahan. Perubahan hanya berlaku di komputer ini. Profil Google dan Research Anda tetap sama.
+
+Di desktop, pilih Ganti foto untuk membuka Research dan memperbarui foto di menu akun dan workspace Pribadi.
 
 Di halaman yang sama, Anda dapat mengatur pemantauan, membuka Tagihan, atau memilih Keluar. Saat Anda keluar, Research terkunci dan proyek tetap tersimpan. Workspace --local yang terpisah dapat dibuka tanpa akun.
 

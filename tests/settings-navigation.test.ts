@@ -22,6 +22,7 @@ test('local Settings has one personal destination, including searches for the fo
 
 test('local personal settings link to their exact controls on Account', () => {
   for (const [query, anchor] of [
+    ['display name', 'research-identity'], ['nama tampilan', 'research-identity'],
     ['photo', 'profile-photo'], ['foto profil', 'profile-photo'], ['institution', 'research-identity'],
     ['bidang riset', 'research-identity'], ['monitoring', 'monitoring'], ['pemantauan', 'monitoring'],
     ['billing', 'account-billing'], ['saldo', 'account-billing'], ['login', 'account-identity'],

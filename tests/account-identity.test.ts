@@ -30,6 +30,35 @@ test('Google identity supersedes saved device names and photos without changing 
   assert.equal(device.user.id, 'device');
 });
 
+test('an explicit local name survives profile and cache reads when the Google name changes', () => {
+  const identity = connectedIdentity(device);
+  const profile = {
+    ...resolveProfile('', identity), displayName: 'Nara A.', displayNameSource: 'custom' as const,
+    institution: 'Materials Lab',
+  };
+  const updated = connectedIdentity({ ...device, cloud: { ...cloud, user: { ...cloud.user, name: 'New Google name' } } });
+  for (const account of [identity, updated]) {
+    assert.equal(resolveProfile('', account, profile).displayName, 'Nara A.');
+    assert.equal(resolveProfile(JSON.stringify(profile), account).displayName, 'Nara A.');
+    const renamed = resolveProfile('', account, { ...profile, displayName: 'N. Aditya' });
+    assert.equal(renamed.displayName, 'N. Aditya');
+    assert.equal(renamed.institution, profile.institution);
+    assert.equal(account.email, cloud.user.email);
+  }
+  assert.equal(device.cloud?.user?.name, 'Nara Aditya');
+});
+
+test('a stale name cannot override Google with an invalid source or an unbound identity', () => {
+  const identity = connectedIdentity(device);
+  const profile = { ...resolveProfile('', identity), displayNameSource: 'custom' as const, displayName: 'Nara A.' };
+  for (const displayNameSource of [true, 'old', undefined, null]) {
+    assert.equal(resolveProfile(JSON.stringify({ ...profile, displayNameSource }), identity).displayName, identity.name);
+  }
+  assert.equal(resolveProfile('', identity, { ...profile, displayName: '  ' }).displayName, identity.name);
+  const mismatch = connectedIdentity({ ...device, cloud: { ...cloud, accountId: 'other' } });
+  assert.notEqual(resolveProfile('', mismatch, profile).displayName, profile.displayName);
+});
+
 test('missing Google names fall back to the email handle, never an old nickname or a repeated email', () => {
   for (const name of ['', cloud.user.email]) {
     const identity = connectedIdentity({ ...device, cloud: { ...cloud, user: { ...cloud.user, name } } });

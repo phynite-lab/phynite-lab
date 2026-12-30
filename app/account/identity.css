@@ -16,7 +16,6 @@
 }
 .identity-photo { flex-wrap:wrap; padding-block:12px; }
 .settings-page--identity .identity-photo + #research-identity { border-top:1px solid var(--settings-rule); }
-.settings-page--identity #profile-photo .settings-profile-fields > :first-child { grid-column:auto; }
 .settings-page--identity #profile-photo .settings-profile-fields { width:100%; }
 .identity-photo .lab-avatar { width:42px; height:42px; font-size:15px; flex:none; color:var(--v6-ink); background:var(--v6-hover); border:0; }
 .identity-photo > div:first-of-type { flex:1; min-width:min(140px,100%); overflow-wrap:anywhere; }

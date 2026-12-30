@@ -1426,13 +1426,14 @@ Choose Settings in the account menu to open Account. The separate --local worksp
 
 <a id="docs-account-3"></a>
 
-### Manage your photo and research details
+### Manage your name, photo and research details
 
-1. Open Settings → Account in the app. Your name comes from the Google account you connected to Research.
-2. Your account menu and Personal workspace share the same photo. If you have not set a photo in Research, the app uses your Google photo or your initials.
-3. On desktop, choose Change photo to open Research in your browser. Update the photo there, then return to the app.
-4. Choose Edit next to Research details and enter your institution, role and research area. Choose Save changes to keep these details on this computer.
-5. On the same Account page, you can manage monitoring, open Billing or choose Sign out.
+1. Open Settings → Account and choose Edit next to Research details.
+2. Display name starts with your Google name. Type the name you want to use in the app.
+3. You can also edit your institution, role and research area. Choose Save changes. These edits stay on this computer and leave your Google and Research accounts unchanged.
+4. Your account menu and Personal workspace share the same photo. If you have not set a photo in Research, the app uses your Google photo or your initials.
+5. On desktop, choose Change photo to open Research in your browser. Update the photo there, then return to the app.
+6. On the same Account page, you can manage monitoring, open Billing or choose Sign out.
 
 <a id="docs-account-4"></a>
 
@@ -1739,7 +1740,7 @@ Device preferences are separate from Cloud account settings.
 | Compute → Phynite Cloud | Check remote compute availability and review job transfers. | Cloud account, when available. |
 | AI agents | Install, disable or re-enable the Phynite Lab guide. | Selected local skill folders. |
 | Skills | Browse or create skills and turn each one on or off for all agents at once. | Local library and all three agent folders. |
-| Account | Name, photo, research details, monitoring, billing and sign-out. | Research manages the photo. Research details stay on this computer. |
+| Account | Name, photo, research details, monitoring, billing and sign-out. | Research manages the photo. Your display name and research details stay on this computer. |
 | Usage | Recorded scientific jobs. | Execution records. |
 | Storage / Privacy | Project inventory, archives, session, and local data boundaries. | Local workspace and browser. |
 
@@ -1757,9 +1758,11 @@ Keyboard changes apply only to supported application bindings in the current bro
 
 ### Your account on this computer
 
-Open Settings → Account. Your name comes from your connected Google account. On desktop, choose Change photo to open Research and update the photo shared by your account menu and Personal workspace.
+Open Settings → Account and choose Edit next to Research details. Display name starts with your Google name. Type the name you want to use in the app.
 
-Edit your institution, role and research area, then choose Save changes. These details stay on this computer.
+You can also edit your institution, role and research area. Choose Save changes. These edits stay on this computer and leave your Google and Research accounts unchanged.
+
+On desktop, choose Change photo to open Research and update the photo shared by your account menu and Personal workspace.
 
 On the same page, manage monitoring, open Billing or choose Sign out. Signing out locks Research and keeps your projects. The separate --local workspace opens without an account.
 

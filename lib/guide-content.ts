@@ -332,12 +332,13 @@ export const guideSections: GuideSection[] = [
         ]
       },
       {
-        "title": "Manage your photo and research details",
+        "title": "Manage your name, photo and research details",
         "steps": [
-          "Open Settings → Account in the app. Your name comes from the Google account you connected to Research.",
+          "Open Settings → Account and choose Edit next to Research details.",
+          "Display name starts with your Google name. Type the name you want to use in the app.",
+          "You can also edit your institution, role and research area. Choose Save changes. These edits stay on this computer and leave your Google and Research accounts unchanged.",
           "Your account menu and Personal workspace share the same photo. If you have not set a photo in Research, the app uses your Google photo or your initials.",
           "On desktop, choose Change photo to open Research in your browser. Update the photo there, then return to the app.",
-          "Choose Edit next to Research details and enter your institution, role and research area. Choose Save changes to keep these details on this computer.",
           "On the same Account page, you can manage monitoring, open Billing or choose Sign out."
         ]
       },

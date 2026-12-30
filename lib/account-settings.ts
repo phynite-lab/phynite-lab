@@ -7,6 +7,7 @@ export const ACCOUNT_SETTINGS_OWNER_KEY = "phynite:account-settings-owner:v1";
 export type AccountSettings = {
   version: 1;
   displayName: string;
+  displayNameSource?: "google" | "custom";
   institution: string;
   role: string;
   researchArea: string;
@@ -57,6 +58,8 @@ export function parseAccountSettings(raw: string, email: string, name = ''): Acc
         return {
           version: 1,
           displayName: settings.displayName?.trim() || fallbackName,
+          displayNameSource: settings.displayNameSource === 'custom' && settings.displayName?.trim()
+            ? 'custom' : settings.displayNameSource === 'google' ? 'google' : undefined,
           institution: settings.institution?.trim() || "",
           role: settings.role || "Researcher",
           researchArea: settings.researchArea?.trim() || "",
@@ -94,13 +97,18 @@ export function connectedIdentity(session?: PhyniteSession | null) {
   };
 }
 
-export function resolveProfile(raw: string, identity: ReturnType<typeof connectedIdentity>, profile?: AccountSettings | null) {
+export function resolveProfile(raw: string, identity: ReturnType<typeof connectedIdentity>, profile?: AccountSettings | null): AccountSettings {
   const { email, name, research } = identity;
   const settings = profile ?? parseAccountSettings(raw, email, name);
-  // Research owns the identity. Keep the local research details intact,
-  // including when a legacy profile contains a different name or photo.
+  // Older profiles always contained a device name, even when the user only
+  // edited their institution. Only an explicit edit overrides the Google name.
   if (research) {
-    return { ...settings, displayName: name || parseAccountSettings('', email).displayName, avatarDataUrl: undefined };
+    const custom = identity.photoOwner && settings.displayNameSource === 'custom' && settings.displayName.trim();
+    return {
+      ...settings,
+      displayName: custom || name || parseAccountSettings('', email).displayName,
+      avatarDataUrl: undefined,
+    };
   }
   return settings;
 }
