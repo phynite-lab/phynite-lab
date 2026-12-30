@@ -350,7 +350,7 @@ function ResearchApplicationShell({ children }: { children: ReactNode }) {
   const searchButton = (canBrowse || workflowSidebar) && <button type="button" ref={searchTrigger} data-sidebar-search
     aria-label={workflowSidebar ? sidebarSearch?.label ?? t('Search nodes','Cari node') : t('Search projects','Cari proyek')}
     aria-expanded={searchOpen} aria-controls={workflowSidebar ? sidebarSearch?.controls ?? 'workflow-project-search' : 'research-project-search'}
-    onClick={() => { if (searchOpen) setQuery(''); setSearchOpen(!searchOpen); }}><Search size={15}/></button>;
+    onClick={() => { if (searchOpen) setQuery(''); setSearchOpen(!searchOpen); }}><Search size={14}/></button>;
   return <ResearchShellContext.Provider value={value}><WorkspaceCloudSyncContext.Provider value={{ owner, state: cloud }}>
     <div className="research-app-shell research-v6" data-project-header={projectWorkspace} data-research-theme={theme} data-docked={docked} data-settings={settingsSidebar} data-preview={Boolean(preview)} data-mobile-open={mobileOpen} style={{ '--research-sidebar-width': `${width}px` } as CSSProperties}>
       {session?.mode === 'local' && <><LocalNotificationObserver owner={owner} /><LocalUpdateNotice inert={mobileOpen} /></>}

@@ -10,10 +10,16 @@ if your installed menus differ.
 | Research in a [prepared checkout](../README.md#develop-and-contribute) | `npm run dev:local` | 3025 | `~/.phynite-lab-research-dev` |
 | Local in a prepared checkout | `npm run dev:local -- --local` | 3001 | `~/.phynite-lab-dev` |
 
-Open the local URL printed in the terminal. The first Research launch asks
-you to **Continue with Google**. Enter the code in the verification tab.
-A valid saved session is restored on later launches. Signing out locks
-Research and preserves your projects. Signing in leaves sharing off.
+Open the local URL printed in the terminal. On first launch, choose
+**Connect to Phynite Lab** and keep the local tab open. If a verification
+tab doesn’t open, choose **Open verification page**. On **phynitelab.com**,
+enter the code shown in the local tab and approve this computer with your
+Phynite Lab account. The website handles any Google sign-in.
+
+Research restores a valid saved session on later launches. If it expires,
+choose **Reconnect to Phynite Lab** and approve the computer with the same
+account. Signing out locks Research and preserves your projects. Connecting
+leaves sharing off.
 Review the projects, destination and metadata under **Settings → Account →
 Live monitoring** before enabling [monitoring](../README.md#optional-research-monitoring).
 
@@ -84,6 +90,7 @@ it on this board. Research monitoring does not publish the board.
 ## Optional external agents
 
 Use **Replay product tour** beside **Help & guides**, or open **Settings →
-Privacy & session → External coding agents**. You choose which agents receive
-the [text guide](local-ai.md). There is no embedded chat. Installing a guide
+AI agents**. Choose which agents receive the [text guide](local-ai.md).
+In Settings, review the instructions and manage each installation separately.
+There is no embedded chat. Installing a guide
 grants no project access and does not configure MCP or start sharing.

@@ -24,10 +24,15 @@ test('local settings search links directly to external agents and preserves lega
   assert.ok(settingsSections.some(item => item.id === 'account'));
   assert.ok(!settingsSections.some(item => item.href.includes('ai-providers')));
   for (const query of ['skill', 'codex', 'claude', 'antigravity']) {
-    assert.deepEqual(searchSettingsControls(query, 'local').map(item => item.href), ['/account/privacy#external-skills']);
+    assert.deepEqual(searchSettingsControls(query, 'local').map(item => item.href), ['/account/ai-agents#external-skills']);
     assert.deepEqual(searchSettingsControls(query, 'hosted'), []);
   }
-  assert.deepEqual(legacyAccountDestination('ai-providers'), { pathname: '/account/privacy', hash: '#external-skills' });
+  const agents = { pathname: '/account/ai-agents', hash: '#external-skills' };
+  assert.deepEqual(legacyAccountDestination('ai-providers'), agents);
+  assert.deepEqual(legacyAccountDestination('privacy', '#external-skills'), agents);
+  assert.equal(legacyAccountDestination('privacy', '#current-session'), null);
+  assert.deepEqual(searchSettingsSections('agen ai', 'local').map(item => item.id), ['ai-agents']);
+  assert.deepEqual(searchSettingsSections('agents', 'hosted'), []);
 });
 
 test('local hardware settings contain no module installers or database credentials', () => {

@@ -1,5 +1,7 @@
 'use client';
 
+import { WorkspaceLoading } from './WorkspaceLoading';
+
 import { SidebarExpand } from './ResearchDestinations';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
@@ -229,10 +231,10 @@ export function ResearchMaterials() {
             <label className="mat-search"><Search size={14} /><input type="search" aria-label={placeholder} placeholder={placeholder} value={query} onChange={event => setQuery(event.target.value)} /></label>
             {shell?.projectsError && <p role="alert">{shell.projectsError}</p>}
             {Boolean(result?.failed.length) && <p role="alert">{t('Could not load','Gagal memuat')} {result?.failed.join(', ')} <button className="v6-button" onClick={() => setRevision(value => value + 1)}>{t('Retry','Coba lagi')}</button></p>}
-            {!ready ? <p role="status">{t('Loading materials…','Memuat material…')}</p> : !projects.length ? <EmptyProjects /> : <>
+            {!ready ? !shell?.projectsError && <WorkspaceLoading layout="list" label={t('Loading materials…','Memuat material…')} /> : !projects.length ? <EmptyProjects /> : <>
               <div className="mat-columns">{(Object.keys(columns) as MaterialSort['key'][]).map(key =>
                 <button key={key} aria-pressed={sort.key === key} onClick={() => setSort({ key, descending: sort.key === key ? !sort.descending : key === 'updatedAt' })}>
-                  {columns[key]}{key === sort.key && (sort.descending ? <ArrowDown size={12} /> : <ArrowUp size={12} />)}
+                  {columns[key]}{key === sort.key && (sort.descending ? <ArrowDown size={13} /> : <ArrowUp size={13} />)}
                 </button>)}
               </div>
               <div className="mat-list">{rows.map(row => <button key={row.id} className="mat-row" aria-pressed={row.id === selected?.id} onClick={() => setChoice(row.id)}>

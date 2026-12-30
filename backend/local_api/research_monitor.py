@@ -296,7 +296,7 @@ class ResearchMonitor:
 
     def bind(self, account: str) -> None:
         if self.saved.get("account", account) != account:
-            raise CloudError(409, "RESEARCH_OWNER_CHANGED", "Use the original Google account or start Research with a new --data-dir.")
+            raise CloudError(409, "RESEARCH_OWNER_CHANGED", "Use the original Phynite Lab account or start Research with a new --data-dir.")
         if not self.saved.get("account"):
             self.save(account=account)
 

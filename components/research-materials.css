@@ -3,6 +3,7 @@
   container-type: inline-size; color: var(--v6-ink); background: var(--v6-bg);
   font: 400 var(--research-text-base,12px)/1.5 var(--font-ui);
 }
+.research-materials .lucide { flex: none; stroke-width: 1.7; }
 .research-materials :is(h1,h2,h3,p,dl,dd) { margin: 0; padding: 0; }
 .research-materials h1 { font: 500 13px/20px var(--font-ui); }
 .research-materials h2 { font: 500 16px/22px var(--font-ui); }

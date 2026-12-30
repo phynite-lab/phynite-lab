@@ -5,6 +5,7 @@ export const settingsSections = [
   { id: 'notifications', href: '/account/notifications', group: 'device', en: 'Notifications', idn: 'Notifikasi', keywords: 'email results jobs inbox notifications hasil pemberitahuan' },
   { id: 'compute', href: '/account/compute', group: 'research', en: 'Compute', idn: 'Komputasi', keywords: 'computer core cpu ram gpu vram resources cloud hardware duration komputer memori durasi sumber daya' },
   { id: 'account', href: '/account/account', group: 'connections', en: 'Account', idn: 'Akun', keywords: 'account cloud login logout identity plan akun cloud masuk keluar identitas paket' },
+  { id: 'ai-agents', href: '/account/ai-agents', group: 'connections', en: 'AI agents', idn: 'Agen AI', keywords: 'external skills codex claude antigravity eksternal' },
   { id: 'usage', href: '/account/usage', group: 'research', en: 'Usage', idn: 'Pemakaian', keywords: 'hours time runs receipts charge refund history jam waktu kalkulasi biaya riwayat' },
   { id: 'storage', href: '/account/storage', group: 'research', en: 'Storage', idn: 'Penyimpanan', keywords: 'files capacity quota trajectory figures data berkas kapasitas kuota' },
   { id: 'billing', href: '/billing', group: 'account', en: 'Billing', idn: 'Tagihan', keywords: 'quanta balance top up payments plans saldo pembayaran paket' },
@@ -27,7 +28,7 @@ export const settingsControls = [
   { section: 'compute', anchor: 'your-computer', hostedOnly: true, en: 'Worker connection', idn: 'Koneksi worker', keywords: 'computer connect pair install komputer hubungkan pemasangan' },
   { section: 'compute', anchor: 'compute-defaults', localOnly: true, en: 'CPU, RAM & parallel jobs', idn: 'CPU, RAM & job paralel', keywords: 'computer capacity budget cores memory hardware memori inti komputer anggaran' },
   { section: 'compute', anchor: 'hpc-clusters', en: 'HPC Clusters', idn: 'Kluster HPC', keywords: 'hpc supercomputer slurm pbs cluster remote ssh brin mahameru node queue partition scratch' },
-  { section: 'privacy', anchor: 'external-skills', localOnly: true, en: 'External coding agents', idn: 'Agen pemrograman eksternal', keywords: 'ai skills codex antigravity claude code install external pasang' },
+  { section: 'ai-agents', anchor: 'external-skills', localOnly: true, en: 'External coding agents', idn: 'Agen pemrograman eksternal', keywords: 'ai skills codex antigravity claude code install external pasang' },
   { section: 'account', anchor: 'account-identity', en: 'Phynite Cloud account', idn: 'Akun Phynite Cloud', keywords: 'account cloud login logout sync connect akun masuk keluar sinkronisasi koneksi' },
   { section: 'usage', anchor: 'recorded-compute', en: 'Run time & CPU-hours', idn: 'Waktu run & jam CPU', keywords: 'solver wall time hours elapsed waktu jam durasi' },
   { section: 'usage', anchor: 'job-receipts', en: 'Job charges & refunds', idn: 'Biaya job & refund', keywords: 'history ledger cost quanta riwayat biaya' },
@@ -50,13 +51,13 @@ export function searchSettingsControls(query: string, mode: 'local' | 'hosted' =
 export const accountLinks = [...settingsSections, { id: 'pricing', href: '/pricing', en: 'Pricing', idn: 'Harga' }, { id: 'guide', href: '/guide#account', en: 'Account guide', idn: 'Panduan akun' }] as const;
 export function accountLinksFor() { return [...accountLinks]; }
 
-export function searchSettingsSections(query: string) {
+export function searchSettingsSections(query: string, mode: 'local' | 'hosted' = 'hosted') {
   const terms = query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
-  return settingsSections.filter(section => terms.every(term => `${section.en} ${section.idn} ${section.keywords}`.toLocaleLowerCase().includes(term)));
+  return settingsSections.filter(section => (mode === 'local' || section.id !== 'ai-agents') && terms.every(term => `${section.en} ${section.idn} ${section.keywords}`.toLocaleLowerCase().includes(term)));
 }
 
 export function legacyAccountDestination(section: string, hash = '') {
-  if (section === 'ai-providers') return { pathname: '/account/privacy', hash: '#external-skills' };
+  if (section === 'ai-providers' || (section === 'privacy' && hash === '#external-skills')) return { pathname: '/account/ai-agents', hash: '#external-skills' };
   if (section === 'computer') return { pathname: '/account/compute', hash: hash || '#your-computer' };
   if (section === 'preferences') return { pathname: hash === '#notifications' ? '/account/notifications' : hash === '#privacy' ? '/account/privacy' : '/account/appearance', hash };
   if (section === 'subscription') return { pathname: '/billing', hash };

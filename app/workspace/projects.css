@@ -59,17 +59,18 @@
 .p6-table a { color:var(--v6-ink); font-weight:500; text-decoration:none; display:block; overflow:hidden; text-overflow:ellipsis; line-height:42px; }
 .p6-table :is(td,a) > svg { display:inline; vertical-align:-2px; margin-right:6px; }
 .p6-color { display:grid; place-items:center; width:14px; height:14px; border-radius:4px; color:#1c1c1e; }
+.p6-table td[data-state=RUNNING] svg { color:var(--v6-focus); }
+.p6-table td[data-state=COMPLETED] svg { color:var(--v6-green); }
+.p6-table td:is([data-state=ERROR],[data-state=FAILED]) svg { color:var(--v6-red); }
+.p6-table td[data-state=QUEUED] svg { color:var(--status-warning); }
 .p6-color svg { stroke-width:2.5; }
 .p6-empty { min-height:min(86dvh,calc(100dvh - 115px)); display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:16px; padding:20px; }
 .p6-empty > svg,.p6-empty p { color:var(--v6-muted); }
 .p6-empty h2 { font:500 18px/24px var(--font-ui); margin:10px 0 0; }
 .p6-empty p { margin:0 0 10px; font-size:13px; }
-.p6-skeleton { display:block; background:var(--v6-panel); width:48%; height:10px; border-radius:4px; }
 @media (prefers-reduced-motion:no-preference) {
-  .p6-skeleton { animation:p6-pulse 1.3s ease-in-out infinite alternate; }
   .p6-menu,.p6-search,.v6-projects .studio-dialog[open] { animation:p6-open 140ms cubic-bezier(.22,1,.36,1); }
 }
-@keyframes p6-pulse { to { opacity:.4; } }
 @keyframes p6-open { from { opacity:0; transform:translateY(-3px); } }
 .v6-projects .studio-dialog {
   width:min(408px,calc(100vw - 24px)); padding:20px; border:0; border-radius:12px;
@@ -124,10 +125,6 @@
   .p6-table td:nth-child(7) { grid-area:updated; text-align:right; }
   .p6-table td:nth-child(8) { grid-area:actions; }
   .p6-table td:nth-child(n+4) { font-size:.92em; }
-  .p6-table td[data-state=RUNNING] svg { color:var(--v6-focus); }
-  .p6-table td[data-state=COMPLETED] svg { color:var(--v6-green); }
-  .p6-table td:is([data-state=ERROR],[data-state=FAILED]) svg { color:var(--v6-red); }
-  .p6-table td > svg { width:12px; height:12px; }
   .p6-table a { line-height:23px; }
   .p6-table a::after { content:""; position:absolute; inset:0 38px 0 44px; }
   .p6-table .p6-icon { width:100%; height:44px; border-radius:7px; }

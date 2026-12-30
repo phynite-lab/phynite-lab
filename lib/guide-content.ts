@@ -31,7 +31,7 @@ export const guideSections: GuideSection[] = [
     intro: 'A project is the container for a material study. It connects structures, calculation setups, execution records, numerical datasets, and reusable figures. Start with the physical question, then choose the calculations and comparisons that answer it.',
     blocks: [
       { title: 'Your first complete workflow', steps: [
-        'Run phynite-lab and choose Continue with Google. Sign in before the first-run tour and workspace open. For the original offline workspace, run phynite-lab --local.',
+        'Run phynite-lab and choose Connect to Phynite Lab. Enter the code from the app at phynitelab.com and approve this computer with your Phynite Lab account. For the original offline workspace, run phynite-lab --local.',
         'In Workspace, choose New project and enter a meaningful name such as Silicon convergence or MoS2 strain study. Open the project to continue in DFT Lab.',
         'Add a structure by importing a file, building a cell, or using Materials Project. Check units, lattice vectors, species, and atom count before calculating.',
         'Inspect the real-space structure. Choose periodic directions for the physical model; add vacuum explicitly where an isolated slab, wire, or molecule needs it.',
@@ -299,15 +299,19 @@ export const guideSections: GuideSection[] = [
             ],
             [
               "Account",
-              "Research monitoring and sign-out, or per-project sync for eligible Cloud connections."
+              "Computer connection, monitoring, web billing and sign-out, or per-project sync for eligible Cloud connections."
+            ],
+            [
+              "AI agents",
+              "Install, disable or re-enable the text guide for each external agent."
             ],
             [
               "Usage / Storage",
               "Recorded job measurements / project archives and storage inventory."
             ],
             [
-              "Research profile / Privacy & session",
-              "Connected Phynite identity / mode-specific privacy and session controls."
+              "Profile / Privacy & session",
+              "Local photo and research identity / privacy and session controls for this mode."
             ]
           ]
         }
@@ -316,27 +320,27 @@ export const guideSections: GuideSection[] = [
         "title": "Navigate without duplicate menus",
         "paragraphs": [
           "Settings has one category sidebar and search. On mobile, open the navigation drawer and press Escape or tap the backdrop to dismiss it. The account menu supports keyboard navigation. Legacy Local runtime & cloud bookmarks redirect to the appropriate category instead of opening another settings shell.",
-          "The offline --local profile has device settings. In Research, sign in with Google to open your workspace and edit your profile. Signing out locks Research while preserving projects."
+          "The offline --local profile has device settings. In Research, connect this computer to your Phynite Lab account to open your workspace and edit your profile. Signing out locks Research while preserving projects."
         ]
       },
       {
         "title": "Edit a connected research profile",
         "steps": [
-          "Launch phynite-lab, sign in with Google and open Research profile.",
-          "Choose Edit profile and set display name, institution, role, and research area.",
+          "Launch phynite-lab, connect to your Phynite Lab account and open Settings → Profile.",
+          "Enter your display name, institution, role and research area.",
           "Choose a JPG, PNG, or WebP photo up to 20 MB. Crop, zoom, and rotate it; the browser saves a compressed 256-pixel image.",
           "Review the preview and choose Save profile. Removing a photo applies after saving. Unsaved account drafts require a decision before navigation.",
           "Use Appearance & language for device appearance. Those choices apply immediately and do not become cloud account defaults."
         ]
       },
       {
-        "title": "Sign in to Research with Google",
+        "title": "Connect this computer to Phynite Lab for Research",
         "steps": [
-          "Open phynite-lab and choose Continue with Google. Keep the local tab open. If the verification page does not open, choose Open browser.",
-          "Confirm the displayed device code at phynitelab.com within five minutes. Complete account setup if prompted, then sign in again.",
+          "Run phynite-lab and choose Connect to Phynite Lab. Keep the local tab open. If the browser does not open a new tab, choose Open verification page.",
+          "On phynitelab.com, sign in with Google in the browser if prompted. Enter the code from the local app within five minutes and approve this computer with your Phynite Lab account. If you need to finish account setup, do so and start the connection again in the app.",
           "On first use, follow the tour or skip it. Signing in alone does not upload projects, enable Cloud Sync or share run status.",
           "For optional monitoring, choose the workspace and projects under Settings → Account → Live monitoring. Review and confirm the selection.",
-          "Sign out to lock Research and pause reporting. Use the same Google account to reopen it."
+          "Sign out to lock Research and pause reporting. To reopen it, choose Reconnect to Phynite Lab when prompted and approve this computer with the same Phynite Lab account."
         ],
         "note": "Keep device codes private. Open previous offline projects with phynite-lab --local."
       },
@@ -351,7 +355,7 @@ export const guideSections: GuideSection[] = [
       {
         "title": "Optional skills for external agents",
         "paragraphs": [
-          "In the tour, select Codex, Claude Code, or Antigravity and choose Install selected. You can also install the phynite-lab text guide from Settings → Privacy & session.",
+          "In the tour, select Codex, Claude Code, or Antigravity and choose Install selected. You can also install the phynite-lab text guide from Settings → AI agents.",
           "Use the skill in the external agent. The guide grants no project access and does not set up MCP."
         ]
       },

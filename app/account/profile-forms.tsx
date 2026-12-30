@@ -1,7 +1,7 @@
 'use client';
 /* eslint-disable @next/next/no-img-element -- validated local profile image preview. */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Camera, Check, RotateCcw, RotateCw, X } from 'lucide-react';
+import { Check, Upload, RotateCcw, Camera, RotateCw, X } from 'lucide-react';
 import { useLocale } from '../locale-provider';
 import { useUnsavedSettings } from '../use-unsaved-settings';
 import { ProfileAvatar } from '@/components/AccountMenu';
@@ -63,10 +63,16 @@ async function saveProfilePatch(settings: AccountSettings, patch: Partial<Accoun
   return data.profile;
 }
 
-export function ProfileForm({ settings, exists, onSaved, onNotice, localMode = false }: { settings: AccountSettings; exists: boolean; onSaved: (profile: AccountSettings) => void; onNotice: (value: string) => void; localMode?: boolean }) {
+export function ProfileForm({ settings, exists, onSaved, onNotice, localMode = false, connectedAccount }: { settings: AccountSettings; exists: boolean; onSaved: (profile: AccountSettings) => void; onNotice: (value: string) => void; localMode?: boolean; connectedAccount?: string }) {
   const { t } = useLocale();
   const [draft, setDraft] = useState(settings), [saved, setSaved] = useState(settings);
   const [busy, setBusy] = useState(false), [photoBusy, setPhotoBusy] = useState(false), [error, setError] = useState('');
+  const [editing, setEditing] = useState(false);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const closeEditor = () => {
+    setEditing(false);
+    if (editing) requestAnimationFrame(() => editButton.current?.focus());
+  };
   const [photoCrop, setPhotoCrop] = useState<PhotoCropSource | null>(null);
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   useUnsavedSettings(dirty);
@@ -93,24 +99,47 @@ export function ProfileForm({ settings, exists, onSaved, onNotice, localMode = f
       const fields = ['displayName', 'institution', 'role', 'researchArea', 'avatarDataUrl'] as const;
       const changes = Object.fromEntries(fields.filter(key => draft[key] !== saved[key]).map(key => [key, draft[key] ?? '']));
       const profile = await saveProfilePatch(settings, changes, exists);
-      setDraft(profile); setSaved(profile); onSaved(profile); onNotice(t('Profile saved.', 'Profil tersimpan.'));
+      setDraft(profile); setSaved(profile); closeEditor(); onSaved(profile); onNotice(t('Profile saved.', 'Profil tersimpan.'));
     } catch (failure) { setError(failure instanceof Error ? failure.message : t('Profile could not be saved. Your draft is still here.', 'Profil belum tersimpan. Draft Anda tetap tersedia.')); }
     finally { setBusy(false); }
   };
+  const roles = ['Researcher', 'Student', 'Industrial R&D', 'Educator', 'Other'].map(value => ({ value, label: ({ Researcher: t('Researcher', 'Peneliti'), Student: t('Student', 'Mahasiswa'), 'Industrial R&D': t('Industrial R&D', 'Litbang industri'), Educator: t('Educator', 'Pengajar'), Other: t('Other', 'Lainnya') } as Record<string, string>)[value] }));
+  const fields = !localMode || editing;
   return <form id="profile" data-settings-dirty={dirty || undefined} onSubmit={save}>
-    <SettingsSection id="profile-photo" title={t('Profile photo', 'Foto profil')} description={t('Your identity across your private research workspace.', 'Identitas Anda di seluruh workspace riset privat.')}>
-      <div className="settings-photo-row"><ProfileAvatar large photo={draft.avatarDataUrl} name={draft.displayName} /><div><p>{t('JPG, PNG, or WebP up to 20 MB. Crop and rotate before saving.', 'JPG, PNG, atau WebP hingga 20 MB. Crop dan putar sebelum menyimpan.')}</p><div className="lab-actions"><label className="lab-button lab-upload"><Camera size={14} />{photoBusy ? t('Opening…', 'Membuka…') : t('Choose photo', 'Pilih foto')}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy || photoBusy} onChange={event => { void selectPhoto(event.target.files?.[0]); event.target.value = ''; }} /></label>{draft.avatarDataUrl && <button type="button" className="lab-button" disabled={busy} onClick={() => patch({ avatarDataUrl: '' })}>{t('Remove', 'Hapus')}</button>}</div></div></div>
+    <SettingsSection id="profile-photo" title={t('Profile photo', 'Foto profil')}>
+      <div className="identity-photo">
+        <ProfileAvatar large photo={draft.avatarDataUrl} name={draft.displayName} />
+        <div>
+          <strong>{draft.displayName}</strong>
+          <small>{connectedAccount || t('JPG, PNG or WebP up to 20 MB', 'JPG, PNG atau WebP hingga 20 MB')}</small>
+        </div>
+        <div className="lab-actions">
+          <label className="lab-button lab-upload" title={t('JPG, PNG or WebP up to 20 MB', 'JPG, PNG atau WebP hingga 20 MB')}>
+            {photoBusy ? t('Opening…', 'Membuka…') : t('Change photo', 'Ganti foto')}<Upload size={14} aria-hidden="true" />
+            <input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy || photoBusy} onChange={event => { void selectPhoto(event.target.files?.[0]); event.target.value = ''; }} />
+          </label>
+          {draft.avatarDataUrl && <button type="button" className="lab-button" disabled={busy || photoBusy} onClick={() => patch({ avatarDataUrl: '' })}>{t('Remove', 'Hapus')}</button>}
+        </div>
+      </div>
     </SettingsSection>
-    <SettingsSection id="research-identity" title={t('Research identity', 'Identitas riset')} description={localMode ? t('Saved locally on this computer. Connect Cloud Sync per project when you choose.', 'Disimpan lokal di komputer ini. Hubungkan Cloud Sync per project saat Anda memilihnya.') : t('Saved to your account and synchronized across devices.', 'Disimpan ke akun dan tersinkron antarperangkat.')}>
+    <SettingsSection id="research-identity" title={localMode ? t('On this computer', 'Di komputer ini') : t('Research identity', 'Identitas riset')}
+      description={localMode ? undefined : t('Saved to your account and synchronized across devices.', 'Disimpan ke akun dan tersinkron antarperangkat.')}
+      actions={!fields && <button ref={editButton} className="lab-button" type="button" onClick={() => setEditing(true)}>{t('Edit', 'Edit')}</button>}>
+      {!fields ? <dl className="identity-facts">
+        <div><dt>{t('Role', 'Peran')}</dt><dd>{roles.find(option => option.value === draft.role)?.label ?? draft.role}</dd></div>
+        <div><dt>{t('Institution', 'Institusi')}</dt><dd>{draft.institution || '—'}</dd></div>
+        <div><dt>{t('Research area', 'Bidang riset')}</dt><dd>{draft.researchArea || '—'}</dd></div>
+      </dl> :
       <fieldset className="settings-fields settings-profile-fields" disabled={busy || photoBusy}>
-        <label className="lab-field">{t('Display name', 'Nama tampilan')}<input value={draft.displayName} maxLength={100} required autoComplete="name" onChange={event => patch({ displayName: event.target.value })} /></label>
+        <label className="lab-field">{t('Display name', 'Nama tampilan')}<input autoFocus={editing} value={draft.displayName} maxLength={100} required autoComplete="name" onChange={event => patch({ displayName: event.target.value })} /></label>
         <label className="lab-field">{t('Institution', 'Institusi')}<input value={draft.institution} maxLength={160} autoComplete="organization" placeholder={t('University or organization', 'Universitas atau organisasi')} onChange={event => patch({ institution: event.target.value })} /></label>
-        <UiSelect label={t('Role', 'Peran')} value={draft.role} options={['Researcher', 'Student', 'Industrial R&D', 'Educator', 'Other'].map(value => ({ value, label: ({ Researcher: t('Researcher', 'Peneliti'), Student: t('Student', 'Mahasiswa'), 'Industrial R&D': t('Industrial R&D', 'Litbang industri'), Educator: t('Educator', 'Pengajar'), Other: t('Other', 'Lainnya') } as Record<string, string>)[value] }))} onChange={role => patch({ role })} />
+        <UiSelect label={t('Role', 'Peran')} value={draft.role} options={roles} onChange={role => patch({ role })} />
         <label className="lab-field">{t('Research area', 'Bidang riset')}<input value={draft.researchArea} maxLength={240} placeholder={t('Electronic structure, nanomaterials…', 'Struktur elektronik, nanomaterial…')} onChange={event => patch({ researchArea: event.target.value })} /></label>
-      </fieldset>
+      </fieldset>}
     </SettingsSection>
     {error && <p className="settings-notice" role="alert">{error}</p>}
-    <SettingsSaveActions dirty={dirty} busy={busy || photoBusy} label={t('Save profile', 'Simpan profil')} onCancel={() => { setDraft(saved); setError(''); setPhotoCrop(null); }} />
+    {(!localMode || editing || dirty) && <SettingsSaveActions dirty={dirty} allowCancel={editing} busy={busy || photoBusy}
+      label={t('Save profile', 'Simpan profil')} onCancel={() => { setDraft(saved); setError(''); setPhotoCrop(null); closeEditor(); }} />}
     {photoCrop && <PhotoCropEditor source={photoCrop} onCancel={() => setPhotoCrop(null)} onApply={photo => { patch({ avatarDataUrl: photo }); setPhotoCrop(null); }} />}
   </form>;
 }

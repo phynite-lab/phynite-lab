@@ -147,12 +147,14 @@ test('both guides separate solver setup, hardware limits, cloud transfers and Ma
   }
 });
 
-test('legacy AI guide links now describe optional text skills in both languages', () => {
-  for (const sections of guides) {
+test('both guides link to AI agents for optional text skills and describe per-agent controls', () => {
+  for (const [index, sections] of guides.entries()) {
     const skills = sections.find(section => section.id === 'ai-providers');
-    assert.ok(skills?.blocks.some(block => block.links?.some(link => link.href === '/account/privacy#external-skills')));
+    assert.ok(skills?.blocks.some(block => block.links?.some(link => link.href === '/account/ai-agents#external-skills')));
     const text = JSON.stringify(skills);
-    for (const term of ['SKILL.md', 'MCP', 'Codex', 'Antigravity', 'Claude Code']) assert.ok(text.includes(term));
+    const controls = index === 0 ? ['Settings → AI agents', 'disable', 'enable it again'] : ['Pengaturan → Agen AI', 'menonaktifkan', 'mengaktifkan'];
+    for (const term of ['SKILL.md', 'MCP', 'Codex', 'Antigravity', 'Claude Code', ...controls]) assert.ok(text.includes(term));
+    assert.doesNotMatch(JSON.stringify(sections), /\/account\/privacy#external-skills/);
     assert.doesNotMatch(JSON.stringify(sections), /\/account\/ai-providers|ai-provider-accounts|Add context to local AI|Phynite AI|AI provider accounts|Akun provider AI/i);
   }
 });

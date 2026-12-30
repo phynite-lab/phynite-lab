@@ -3,13 +3,13 @@ import type { GuideSection } from './guide-content.ts';
 export const productGuideSectionsId: GuideSection[] = [
   {
     id: 'npm-local-app', group: 'Instal & perbarui', title: 'Instal, perbarui, dan diagnosis aplikasi npm',
-    intro: 'Aplikasi npm menjalankan DFT, MD, dan analisis di komputer Anda. Profil utama Research memerlukan login Google. Gunakan phynite-lab --local untuk profil offline yang terpisah. Kedua profil dapat berjalan tanpa Docker, kode sumber, atau Python global.',
+    intro: 'Aplikasi npm menjalankan DFT, MD, dan analisis di komputer Anda. Profil utama Research memerlukan akun Phynite Lab. Gunakan phynite-lab --local untuk profil offline yang terpisah. Kedua profil dapat berjalan tanpa Docker, kode sumber, atau Python global.',
     blocks: [
       { title: 'Instal dan jalankan', visuals: [{ kind: 'screenshot', src: '/docs/guide/onboarding-workspace-desktop-dark.png', alt: 'Daftar proyek di profil offline', caption: 'Gunakan phynite-lab --local untuk membuka profil ini tanpa login.' }, { kind: 'icon', src: '/brand/phynite-mark-dark.png', alt: 'Logo Phynite Lab', caption: 'Launcher lokal membuka workspace di komputer Anda.' }], code: 'npm install -g phynite-lab@latest\nphynite-lab', paragraphs: [
         'Panduan ini membahas phynite-lab@{{LOCAL_NPM_VERSION}}. Gunakan Node.js dengan versi yang memenuhi {{NODE_REQUIREMENT}}. npm memasang launcher dan paket aplikasi native opsional yang sesuai dengan OS serta CPU.',
         'Pastikan optional dependencies npm tidak dinonaktifkan. Jika paket dipasang dengan --omit=optional atau paket platform dihapus, launcher menampilkan error runtime yang hilang dan tidak diam-diam memakai fixture development.',
         'Jalankan phynite-lab untuk membuka Research di port loopback 3024. Perintah phynite-lab --research adalah alias untuk profil yang sama di ~/.phynite-lab-research.',
-        'Pilih Lanjutkan dengan Google. Biarkan tab lokal tetap terbuka dan setujui kode yang ditampilkan dalam lima menit. Setelah login pertama, tur pengenalan menjelaskan workspace dan menawarkan panduan opsional untuk agen eksternal.',
+        'Pilih Hubungkan ke Phynite Lab dan biarkan tab lokal tetap terbuka. Di browser, login dengan Google di phynitelab.com jika diminta. Masukkan kode dari aplikasi dalam lima menit dan setujui komputer ini dengan akun Phynite Lab Anda. Tur pengenalan menjelaskan workspace dan menawarkan panduan opsional untuk agen eksternal.',
         'Login tidak mengunggah proyek, mengaktifkan Cloud Sync, atau memulai pemantauan. Saat Anda keluar, Research terkunci sampai Anda login kembali dengan akun yang sama. Data tetap tersimpan di komputer.',
         'Jalankan phynite-lab --local untuk membuka profil offline lama di port loopback 3000. Proyek dan instalasi solver tetap di ~/.phynite-lab, terpisah dari Research. Kedua profil tidak saling mengimpor data secara otomatis.',
       ] },
@@ -48,16 +48,18 @@ export const productGuideSectionsId: GuideSection[] = [
     intro: 'Skill phynite-lab berisi panduan teks opsional untuk Codex, Claude Code, atau Antigravity. Ajukan pertanyaan di agen eksternal. Semua alat ilmiah bisa digunakan tanpa memasang skill.',
     blocks: [
       { title: 'Pasang skill di komputer ini', steps: [
-        'Buka tur pengenalan atau pilih Pengaturan → Privasi & sesi. Periksa lokasi tujuan di samping nama agen.',
+        'Buka tur pengenalan atau pilih Pengaturan → Agen AI. Di Pengaturan, baca panduan bawaan dan periksa lokasi tujuan untuk agen Anda.',
         'Di tur, pilih agen lalu tekan Pasang pilihan. Di Pengaturan, pilih Pasang di samping setiap agen. Phynite Lab menulis berkas SKILL.md di folder skill terpilih. Alat lain juga dapat membaca folder bersama Codex.',
         'Buka agen secara terpisah dan periksa apakah phynite-lab muncul di daftar skill. Kelola login dan izin di agen tersebut.',
-      ], links: [{ label: 'Skill eksternal', href: '/account/privacy#external-skills' }] },
+      ], links: [{ label: 'Agen AI', href: '/account/ai-agents#external-skills' }] },
       { title: 'Tinjau rencana kalkulasi', paragraphs: [
         'Di agen eksternal, tanyakan kepada skill phynite-lab node Canvas apa saja yang dibutuhkan untuk menghitung density of states. Sebutkan modul yang tersedia dan uji konvergensi yang sudah dilakukan.',
         'Bandingkan saran tersebut dengan struktur, satuan input, dan pengaturan solver yang sebenarnya. Periksa target komputasi sebelum menjalankan kalkulasi di Phynite Lab.',
         'Pemasangan skill tidak mengonfigurasi MCP, memberi akses ke proyek atau eksekusi, maupun mengunggah berkas. Periksa izin yang sudah dimiliki agen sebelum membagikan data riset.',
       ] },
       { title: 'Periksa status pemasangan', bullets: [
+        'Buka detail agen untuk menyalin lokasi berkas. Muat ulang status untuk memeriksa kembali foldernya.',
+        'Anda dapat menonaktifkan panduan yang cocok dan mengaktifkannya kembali nanti. Phynite Lab membiarkan berkas yang telah disunting tetap utuh. Kelola izin akses data di agen eksternal.',
         'Terpasang berarti berkas panduan cocok dengan versi ini. Status ini tidak memverifikasi agen eksternal atau runtime ilmiah.',
         'Terpakai berarti folder atau berkas yang sudah ada dibiarkan utuh. Periksa isinya sebelum menentukan langkah berikutnya.',
         'Tak tersedia berarti pemasang tidak dapat menggunakan lokasi ini dengan aman. Anda dapat melewati langkah ini dan tetap bekerja secara lokal.',
@@ -66,11 +68,11 @@ export const productGuideSectionsId: GuideSection[] = [
   },
   {
     id: 'cloud-sync', group: 'Phynite Cloud', title: 'Phynite Cloud, Cloud Sync, dan compute online',
-    intro: 'Login Google membuka Research. Pemantauan bersifat opsional. Login tidak mengunggah file, memulai Cloud Sync, atau memindahkan proyek offline lama.',
+    intro: 'Research terbuka setelah Anda menghubungkan komputer ini ke akun Phynite Lab Anda. Pemantauan bersifat opsional. Login tidak mengunggah file, memulai Cloud Sync, atau memindahkan proyek offline lama.',
     blocks: [
       { title: 'Lokal, Cloud Sync, dan compute cloud', visuals: [{ kind: 'screenshot', src: '/docs/guide/cloud-account-desktop-dark.png', alt: 'Halaman pengaturan akun Phynite Cloud', caption: 'Login Cloud terpisah dari komputasi lokal.' }, { kind: 'diagram', src: '/brand/phynite-mark-light.png', alt: 'Logo koneksi Phynite Cloud', caption: 'Layanan Cloud adalah koneksi opsional di atas pekerjaan lokal.' }], table: { headings: ['Pilihan', 'Yang terjadi'], rows: [
         ['phynite-lab --local', 'Profil offline terbuka tanpa login. Proyek, input, hasil, dan runtime tersimpan di folder profil ini.'],
-        ['Research', 'Setelah login Google, tinjau workspace dan proyek di Pengaturan → Akun sebelum mengaktifkan pemantauan. Keluar dari akun mengunci profil dan menjeda pelaporan.'],
+        ['Research', 'Setelah menghubungkan komputer ini, tinjau workspace dan proyek di Pengaturan → Akun sebelum mengaktifkan pemantauan. Keluar dari akun mengunci profil dan menjeda pelaporan.'],
         ['Cloud Sync', 'Diaktifkan per project setelah meninjau cakupan, ukuran, dan kuota. Revision serta artefak project yang diizinkan disinkronkan.'],
         ['Komputasi → Phynite Cloud', 'Komputasi cloud tidak tersedia di Research. Pada profil yang memiliki akses, tinjau input dan dependensi job sebelum transfer. Eksekusi cloud tidak mengubah pengaturan sinkronisasi proyek.'],
       ] } },
@@ -122,9 +124,9 @@ export const productGuideSectionsId: GuideSection[] = [
         ['Modul', 'Pasang solver, periksa ketersediaan runtime, dan kelola pseudopotensial.', 'Workspace lokal.'],
         ['Material → Materials Project', 'Atur atau uji API key Materials Project.', 'Penyimpanan kredensial sistem operasi bila tersedia, atau sesi saat ini.'],
         ['Komputasi → Phynite Cloud', 'Periksa ketersediaan komputasi jarak jauh dan tinjau transfer job.', 'Akun Cloud bila tersedia.'],
-        ['Privasi & sesi', 'Skill opsional untuk agen eksternal.', 'Folder skill lokal yang dipilih.'],
-        ['Akun', 'Pemantauan Research atau sinkronisasi per proyek pada koneksi Cloud yang mendukungnya.', 'Akun Cloud; data lokal tetap lokal.'],
-        ['Profil', 'Identitas riset yang tampil setelah login Cloud.', 'Akun Cloud.'],
+        ['Agen AI', 'Pasang, nonaktifkan, atau aktifkan kembali panduan agen eksternal.', 'Folder skill lokal yang dipilih.'],
+        ['Akun', 'Koneksi komputer, pemantauan, tagihan di web, serta sinkronisasi pada koneksi Cloud yang mendukungnya.', 'Koneksi di komputer ini.'],
+        ['Profil', 'Foto dan identitas riset.', 'Workspace lokal di aplikasi npm.'],
         ['Pemakaian', 'Job ilmiah yang tercatat.', 'Catatan eksekusi.'],
         ['Penyimpanan / Privasi', 'Inventaris project, arsip, session, dan batas data lokal.', 'Workspace lokal dan browser.'],
       ] } },
@@ -134,7 +136,7 @@ export const productGuideSectionsId: GuideSection[] = [
         'Perubahan keyboard berlaku untuk binding aplikasi yang didukung pada browser ini. Shortcut browser dan sistem operasi dapat tetap mengambil alih.',
       ] },
       { title: 'Profil dan visibilitas login', paragraphs: [
-        'Login Google membuka workspace dan profil Research. Saat Anda keluar, Research terkunci dan proyek tetap tersimpan. Workspace --local yang terpisah dapat dibuka tanpa akun Google.',
+        'Hubungkan komputer ini ke akun Phynite Lab Anda untuk membuka workspace dan profil Research. Saat Anda keluar, Research terkunci dan proyek tetap tersimpan. Workspace --local yang terpisah dapat dibuka tanpa akun.',
         'Kelola akun agen eksternal di agen masing-masing.',
       ] },
     ],

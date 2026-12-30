@@ -1,9 +1,11 @@
-"""Install a fixed, text-only guide in explicitly selected user skill directories."""
+"""Manage a fixed, text-only guide in explicitly selected user skill directories."""
 from __future__ import annotations
 
+import ctypes
 import os
 import secrets
 import stat
+import sys
 from pathlib import Path
 
 from .domain.phynite_core import ApiError
@@ -13,6 +15,8 @@ _LOCATIONS = {
     'claude': ('.claude', 'skills'),
     'antigravity': ('.gemini', 'config', 'skills'),
 }
+_ACTIVE = 'SKILL.md'
+_DISABLED = '.phynite-disabled'
 _SKILL = """---
 name: phynite-lab
 description: Help plan or review Phynite Lab materials science workflows, node connections and simulation inputs using information the user provides.
@@ -36,18 +40,49 @@ Before changing a project, launching a job or sharing data, verify the user auth
 """.encode('utf-8')
 
 
-def _check(directory: int) -> str:
+def _entry(directory: int, name: str) -> os.stat_result | None:
     try:
-        entry = os.stat('SKILL.md', dir_fd=directory, follow_symlinks=False)
+        return os.stat(name, dir_fd=directory, follow_symlinks=False)
     except FileNotFoundError:
-        return 'occupied'  # Respect even an incomplete third-party skill folder.
-    if not stat.S_ISREG(entry.st_mode) or entry.st_nlink != 1 or entry.st_size != len(_SKILL):
+        return None
+
+
+def _move_exclusive(directory: int, source: str, destination: str) -> None:
+    # A plain os.rename may replace a file that appeared after our checks.
+    libc = ctypes.CDLL(None, use_errno=True)
+    if sys.platform == 'darwin' and hasattr(libc, 'renameatx_np'):
+        rename, flag = libc.renameatx_np, 4  # RENAME_EXCL
+    elif sys.platform == 'linux' and hasattr(libc, 'renameat2'):
+        rename, flag = libc.renameat2, 1  # RENAME_NOREPLACE
+    else:
+        raise NotImplementedError
+    if rename(directory, os.fsencode(source), directory, os.fsencode(destination), ctypes.c_uint(flag)):
+        raise OSError(ctypes.get_errno(), 'Cannot change the guide without replacing a file.')
+
+
+def _check(directory: int, action: str | None) -> str:
+    active, disabled = _entry(directory, _ACTIVE), _entry(directory, _DISABLED)
+    if active is not None and disabled is None:
+        name, entry = _ACTIVE, active
+    elif disabled is not None and active is None:
+        name, entry = _DISABLED, disabled
+    else:
+        return 'occupied'  # An existing folder must have exactly one guide.
+    if (not stat.S_ISREG(entry.st_mode) or entry.st_uid != os.getuid() or entry.st_mode & 0o022
+            or entry.st_nlink != 1 or entry.st_size != len(_SKILL)):
         return 'occupied'
-    fd = os.open('SKILL.md', os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
     with os.fdopen(fd, 'rb') as source:
-        if not os.path.samestat(entry, os.fstat(fd)):
+        if not os.path.samestat(entry, os.fstat(fd)) or source.read(len(_SKILL) + 1) != _SKILL:
             return 'occupied'
-        return 'installed' if source.read(len(_SKILL) + 1) == _SKILL else 'occupied'
+        if (active and action == 'disable') or (disabled and action == 'enable'):
+            current = _entry(directory, name)
+            if (current is None or not os.path.samestat(entry, current)
+                    or current.st_ctime_ns != entry.st_ctime_ns or current.st_mtime_ns != entry.st_mtime_ns):
+                return 'occupied'
+            _move_exclusive(directory, name, _DISABLED if active else _ACTIVE)
+            return _check(directory, None)
+    return 'installed' if active else 'disabled'
 
 
 def _publish(directory: int) -> str:
@@ -59,13 +94,14 @@ def _publish(directory: int) -> str:
             file.write(_SKILL)
             file.flush()
             os.fsync(file.fileno())
-        os.link(tmp, 'SKILL.md', src_dir_fd=directory, dst_dir_fd=directory, follow_symlinks=False)
+        os.link(tmp, _ACTIVE, src_dir_fd=directory, dst_dir_fd=directory, follow_symlinks=False)
     finally:
         os.unlink(tmp, dir_fd=directory)
     return 'installed'
 
 
-def _status(parts: tuple[str, ...], install: bool) -> str:
+def _status(parts: tuple[str, ...], action: str | None) -> str:
+    install = action == 'install'
     if (os.name != 'posix' or not hasattr(os, 'O_NOFOLLOW') or not hasattr(os, 'O_DIRECTORY')
             or not {os.open, os.mkdir, os.stat, os.link, os.unlink} <= os.supports_dir_fd):
         return 'unsupported'
@@ -101,7 +137,7 @@ def _status(parts: tuple[str, ...], install: bool) -> str:
             existing = os.fstat(fd)
             if existing.st_uid != os.getuid() or existing.st_mode & 0o022:
                 return 'unsupported'
-            return _publish(fd) if created else _check(fd)
+            return _publish(fd) if created else _check(fd, action)
         finally:
             os.close(fd)
     except (OSError, RuntimeError, NotImplementedError):
@@ -110,13 +146,19 @@ def _status(parts: tuple[str, ...], install: bool) -> str:
 
 def handle(method: str, payload: dict) -> dict:
     agents = []
-    if method == 'POST' and isinstance(payload, dict) and set(payload) == {'agents'}:
-        agents = payload['agents']
+    action = 'install'
+    if method == 'POST' and isinstance(payload, dict):
+        if set(payload) == {'agents'}:
+            agents = payload['agents']
+        elif set(payload) == {'agents', 'action'} and payload['action'] in ('enable', 'disable'):
+            agents, action = payload['agents'], payload['action']
     if not (method == 'GET' and payload == {} or
             method == 'POST' and isinstance(agents, list) and 0 < len(agents) <= len(_LOCATIONS)
+            and (action == 'install' or len(agents) == 1)
             and all(isinstance(name, str) and name in _LOCATIONS for name in agents)
             and len(set(agents)) == len(agents)):
         raise ApiError(400, 'Select a supported agent.', 'INVALID_AGENT_SELECTION')
-    return {'agents': [{'id': key, 'status': _status(path, key in agents),
-                        'path': '~/' + '/'.join((*path, 'phynite-lab', 'SKILL.md'))}
+    return {'guide': _SKILL.decode('utf-8'),
+            'agents': [{'id': key, 'status': _status(path, action if key in agents else None),
+                        'path': '~/' + '/'.join((*path, 'phynite-lab', _ACTIVE))}
                        for key, path in _LOCATIONS.items()]}

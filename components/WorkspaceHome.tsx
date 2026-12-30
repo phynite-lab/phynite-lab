@@ -1,9 +1,12 @@
 'use client';
 
+import { LoadingRows } from './WorkspaceLoading';
+
 import { SidebarExpand } from './ResearchDestinations';
+import { ResearchStatusIcon } from './ResearchStatusIcon';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleX, Clock3, Copy, FolderOpen, FolderTree, Link2, MoreHorizontal, Palette, Pencil, Pin, PinOff, Plus, Search, SlidersHorizontal, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, Copy, FolderOpen, FolderTree, Link2, MoreHorizontal, Palette, Pencil, Pin, PinOff, Plus, Search, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import { useLocale } from '@/app/locale-provider';
 import type { StudioProjectItem } from '@/lib/project-navigation';
 import type { CalculationProjectSummary } from '@/lib/workspace-storage';
@@ -229,17 +232,16 @@ export function WorkspaceHome({ projects, owner, canCreate, onCreate, onEdit, on
         <thead><tr>
           <th aria-label={t('Select', 'Memilih')} />
           {columns.map(key => <th scope="col" key={key} aria-sort={sort.column !== key ? 'none' : sort.descending ? 'descending' : 'ascending'}>
-            <button type="button" onClick={() => toggleSort(key)}>{titles[key]}{sort.column === key && (sort.descending ? <ArrowDown size={12} /> : <ArrowUp size={12} />)}</button>
+            <button type="button" onClick={() => toggleSort(key)}>{titles[key]}{sort.column === key && (sort.descending ? <ArrowDown size={13} /> : <ArrowUp size={13} />)}</button>
           </th>)}<th aria-label={t('Actions', 'Tindakan')} />
         </tr></thead>
         <tbody>
-          {!shell.projectsReady && !shell.projectsError && Array.from({ length: 5 }, (_, i) => <tr key={i} aria-hidden="true">{Array.from({ length: 8 }, (_, j) => <td key={j}><i className="p6-skeleton" /></td>)}</tr>)}
+          {!shell.projectsReady && !shell.projectsError && !rows.length && <LoadingRows columns={columns.length + 2} />}
           {rows.map(row => {
             const selectedRow = selected.includes(row.key), pinned = pins?.includes(row.key);
             const id = row.remoteId ?? row.id;
             const color = colorOverrides[id] || projectColor(owner, id);
             const updated = dateLabel(row.updatedAt);
-            const Icon = row.status === 'COMPLETED' ? CircleCheck : row.active && row.status !== 'RUNNING' ? Clock3 : ['FAILED', 'ERROR', 'CANCELLED'].includes(row.status) ? CircleX : CircleDashed;
             return <tr key={row.key} data-selected={selectedRow}>
               <td><button type="button" aria-pressed={selectedRow} className="p6-icon" aria-label={t(`Select ${row.name}`, `Pilih ${row.name}`)}
                 onClick={event => {
@@ -252,10 +254,10 @@ export function WorkspaceHome({ projects, owner, canCreate, onCreate, onEdit, on
               }}>{pinned && <Pin size={12} />}{row.name}</Link></td>
               <td title={row.primaryFormula}>{row.primaryFormula || '—'}</td>
               <td aria-label={titles.method + ' · ' + (row.method || '—')}>{row.method || '—'}</td>
-              <td data-state={row.status} aria-label={titles.activity + ' · ' + row.activity}><Icon size={13} />{row.activity}</td>
+              <td data-state={row.status} aria-label={titles.activity + ' · ' + row.activity}><ResearchStatusIcon status={row.status} />{row.activity}</td>
               <td>{row.compute || '—'}</td>
               <td aria-label={titles.updated + ' · ' + updated}><time title={new Date(row.updatedAt).toLocaleString(intlLocale)} dateTime={row.updatedAt}>{updated}</time></td>
-              <td><ProjectMenu title={t(`Actions for ${row.name}`, `Aksi untuk ${row.name}`)} trigger={<><MoreHorizontal size={14} /><ChevronRight className="p6-chevron" size={12} /></>}>
+              <td><ProjectMenu title={t(`Actions for ${row.name}`, `Aksi untuk ${row.name}`)} trigger={<><MoreHorizontal size={14} /><ChevronRight className="p6-chevron" size={14} /></>}>
                 <span>{row.name}</span>
                 <button role="menuitem" onClick={() => shell.navigate('projects', row.href)}><FolderOpen />{t('Open project', 'Buka project')}</button>
                 <button role="menuitem" onClick={() => onEdit(row)}><Pencil />{t('Rename & describe', 'Nama & deskripsi')}</button>

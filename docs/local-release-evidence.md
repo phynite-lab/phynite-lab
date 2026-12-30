@@ -61,9 +61,10 @@ Smoke reports must cover a clean installation, the native core, loopback
 security and both launch profiles. The `default-research-login` check verifies
 the printed URL and Research welcome screen on a fresh launch, including
 direct workspace and settings links. Project reads and writes must return
-HTTP 401 before sign-in. Confirm `--research` identifies this instance and
-`--local` refuses its data directory. The Google button is available on
-configured builds. No real Google authorization occurs in this check.
+HTTP 401 before device approval. Confirm `--research` identifies this instance
+and `--local` refuses its data directory. Configured builds must offer
+**Connect to Phynite Lab**. This check stops before browser verification
+and does not approve a computer or authorize a Google account.
 
 Use `--local` for work without login, desktop and mobile layouts, the HPC
 configuration toolbar and grouped download menu, persistence after restart,
@@ -110,7 +111,7 @@ node scripts/verify-registry-install.mjs \
 
 Verify installed launcher and runtime checksums, native startup, loopback
 binding and the piped URL. The default Research instance must reject project
-reads and writes before Google sign-in. Use the separate `--local` workspace
+reads and writes before device approval. Use the separate `--local` workspace
 to check project creation, instance reuse and persistence after restart.
 Confirm `status` and `stop` for both profiles.
 

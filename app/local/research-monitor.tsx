@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ExternalLink, Monitor } from 'lucide-react';
+import { ExternalLink, ChevronRight } from 'lucide-react';
 import { SettingsRow } from '@/components/SettingsPage';
 import { UiSelect } from '@/components/UiSelect';
 import { localRequest } from '@/lib/local-api';
@@ -36,8 +36,8 @@ export function OpenResearch() {
   }
   return <>
     <SettingsRow title={t('Research workspace', 'Workspace Research')} description={t(
-      'Open a separate local workspace for Google sign-in. Your projects and solver installations stay here.',
-      'Buka workspace lokal terpisah untuk login Google. Proyek dan instalasi solver Anda tetap di sini.',
+      'Open a separate workspace and approve this computer in your browser. Your projects and solver installations stay here.',
+      'Buka workspace terpisah dan setujui komputer ini di browser. Proyek dan instalasi solver Anda tetap di sini.',
     )}>
       <button className="lab-button lab-button-primary" disabled={busy} onClick={() => void open()}>
         {busy ? t('Opening…', 'Membuka…') : t('Open Research workspace', 'Buka workspace Research')}<ExternalLink size={14} />
@@ -115,10 +115,9 @@ export function ResearchMonitor({ accountId, spaces, projects, busy, refreshSpac
     } finally { setSaving(false); }
   }
   return <>
-    <SettingsRow title={t('Live monitoring', 'Pemantauan langsung')} description={<>
-      {state && <span className="local-monitor-device"><Monitor size={14} />{state.machineName}</span>}
-      <a href="https://research.phynitelab.com/" target="_blank" rel="noopener noreferrer">{t('Open Research', 'Buka Research')}</a>
-    </>}>
+    <SettingsRow title={state?.machineName ?? t('This computer', 'Komputer ini')} description={
+      <a href="https://research.phynitelab.com/" target="_blank" rel="noopener noreferrer">{t('Open Research', 'Buka Research')} <ExternalLink size={12} aria-hidden="true" /></a>
+    }>
       <UiSelect compact ariaLabel={t('Workspace', 'Workspace')} value={selectedSpace}
           options={spaces.map(space => ({ value: space.id, label: space.name }))}
           disabled={disabled || (!!review && !share?.revoked) || !spaces.length}
@@ -140,13 +139,16 @@ export function ResearchMonitor({ accountId, spaces, projects, busy, refreshSpac
       </button>}
     </SettingsRow>}
     {!projects.length && <p className="settings-group-content">{t('Create a project locally to start monitoring.', 'Buat proyek lokal untuk mulai memantau.')}</p>}
-    {projects.map(project => <SettingsRow key={project.id} title={project.name}>
+    {!!projects.length && <details className="monitor-projects" key={selectedSpace}>
+      <summary>{t('Projects', 'Proyek')}<span>{t(`${ids.length} of ${projects.length} selected`, `${ids.length} dari ${projects.length} dipilih`)}<ChevronRight size={14} aria-hidden="true" /></span></summary>
+      {projects.map(project => <SettingsRow key={project.id} title={project.name}>
       <label className="local-sync-choice local-monitor-choice"><input type="checkbox" checked={ids.includes(project.id)}
         disabled={disabled || !!review || !workspace || share?.revoked} aria-label={t('Monitor ', 'Pantau ') + project.name}
         onChange={event => setSelected(event.currentTarget.checked ? [...ids, project.id] : ids.filter(id => id !== project.id))} />
         {t('Monitor', 'Pantau')}
       </label>
-    </SettingsRow>)}
+      </SettingsRow>)}
+    </details>}
     {workspace && !!ids.length && !review && !share?.revoked && <>
       <SettingsRow title={t('Compute targets', 'Tujuan komputasi')} description={t(
         'Show members whether each run targets this computer, Slurm or OpenPBS.',

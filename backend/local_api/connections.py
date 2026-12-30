@@ -135,7 +135,7 @@ class DesktopConnections:
 
     def require_research_login(self) -> None:
         if self.monitor and not self._research_user():
-            raise ApiError(401, "Sign in with Google to open this Research workspace.", "RESEARCH_LOGIN_REQUIRED")
+            raise ApiError(401, "Connect this computer to Phynite Lab to open this workspace.", "RESEARCH_LOGIN_REQUIRED")
 
     def gateway_status(self) -> dict[str, Any]:
         state = self.gateway.status()
@@ -230,7 +230,7 @@ class DesktopConnections:
     def start(self) -> None:
         if self.thread is None:
             # Only a matching saved profile can have a pending keychain
-            # restore. New installs should offer Google sign-in immediately.
+            # restore. New installs can start device verification immediately.
             self._restoring = bool(self.monitor and self.cloud and self.vault.persistent and self.resume_account
                                    and self.monitor.saved.get("account") == self.resume_account)
             self.thread = threading.Thread(target=self._run, name="phynite-cloud-sync", daemon=True)
@@ -455,7 +455,7 @@ class DesktopConnections:
             return {"status": status}
         if path == "/__local/cloud/login" and method == "POST":
             if self.monitor:
-                raise CloudError(403, "RESEARCH_ONLY", "Use Google to sign in to Research.")
+                raise CloudError(403, "RESEARCH_ONLY", "Approve this computer in your browser to open Research.")
             if not self.cloud:
                 raise CloudError(503, "CLOUD_NOT_CONFIGURED", "Phynite Cloud connection is not configured in this build.")
             self.cloud.login(payload.get("identifier"), payload.get("password"))

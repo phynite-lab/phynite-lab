@@ -16,7 +16,7 @@ export function SettingsPage({ session, title, description, children, actions, e
   return <main className={`lab-page studio-page settings-page ${className}`}><div className={`settings-frame${shell ? '' : ' settings-frame--standalone'}`}>
     {!shell && <aside className="settings-local-navigation"><SettingsNavigation /></aside>}
     <div className="settings-body"><StudioMobileHeader session={session} /><div className="settings-content settings-main">
-      {hideHeading ? <SidebarExpand /> : <header className="settings-page-heading"><div><p className="settings-eyebrow">{eyebrow ?? t('Settings', 'Pengaturan')}</p><SidebarExpand /><h1>{title}</h1><p>{description}</p></div>{actions}</header>}
+      {hideHeading ? <SidebarExpand /> : <header className="settings-page-heading"><div><p className="settings-eyebrow">{eyebrow ?? t('Settings', 'Pengaturan')}</p><SidebarExpand /><h1>{title}</h1>{description && <p>{description}</p>}</div>{actions}</header>}
       {children}
       {session.mode === 'local' && <p className="settings-source-link"><Link href="/source">{t('Source code and license', 'Kode sumber dan lisensi')} · AGPL v3</Link></p>}
     </div></div>
@@ -31,7 +31,7 @@ export function SettingsRow({ id, title, description, children }: { id?: string;
   return <div className="settings-row" id={id} tabIndex={id ? -1 : undefined}><div className="settings-row-copy"><h3>{title}</h3>{description && <p>{description}</p>}</div><div className="settings-row-control">{children}</div></div>;
 }
 
-export function SettingsSaveActions({ dirty, busy, valid = true, onCancel, label }: { dirty: boolean; busy: boolean; valid?: boolean; onCancel: () => void; label?: string }) {
+export function SettingsSaveActions({ dirty, busy, valid = true, onCancel, label, allowCancel = false }: { dirty: boolean; allowCancel?: boolean; busy: boolean; valid?: boolean; onCancel: () => void; label?: string }) {
   const { t } = useLocale();
-  return <div className="settings-save-actions"><span aria-live="polite">{dirty ? t('You have unsaved changes.', 'Ada perubahan yang belum disimpan.') : t('All changes saved.', 'Semua perubahan tersimpan.')}</span><div><button type="button" className="lab-button" disabled={!dirty || busy} onClick={onCancel}>{t('Cancel', 'Batal')}</button><button type="submit" className="lab-button lab-button-primary" disabled={!dirty || busy || !valid}>{busy ? t('Saving…', 'Menyimpan…') : label ?? t('Save changes', 'Simpan perubahan')}</button></div></div>;
+  return <div className="settings-save-actions"><span aria-live="polite">{dirty ? t('You have unsaved changes.', 'Ada perubahan yang belum disimpan.') : allowCancel ? '' : t('All changes saved.', 'Semua perubahan tersimpan.')}</span><div><button type="button" className="lab-button" disabled={(!dirty && !allowCancel) || busy} onClick={onCancel}>{t('Cancel', 'Batal')}</button><button type="submit" className="lab-button lab-button-primary" disabled={!dirty || busy || !valid}>{busy ? t('Saving…', 'Menyimpan…') : label ?? t('Save changes', 'Simpan perubahan')}</button></div></div>;
 }

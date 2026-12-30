@@ -3,13 +3,13 @@ import type { GuideSection } from './guide-content.ts';
 export const productGuideSections: GuideSection[] = [
   {
     id: 'npm-local-app', group: 'Install & update', title: 'Install, update, and diagnose the npm app',
-    intro: 'The npm app runs DFT, MD and analysis on your computer. The default Research profile requires Google sign-in. Use phynite-lab --local for the separate offline profile. Neither profile needs Docker, a source checkout or global Python.',
+    intro: 'The npm app runs DFT, MD and analysis on your computer. The default Research profile requires a Phynite Lab account. Use phynite-lab --local for the separate offline profile. Neither profile needs Docker, a source checkout or global Python.',
     blocks: [
       { title: 'Install and start', visuals: [{ kind: 'screenshot', src: '/docs/guide/onboarding-workspace-desktop-dark.png', alt: 'Projects in the offline profile', caption: 'Use phynite-lab --local to open this profile without signing in.' }, { kind: 'icon', src: '/brand/phynite-mark-dark.png', alt: 'Phynite Lab mark', caption: 'The local launcher opens the workspace on your computer.' }], code: 'npm install -g phynite-lab@latest\nphynite-lab', paragraphs: [
         'This guide covers phynite-lab@{{LOCAL_NPM_VERSION}}. Node.js version {{NODE_REQUIREMENT}} is required. npm installs the launcher and the matching optional native application package for the host OS and CPU.',
         'Keep npm optional dependencies enabled. If a package manager was configured with --omit=optional or the selected platform package was removed, the launcher reports a missing runtime instead of silently using a development fixture.',
         'Run phynite-lab to open Research on loopback port 3024. The alias phynite-lab --research opens the same profile in ~/.phynite-lab-research.',
-        'Choose Continue with Google. Keep the local tab open and approve the displayed code within five minutes. After sign-in, the first-run tour introduces the workspace and offers optional external agent guides.',
+        'Choose Connect to Phynite Lab and keep the local tab open. In the browser, sign in with Google at phynitelab.com if prompted. Enter the code from the app within five minutes and approve this computer with your Phynite Lab account. The first-run tour introduces the workspace and offers optional external agent guides.',
         'Signing in does not upload projects, enable Cloud Sync or start monitoring. Signing out locks Research until you sign in again with the same account. Your local data stays on disk.',
         'Run phynite-lab --local to open your original offline profile on loopback port 3000. Its projects and solver installations stay in ~/.phynite-lab, separate from Research. Neither profile imports the other automatically.',
       ] },
@@ -48,16 +48,18 @@ export const productGuideSections: GuideSection[] = [
     intro: 'The optional phynite-lab skill is a text guide for Codex, Claude Code, or Antigravity. Ask questions in the external agent. You can use all scientific tools without installing a skill.',
     blocks: [
       { title: 'Install a skill on this computer', steps: [
-        'Open the welcome tour or go to Settings → Privacy & session. Check the destination path next to your agent.',
+        'Open the welcome tour or go to Settings → AI agents. In Settings, read the bundled guide and check the destination for your agent.',
         'In the tour, select your agents and choose Install selected. In Settings, choose Install beside each agent. Phynite Lab writes a SKILL.md file in the selected skill folder. Other tools may read the shared Codex folder.',
         'Open your agent separately and check that it lists phynite-lab. Manage sign-in and permissions in that agent.',
-      ], links: [{ label: 'External skills', href: '/account/privacy#external-skills' }] },
+      ], links: [{ label: 'AI agents', href: '/account/ai-agents#external-skills' }] },
       { title: 'Review a calculation plan', paragraphs: [
         'In the agent, ask the phynite-lab skill which Canvas nodes you need for a density of states calculation. Describe your available modules and the convergence checks you have already made.',
         'Compare the suggestion with your actual structure, input units and solver settings. Check the compute target before you submit a run in Phynite Lab.',
         'Installing the skill does not configure MCP, grant access to projects or runs, or upload files. Check the permissions your agent already has before sharing research data.',
       ] },
       { title: 'Check installation status', bullets: [
+        'Open the agent details to copy the path. Refresh to check the folder again.',
+        'You can disable a matching guide and enable it again later. Phynite Lab leaves edited files untouched. Manage access to your data in the external agent.',
         'Installed means the guide file matches this version. It does not verify the external agent or a scientific runtime.',
         'In use means an existing folder or file was left untouched. Review its contents before deciding how to proceed.',
         'Unavailable means the installer could not safely use this location. You can skip this step and continue working locally.',
@@ -66,11 +68,11 @@ export const productGuideSections: GuideSection[] = [
   },
   {
     id: 'cloud-sync', group: 'Phynite Cloud', title: 'Phynite Cloud, Cloud Sync, and online compute',
-    intro: 'Google sign-in opens Research. Monitoring is optional. Signing in does not upload files, start Cloud Sync or move your previous offline projects.',
+    intro: 'Connecting this computer to your Phynite Lab account opens Research. Monitoring is optional. Signing in does not upload files, start Cloud Sync or move your previous offline projects.',
     blocks: [
       { title: 'Local, Cloud Sync, and cloud compute', visuals: [{ kind: 'screenshot', src: '/docs/guide/cloud-account-desktop-dark.png', alt: 'Phynite Cloud account settings page', caption: 'Cloud login remains separate from local compute.' }, { kind: 'diagram', src: '/brand/phynite-mark-light.png', alt: 'Phynite Cloud connection mark', caption: 'Cloud services are optional connections layered over local work.' }], table: { headings: ['Choice', 'What happens'], rows: [
         ['phynite-lab --local', 'The offline profile opens without sign-in and keeps projects, inputs, results and runtimes in its own directory.'],
-        ['Research', 'After Google sign-in, review the workspace and selected projects in Settings → Account before enabling monitoring. Signing out locks the profile and pauses reporting.'],
+        ['Research', 'After connecting this computer, review the workspace and selected projects in Settings → Account before enabling monitoring. Signing out locks the profile and pauses reporting.'],
         ['Cloud Sync', 'Enabled per project after reviewing scope, size, and quota. Syncs approved project revisions and artifacts.'],
         ['Compute → Phynite Cloud', 'Cloud compute is unavailable in Research. In an eligible profile, review job inputs and dependencies before transfer. A cloud run leaves project sync unchanged.'],
       ] } },
@@ -122,9 +124,9 @@ export const productGuideSections: GuideSection[] = [
         ['Modules', 'Install solvers, check runtime availability and manage pseudopotentials.', 'Local workspace.'],
         ['Materials → Materials Project', 'Set up or test the Materials Project API key.', 'OS credential store when available, otherwise the current session.'],
         ['Compute → Phynite Cloud', 'Check remote compute availability and review job transfers.', 'Cloud account, when available.'],
-        ['Privacy & session', 'Optional external agent skills.', 'Selected local skill folders.'],
-        ['Account', 'Research monitoring or per-project sync on an eligible Cloud connection.', 'Cloud account; local data remains local.'],
-        ['Profile', 'Research identity shown after Cloud login.', 'Cloud account.'],
+        ['AI agents', 'Install, disable or re-enable guides for external agents.', 'Selected local skill folders.'],
+        ['Account', 'Computer connection, monitoring, web billing and sync on eligible Cloud connections.', 'Connection on this computer.'],
+        ['Profile', 'Photo and research identity.', 'Local workspace in the npm app.'],
         ['Usage', 'Recorded scientific jobs.', 'Execution records.'],
         ['Storage / Privacy', 'Project inventory, archives, session, and local data boundaries.', 'Local workspace and browser.'],
       ] } },
@@ -134,7 +136,7 @@ export const productGuideSections: GuideSection[] = [
         'Keyboard changes apply only to supported application bindings in the current browser. Native browser and operating-system shortcuts may still take precedence.',
       ] },
       { title: 'Profile and login visibility', paragraphs: [
-        'Google sign-in unlocks your Research workspace and profile. Signing out locks Research and keeps its projects. The separate --local workspace opens without a Google account.',
+        'Connecting this computer to your Phynite Lab account unlocks your Research workspace and profile. Signing out locks Research and keeps its projects. The separate --local workspace opens without an account.',
         'Manage any external agent account in the agent itself.',
       ] },
     ],

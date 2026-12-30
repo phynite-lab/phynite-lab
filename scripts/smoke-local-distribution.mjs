@@ -153,17 +153,20 @@ async function visit(page, origin, path) {
 }
 
 async function verifyAccountEntry(page, origin, { research, configured }) {
-  for (const path of research ? ['/', '/workspace', '/account/compute', '/login', '/register'] : ['/login', '/register']) {
+  for (const path of research ? ['/', '/workspace', '/account/compute', '/account/ai-agents', '/login', '/register'] : ['/login', '/register']) {
     await page.goto(origin + path, { waitUntil: 'domcontentloaded' });
     if (research) {
       const welcome = page.locator('.v6-welcome');
       await expect(welcome).toBeVisible();
       await expect(page.locator('.research-app-shell')).toHaveCount(0);
-      const google = welcome.getByRole('button', { name: 'Continue with Google', exact: true });
-      if (configured) await expect(google).toBeEnabled();
-      else {
-        await expect(google).toHaveCount(0);
-        await expect(welcome.getByRole('alert')).toContainText('Google sign-in is unavailable');
+      const connect = welcome.getByRole('button', { name: 'Connect to Phynite Lab', exact: true });
+      await expect(welcome).not.toContainText('Google');
+      if (configured) {
+        await expect(connect).toBeEnabled();
+        await expect(welcome).toContainText('Approve this computer in your browser.');
+      } else {
+        await expect(connect).toHaveCount(0);
+        await expect(welcome.getByRole('alert')).toContainText('Device connection is unavailable');
       }
       for (const link of ['Terms', 'Privacy', 'Contact']) {
         await expect(welcome.getByRole('link', { name: link, exact: true })).toHaveAttribute('href', 'https://phynitelab.com/' + link.toLowerCase());
@@ -221,8 +224,11 @@ async function verifyTour(page) {
 
 async function verifyExternalSkills(page, origin) {
   await page.goto(origin + '/account/ai-providers', { waitUntil: 'domcontentloaded' });
-  await expect(page).toHaveURL(origin + '/account/privacy#external-skills');
+  await expect(page).toHaveURL(origin + '/account/ai-agents#external-skills');
+  await expect(page.getByRole('heading', { name: 'AI agents', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'External coding agents', exact: true })).toBeVisible();
+  await page.goto(origin + '/account/privacy#external-skills', { waitUntil: 'domcontentloaded' });
+  await expect(page).toHaveURL(origin + '/account/ai-agents#external-skills');
   await expect(page.getByLabel('Gateway URL', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Save gateway|Switch|Create account slot|Login with Codex|Open Claude Code login|Open Antigravity login|Check CLI and sign in/ })).toHaveCount(0);
   const installButtons = page.getByRole('button', { name: /^Install skill for / });
@@ -234,6 +240,16 @@ async function verifyExternalSkills(page, origin) {
   await expect(page.locator('.external-skill').filter({ hasText: 'Claude Code' }).getByRole('status')).toHaveText('Installed');
   await expect(installButtons).toHaveCount(2);
   assert.match(await readFile(files[1], 'utf8'), /^---\nname: phynite-lab\n/);
+  const guide = await readFile(files[1], 'utf8');
+  await page.locator('.agent-guide summary').click();
+  assert.equal(await page.locator('.agent-guide pre').textContent(), guide);
+  await page.getByRole('button', { name: 'Disable skill for Claude Code', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Enable skill for Claude Code', exact: true })).toBeEnabled();
+  await assert.rejects(access(files[1]), { code: 'ENOENT' });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'Enable skill for Claude Code', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Disable skill for Claude Code', exact: true })).toBeEnabled();
+  assert.equal(await readFile(files[1], 'utf8'), guide);
   for (const file of [files[0], files[2]]) await assert.rejects(access(file), { code: 'ENOENT' });
 }
 
@@ -361,6 +377,8 @@ try {
   await verifyComputeSettings(page, initial.origin);
   await page.goto(initial.origin + '/account/privacy', { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: 'Local privacy', exact: true })).toBeVisible();
+  await expect(page.locator('#external-skills')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'AI agents', exact: true }).first()).toHaveAttribute('href', '/account/ai-agents');
   await expect(page.getByRole('button', { name: 'Manage preferences', exact: true })).toHaveCount(0);
   const bridge = await api(page, '/api/local/ai/status');
   assert.deepEqual(bridge.providers.map(provider => provider.id).sort(), ['antigravity', 'claude', 'codex']);
@@ -389,6 +407,14 @@ try {
       await page.evaluate(() => window.dispatchEvent(new Event('phynite:session-change')));
     }
     await page.locator('.lab-account-toggle:visible').first().click();
+    await expect(page.getByRole('menuitem', { name: 'AI agents', exact: true })).toHaveAttribute('href', '/account/ai-agents');
+    const themes = page.getByRole('menuitem', { name: 'Theme', exact: true });
+    await themes.focus();
+    await themes.press('ArrowRight');
+    await expect(page.getByRole('menuitemradio')).toHaveCount(3);
+    await expect(page.locator('[role=menuitemradio][aria-checked=true]')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(themes).toBeFocused();
     const logout = page.getByRole('menuitem', { name: 'Sign out of Phynite Cloud', exact: true });
     await expect(logout).toBeInViewport();
     await logout.click();
@@ -583,7 +609,7 @@ try {
   await isolated.context.close();
   await stop();
   report.checkIds.push('research-workspace', 'default-research-login');
-  report.checks.push('Default launch prints the active URL and opens a separate Research profile. Signed-out users see the welcome screen on launch, settings, login and registration. Project reads and writes return 401. No Google approval or external browser requests.');
+  report.checks.push('Default launch prints the active URL and opens a separate Research profile. Signed-out users see the welcome screen on launch, settings, login and registration. Project reads and writes return 401. No device approval or external browser requests.');
   const restarted = await start({ local: true });
   assert.equal(restarted.session.cloud.research, false);
   assert.equal(restarted.session.user.id, owner, 'Workspace identity must survive restart.');

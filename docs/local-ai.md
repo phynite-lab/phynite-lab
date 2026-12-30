@@ -2,9 +2,10 @@
 
 In the 0.1.37 workspace, work with Codex, Claude Code or Antigravity outside
 Phynite Lab. During the welcome tour, choose your agents, review the paths and
-select **Install selected**. To do this later, use **Settings → Privacy &
-session → External coding agents** and choose **Install**. You can skip this
-step and use the local workspace without a login.
+select **Install selected**. To do this later, open **Settings → AI agents**.
+Review the bundled instructions and choose **Install** for each agent you
+want to use. You can skip this step and use the scientific tools without an
+external agent.
 
 | Agent | Text guide installed for the current user |
 | --- | --- |
@@ -15,6 +16,11 @@ step and use the local workspace without a login.
 **Installed** means the guide matches this version. **In use** means an
 existing folder was left intact. **Unavailable** means the installer could
 not safely use that location. Other tools can read the shared Codex folder.
+
+Open an agent’s details to copy its path. Refresh to check the current status
+on disk. You can disable the guide and enable it again later if it still
+matches the bundled instructions. Phynite Lab leaves edited guides untouched.
+Disabling the guide does not revoke permissions in the external agent.
 
 The guide describes Canvas node connections and scientific checks. It grants
 no access to projects or running instances, configures no MCP server and
@@ -30,7 +36,7 @@ before starting a run.
 
 The following sections document the older provider bridge and saved chat
 records. The current workspace has no embedded chat or provider account
-page. Old provider-settings links now open **External coding agents**.
+page. Old provider-settings links now open **AI agents**.
 The limits and approval rules below apply to the legacy bridge. External
 agents have their own controls.
 
