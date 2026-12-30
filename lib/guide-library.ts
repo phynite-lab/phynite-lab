@@ -18,7 +18,7 @@ const groupLabels: Record<string, [string, string]> = {
   calculation: ['QE & DFT', 'QE & DFT'], configure: ['QE & DFT', 'QE & DFT'], convergence: ['QE & DFT', 'QE & DFT'], execution: ['QE & DFT', 'QE & DFT'],
   'quickstart-md': ['MD & analysis', 'MD & analisis'], 'md-workflows': ['MD & analysis', 'MD & analisis'],
   'local-compute': ['Install & update', 'Instal & perbarui'],
-  'ai-providers': ['AI providers', 'Provider AI'], 'cloud-sync': ['Phynite Cloud', 'Phynite Cloud'], saving: ['Phynite Cloud', 'Phynite Cloud'], billing: ['Phynite Cloud', 'Phynite Cloud'],
+  'ai-providers': ['External skills', 'Skill eksternal'], 'cloud-sync': ['Phynite Cloud', 'Phynite Cloud'], saving: ['Phynite Cloud', 'Phynite Cloud'], billing: ['Phynite Cloud', 'Phynite Cloud'],
   'storage-backup': ['Storage & backups', 'Storage & backup'], 'settings-reference': ['Settings & preferences', 'Pengaturan & preferensi'], language: ['Settings & preferences', 'Pengaturan & preferensi'], account: ['Phynite Cloud', 'Phynite Cloud'],
   results: ['Results & figures', 'Hasil & figur'], figures: ['Results & figures', 'Hasil & figur'], alignment: ['Results & figures', 'Hasil & figur'], studies: ['Results & figures', 'Hasil & figur'], reuse: ['Results & figures', 'Hasil & figur'], advanced: ['Results & figures', 'Hasil & figur'], export: ['Results & figures', 'Hasil & figur'], publication: ['Results & figures', 'Hasil & figur'], 'research-history': ['Results & figures', 'Hasil & figur'],
   troubleshooting: ['Troubleshooting & recovery', 'Pemecahan masalah & pemulihan'], 'local-troubleshooting': ['Troubleshooting & recovery', 'Pemecahan masalah & pemulihan'], diagnostics: ['Troubleshooting & recovery', 'Pemecahan masalah & pemulihan'],

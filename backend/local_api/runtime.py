@@ -13,10 +13,14 @@ import os
 import platform
 import re
 import shutil
+import subprocess
+import sys
 import tarfile
 import tempfile
 import threading
+import time
 import urllib.request
+from functools import lru_cache
 from pathlib import Path, PurePosixPath
 from typing import Any, BinaryIO, Callable
 from urllib.parse import urlsplit
@@ -57,6 +61,36 @@ class _PinnedRedirect(urllib.request.HTTPRedirectHandler):
 def _open(url: str) -> BinaryIO:
     opener = urllib.request.build_opener(_PinnedRedirect(), urllib.request.HTTPSHandler(context=runtime_ssl_context()))
     return opener.open(urllib.request.Request(url, headers={"User-Agent": "Phynite-Runtime-Installer"}), timeout=30)
+
+
+def transport_available(environment: dict[str, str]) -> bool:
+    """The transport adapter imports BoltzTraP2 in the DFT interpreter, independent of PATH."""
+    python = environment.get("PHYNITE_RUNTIME_PYTHON_DFT") or environment.get("PHYNITE_RUNTIME_PYTHON")
+    if not python:
+        if getattr(sys, "frozen", False):
+            return False
+        python = sys.executable
+    # Active runtime paths are release-specific. Polling status must not
+    # repeatedly import the scientific stack while inspecting an open canvas.
+    # A developer-managed interpreter can gain or lose a package in place.
+    return _check_transport(python, environment["PATH"], int(time.monotonic() // 300))
+
+
+@lru_cache(maxsize=4)
+def _check_transport(python: str, path: str, _interval: int) -> bool:
+    try:
+        result = subprocess.run(
+            [python, "-I", "-B", "-c",
+             "from BoltzTraP2.io import _parse_ESPRESSO_bands; "
+             "from BoltzTraP2.dft import DFTData; "
+             "from BoltzTraP2.interface import btp2_main; "
+             "raise SystemExit(0 if all(map(callable, (_parse_ESPRESSO_bands, DFTData.bandana, btp2_main))) else 1)"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            env={"PATH": path, "OPENBLAS_NUM_THREADS": "1"}, timeout=10, check=False,
+        )
+        return result.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 class RuntimeManager:
@@ -161,7 +195,7 @@ class RuntimeManager:
                     agent_contract = {"component": value.get("component"), "requiredImports": value.get("requiredImports"), "acceptance": value.get("acceptance")}
             except (OSError, ValueError):
                 agent_contract = None
-        return {"platform": target, "installed": installed, "availableComponents": available, "qualification": qualification, "requirements": requirements, "executables": binaries, "isolation": isolation, "progress": dict(self._progress), "downloadAvailable": bool(available), "agentRuntime": agent, "agentRuntimeContract": agent_contract}
+        return {"platform": target, "transportAvailable": bool(binaries["pw.x"]) and transport_available(environment), "installed": installed, "availableComponents": available, "qualification": qualification, "requirements": requirements, "executables": binaries, "isolation": isolation, "progress": dict(self._progress), "downloadAvailable": bool(available), "agentRuntime": agent, "agentRuntimeContract": agent_contract}
 
     def install(self, component: str) -> dict[str, Any]:
         if component not in {"dft", "md", "analysis"}:

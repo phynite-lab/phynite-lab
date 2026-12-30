@@ -109,7 +109,7 @@ export const guideAdditions: GuideSection[] = [
   },
   {
     id: 'billing', group: 'Phynite Cloud', title: 'Manage plans, billing, and resource usage',
-    intro: 'Billing manages Phynite Cloud purchases and invoices on the hosted website. The local app opens https://phynitelab.com/billing; local compute, AI accounts, and device preferences are managed separately in Settings.',
+    intro: 'Billing manages Phynite Cloud purchases and invoices on the hosted website. The local app opens https://phynitelab.com/billing; local compute and device preferences are managed separately in Settings.',
     blocks: [
       { title: 'Review your account', steps: ['Open Billing on the Phynite website. From the local application, the link opens https://phynitelab.com/billing.', 'Read the active plan, subscription status, and per-run allocation. These values come from your account.', 'Open Recorded usage and choose Refresh after a calculation finishes or cloud files change.', 'Review Figure Lab retained bytes and current cloud files. Paid storage shares one total allowance across cloud files and pending uploads.', 'Choose Export usage to download a dated JSON record. The export contains resource measurements, not a payment receipt.'] },
       { title: 'Plan actions', table: { headings: ['Plan', 'Action', 'Effect'], rows: [

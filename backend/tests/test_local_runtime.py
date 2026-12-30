@@ -26,7 +26,7 @@ from backend.local_api.scheduler import ResourceError, ResourceScheduler
 from backend.local_api.cloud_client import CloudClient, CloudError
 from backend.local_api.gateway import GatewayRegistry
 from backend.local_api.vault import CredentialVault
-from backend.local_api.runtime import _open
+from backend.local_api.runtime import _open, transport_available
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "local_worker"))
 import worker
@@ -44,6 +44,28 @@ def archive(entries: list[tuple[str, bytes, int | None]]) -> bytes:
 
 
 class RuntimeInstallTests(unittest.TestCase):
+    def test_transport_requires_imports_in_dft_interpreter(self):
+        env = {"PATH": "/bin", "PHYNITE_RUNTIME_PYTHON": "/md/python", "PHYNITE_RUNTIME_PYTHON_DFT": "/dft/python"}
+        with mock.patch("backend.local_api.runtime.subprocess.run") as run, mock.patch("backend.local_api.runtime.time.monotonic", return_value=300) as clock:
+            run.return_value.returncode = 0
+            self.assertTrue(transport_available(env))
+            self.assertEqual(run.call_args.args[0][0], "/dft/python")
+            self.assertIn("BoltzTraP2.interface", run.call_args.args[0][-1])
+            self.assertTrue(transport_available(env))
+            run.assert_called_once()
+            self.assertIn("DFTData.bandana", run.call_args.args[0][-1])
+            self.assertIn("_parse_ESPRESSO_bands", run.call_args.args[0][-1])
+            clock.return_value = 601
+            run.return_value.returncode = 1
+            self.assertFalse(transport_available(env))
+            self.assertEqual(run.call_count, 2)
+            env["PHYNITE_RUNTIME_PYTHON_DFT"] = "/new-dft/python"
+            run.return_value.returncode = 1
+            self.assertFalse(transport_available(env))
+            env["PHYNITE_RUNTIME_PYTHON_DFT"] = "/slow-dft/python"
+            run.side_effect = subprocess.TimeoutExpired("python", 10)
+            self.assertFalse(transport_available(env))
+
     def test_download_trust_survives_absent_build_machine_ca_paths(self):
         with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, {"SSL_CERT_FILE": str(Path(directory) / "absent.pem"), "SSL_CERT_DIR": directory}):
             self.assertEqual(ssl.create_default_context().cert_store_stats()["x509_ca"], 0)

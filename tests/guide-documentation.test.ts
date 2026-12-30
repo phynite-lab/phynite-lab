@@ -129,3 +129,13 @@ test('generated guides match their downloads, retain anchors, and include source
     }
   }
 });
+
+test('legacy AI guide links now describe optional text skills in both languages', () => {
+  for (const sections of guides) {
+    const skills = sections.find(section => section.id === 'ai-providers');
+    assert.ok(skills?.blocks.some(block => block.links?.some(link => link.href === '/account/privacy#external-skills')));
+    const text = JSON.stringify(skills);
+    for (const term of ['SKILL.md', 'MCP', 'Codex', 'Antigravity', 'Claude Code']) assert.ok(text.includes(term));
+    assert.doesNotMatch(JSON.stringify(sections), /\/account\/ai-providers|ai-provider-accounts|Add context to local AI|Phynite AI|AI provider accounts|Akun provider AI/i);
+  }
+});

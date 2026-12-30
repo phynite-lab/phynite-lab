@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { distributionPlatform, parseArguments, researchProfile, requestJson, startupFailure, verifyDistribution } from '../packages/phynite-lab/lib/launcher.mjs';
+import { distributionPlatform, parseArguments, researchProfile, runningResearchWorkspace, requestJson, startupFailure, verifyDistribution } from '../packages/phynite-lab/lib/launcher.mjs';
 import { checkDistribution, prohibitedDistributionPath } from '../packages/phynite-lab/lib/check-distribution.mjs';
 import { validateCloudConfig } from '../packages/phynite-lab/lib/cloud-config.mjs';
 import { DISTRIBUTION_TARGETS, platformPackageName, releaseSource, verifyRuntimePackage } from '../packages/phynite-lab/lib/distribution.mjs';
@@ -146,15 +146,16 @@ test('CLI adopts a healthy source local workspace without starting a duplicate c
   await mkdir(join(dataDir, 'runtime'), { recursive: true });
   const identity = await realpath(dataDir);
   const token = 'fixture-existing-service-token-with-32-characters';
+  let research = false;
   const api = createHttpServer((request, response) => {
     response.setHeader('Content-Type', 'application/json');
     if (request.url === '/__local/health') response.end(JSON.stringify({ ready: true, environment: 'local' }));
-    else if (request.url === '/__local/session') response.end(JSON.stringify({ mode: 'local', user: { id: identity } }));
+    else if (request.url === '/__local/session') response.end(JSON.stringify({ mode: 'local', user: { id: identity }, cloud: { research } }));
     else { response.statusCode = 404; response.end('{}'); }
   });
   const ui = createHttpServer((request, response) => {
     response.setHeader('Content-Type', 'application/json');
-    response.end(JSON.stringify(request.url === '/api/auth/session' ? { mode: 'local', user: { id: identity } } : {}));
+    response.end(JSON.stringify(request.url === '/api/auth/session' ? { mode: 'local', user: { id: identity }, cloud: { research } } : {}));
   });
   await new Promise<void>(accept => api.listen(0, '127.0.0.1', accept));
   await new Promise<void>(accept => ui.listen(0, '127.0.0.1', accept));
@@ -168,6 +169,11 @@ test('CLI adopts a healthy source local workspace without starting a duplicate c
   assert.equal(result.code, 0);
   assert.match(result.output, /already running at/);
   assert.match(result.output, /healthy local service/);
+  assert.equal(await runningResearchWorkspace(dataDir), null);
+  await writeFile(join(dataDir, 'research-profile-v1.json'), JSON.stringify({ version: 1, deviceId: 'a'.repeat(32) }));
+  assert.equal(await runningResearchWorkspace(dataDir), null);
+  research = true;
+  assert.equal(await runningResearchWorkspace(dataDir), `http://127.0.0.1:${uiPort}`);
 });
 
 test('distribution refuses missing and tampered core binaries and private files', async t => {

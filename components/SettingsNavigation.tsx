@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ArrowLeft, Bell, CreditCard, HardDrive, Search, ShieldCheck, SlidersHorizontal, UserRound, Gauge, Sparkles, Keyboard, X } from 'lucide-react';
+import { ArrowLeft, Bell, CreditCard, HardDrive, Search, ShieldCheck, SlidersHorizontal, UserRound, Gauge, Keyboard, X } from 'lucide-react';
 import { searchSettingsSections, searchSettingsControls } from '@/app/account-navigation';
 import { useLocale } from '@/app/locale-provider';
 import { useResearchShell } from './ResearchShellContext';
@@ -11,8 +11,8 @@ import { useSession } from '@/app/use-session';
 import { hasUserProfile } from '@/app/auth-client';
 import '@/app/account/settings.css';
 
-const icons = { profile: UserRound, appearance: SlidersHorizontal, keyboard: Keyboard, notifications: Bell, compute: SlidersHorizontal, account: UserRound, 'ai-providers': Sparkles, usage: Gauge, storage: HardDrive, billing: CreditCard, privacy: ShieldCheck };
-const groups = [{ id: 'ai', en: 'Connections', idn: 'Koneksi' }, { id: 'research', en: 'Research', idn: 'Riset' }, { id: 'device', en: 'Preferences', idn: 'Preferensi' }, { id: 'personal', en: 'Your profile', idn: 'Profil Anda' }, { id: 'account', en: 'Security & billing', idn: 'Keamanan & tagihan' }] as const;
+const icons = { profile: UserRound, appearance: SlidersHorizontal, keyboard: Keyboard, notifications: Bell, compute: SlidersHorizontal, account: UserRound, usage: Gauge, storage: HardDrive, billing: CreditCard, privacy: ShieldCheck };
+const groups = [{ id: 'connections', en: 'Connections', idn: 'Koneksi' }, { id: 'research', en: 'Research', idn: 'Riset' }, { id: 'device', en: 'Preferences', idn: 'Preferensi' }, { id: 'personal', en: 'Your profile', idn: 'Profil Anda' }, { id: 'account', en: 'Security & billing', idn: 'Keamanan & tagihan' }] as const;
 
 export function SettingsNavigation({ onNavigate, className = '' }: { onNavigate?: () => void; className?: string }) {
   const { t } = useLocale();
@@ -21,8 +21,8 @@ export function SettingsNavigation({ onNavigate, className = '' }: { onNavigate?
   const { session } = useSession();
   const hideProfile = session?.mode === 'local' && !hasUserProfile(session);
   const [query, setQuery] = useState('');
-  const sections = searchSettingsSections(query).filter(section => (!hideProfile || section.id !== 'profile') && (session?.mode === 'local' || section.id !== 'ai-providers') && (session?.mode !== 'local' || section.id !== 'billing'));
-  const controls = searchSettingsControls(query, session?.mode === 'local' ? 'local' : 'hosted').filter(control => (!hideProfile || control.section !== 'profile') && (session?.mode === 'local' || control.section !== 'ai-providers') && (session?.mode !== 'local' || control.section !== 'billing'));
+  const sections = searchSettingsSections(query).filter(section => (!hideProfile || section.id !== 'profile') && (session?.mode !== 'local' || section.id !== 'billing'));
+  const controls = searchSettingsControls(query, session?.mode === 'local' ? 'local' : 'hosted').filter(control => (!hideProfile || control.section !== 'profile') && (session?.mode !== 'local' || control.section !== 'billing'));
   const visit = (event: React.MouseEvent<HTMLAnchorElement>, href: string, billing: boolean) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const url = new URL(href, window.location.href);

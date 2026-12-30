@@ -7,7 +7,7 @@ export type WorkflowLayoutMode = 'touched' | 'all';
 const compareId = (a: { id: string }, b: { id: string }) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 
 /** Freeze these coordinates in the reviewed action; approval must never run ELK again. */
-export async function layoutWorkflow(original: ProjectWorkflow, touched: readonly string[], mode: WorkflowLayoutMode = 'touched', sizes: CanvasMeasurements = {}): Promise<ProjectWorkflow> {
+export async function layoutWorkflow(original: ProjectWorkflow, touched: readonly string[], mode: WorkflowLayoutMode = 'touched', sizes: CanvasMeasurements = {}, direction: 'horizontal' | 'vertical' = 'horizontal'): Promise<ProjectWorkflow> {
   const graph = parseProjectWorkflow(original);
   const selected = new Set(mode === 'all' ? graph.nodes.map(node => node.id) : touched);
   for (const group of graph.groups) if (selected.has(group.id) || group.nodeIds.some(id => selected.has(id))) group.nodeIds.forEach(id => selected.add(id));
@@ -20,8 +20,8 @@ export async function layoutWorkflow(original: ProjectWorkflow, touched: readonl
   };
   const elkNode = (node: typeof nodes[number]): ElkNode => ({
     id: node.id, ...size(node.id), layoutOptions: { 'elk.portConstraints': 'FIXED_SIDE' },
-    ports: [...(workflowModules[node.kind].input ? [{ id: `${node.id}:in`, width: 8, height: 8, layoutOptions: { 'elk.port.side': 'WEST' } }] : []),
-      { id: `${node.id}:out`, width: 8, height: 8, layoutOptions: { 'elk.port.side': 'EAST' } }],
+    ports: [...(workflowModules[node.kind].input ? [{ id: `${node.id}:in`, width: 8, height: 8, layoutOptions: { 'elk.port.side': direction === 'vertical' ? 'NORTH' : 'WEST' } }] : []),
+      { id: `${node.id}:out`, width: 8, height: 8, layoutOptions: { 'elk.port.side': direction === 'vertical' ? 'SOUTH' : 'EAST' } }],
   });
   const grouped = new Set(graph.groups.flatMap(group => group.nodeIds));
   const children: ElkNode[] = nodes.filter(node => !grouped.has(node.id)).map(elkNode);
@@ -31,7 +31,7 @@ export async function layoutWorkflow(original: ProjectWorkflow, touched: readonl
   }
   const { default: ELK } = await import('elkjs/lib/elk.bundled.js');
   const result = await new ELK().layout({
-    id: 'layout', layoutOptions: { 'elk.algorithm': 'layered', 'elk.direction': 'RIGHT', 'elk.hierarchyHandling': 'INCLUDE_CHILDREN', 'elk.randomSeed': '1',
+    id: 'layout', layoutOptions: { 'elk.algorithm': 'layered', 'elk.direction': direction === 'vertical' ? 'DOWN' : 'RIGHT', 'elk.hierarchyHandling': 'INCLUDE_CHILDREN', 'elk.randomSeed': '1',
       'elk.spacing.nodeNode': '64', 'elk.layered.spacing.nodeNodeBetweenLayers': '100', 'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES' },
     children, edges: graph.edges.filter(edge => selected.has(edge.source) && selected.has(edge.target)).sort(compareId)
       .map(edge => ({ id: edge.id, sources: [`${edge.source}:out`], targets: [`${edge.target}:in`] })),

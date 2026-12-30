@@ -18,7 +18,7 @@ This guide describes the implemented interface. Use it alongside solver document
 - [Execution, resources, and cancellation](#execution)
 - [Tutorial: a first local MD simulation](#quickstart-md)
 - [MD workflows: Simple, Advanced, and trajectory analysis](#md-workflows)
-- [AI provider connections on your computer](#ai-providers)
+- [Use Phynite Lab with an external AI agent](#ai-providers)
 - [Phynite Cloud, Cloud Sync, and online compute](#cloud-sync)
 - [Settings, accounts, profile, and usage](#account)
 - [Autosave, storage, and multiple devices](#saving)
@@ -79,7 +79,7 @@ Real local demo workspace. Start with New project; Cloud login is optional.
 
 1. Open Workspace and choose New project. Name the study by the question or material, such as Silicon ground state.
 2. Open the project. Canvas connects scientific modules; opening a module shows its editor. Keep one coherent study in a project and name material variants clearly.
-3. Use Settings to configure this computer. A missing profile in an unsigned local workspace is expected; AI provider login and Phynite Cloud login are separate optional connections.
+3. Use Settings to configure this computer. A local workspace without Cloud login has no Cloud profile.
 
 - [Learn the tools and icons](<#tools-reference>)
 - [Projects and calculation records](<#project>)
@@ -173,7 +173,7 @@ Concept diagram: preserve each stage; a completed process still needs scientific
 | DFT Lab / Inspect | Prepare geometry and check the physical system. |
 | DFT Lab / Calculate | Configure calculations, select dependencies, run, and inspect execution. |
 | Figure Lab | Reuse numerical data, compare results, style and export publication figures. |
-| Settings | Separate appearance, notifications, keyboard, compute, AI provider accounts, Account, Usage, and Storage pages. |
+| Settings | Separate appearance, notifications, keyboard, compute, Account, Usage, and Storage pages. |
 | Billing | Cloud purchases and invoices on the Phynite website; local mode opens the hosted site. |
 
 <a id="docs-workflow-3"></a>
@@ -242,7 +242,7 @@ The default command starts the service in the foreground. --no-open prints the l
 
 status reports the healthy instance for that data directory. stop asks the instance owned by that workspace to shut down cleanly. doctor checks distribution identity, service readiness, data paths, and startup diagnostics. Launching the same workspace again reuses its healthy instance instead of starting a duplicate.
 
-For optional Research monitoring, start phynite-lab --research and open Settings → Account. Choose a workspace and projects. Share new prompts is off by default. Enable it only if you want current and future members to read new prompts from those projects. Confirm the review to start sharing. Earlier chats, AI replies and attachments remain local.
+For optional Research monitoring, start phynite-lab --research and open Settings → Account. Choose a workspace and projects. Review what you will share before confirming. Installing a skill does not start monitoring.
 
 ```text
 phynite-lab --no-open --port 3000 --data-dir /path/to/workspace
@@ -365,7 +365,7 @@ phynite-lab stop
 
 SQLite and filesystem data are the primary local copy. Use Settings → Storage to export/import project archives, and keep independent backups. Browser storage holds recoverable drafts and device preferences, not the full native workspace.
 
-Appearance, language, keyboard shortcuts, and local notification choices stay in this browser. AI provider connections use the official Codex, Claude Code or Antigravity CLI; each provider has one CLI-managed connection and the local app has no gateway setup. Account manages Phynite Cloud separately; login does not upload projects. Cloud Sync is enabled per project, and cloud compute reviews its own input transfer without enabling sync.
+Appearance, language, keyboard shortcuts, and local notification choices stay in this browser. Optional external skills are text files on this computer. Account manages Phynite Cloud separately. Login does not upload projects. Cloud Sync is enabled per project, and cloud compute reviews its own input transfer without enabling sync.
 
 Billing opens the Phynite website. Finish or cancel jobs, stop the app, update with npm install -g phynite-lab@latest, then reopen. Updating the package preserves data outside its installation directory.
 
@@ -637,13 +637,12 @@ Inspect species, coordinates, and the simulation cell before running.
 
 Open or add a Crystal structure module, then choose Crystal database inside its editor to search public structure records. Crystallography Open Database (COD) works without an API key. In the local app, Materials Project uses your API key from Settings → Compute → Materials Project. Search uses the provider shown in the browser, and a provider failure stays visible.
 
-Save the key in Settings → Compute → Materials Project and test the connection. Manual searches and AI crystal tools use it immediately. The native service uses the OS credential store when available; a Session only label means the key must be entered again after restarting. Keep the key out of browser storage, project exports, logs, and chat. Select and import the intended record, then inspect its formula, lattice, atom count, occupancies, and source identity. Database structures are starting models, not proof that a phase, magnetic state, or calculation setup is appropriate. Unreported numerical properties remain unavailable.
+Save the key in Settings → Compute → Materials Project and test the connection. Manual searches use it immediately. The native service uses the OS credential store when available; a Session only label means the key must be entered again after restarting. Keep the key out of browser storage, project exports, logs, and chat. Select and import the intended record, then inspect its formula, lattice, atom count, occupancies, and source identity. Database structures are starting models, not proof that a phase, magnetic state, or calculation setup is appropriate. Unreported numerical properties remain unavailable.
 
 1. Open the destination Crystal structure module and choose Crystal database from its editor toolbar.
 2. Choose the database and enter a chemical formula, element list, material name, or supported source ID.
 3. Review the results and import one selected structure into that module. The Canvas connections and module identity remain in place.
-4. For an AI-assisted import, ask Phynite AI to search the database and use a specific record. Search is read-only; applying an import follows the conversation permission mode and its action review.
-5. Read the imported source identity and checksum. Check the geometry and pseudopotentials before connecting the structure to a calculation.
+4. Read the imported source identity and checksum. Check the geometry and pseudopotentials before connecting the structure to a calculation.
 
 > Database access needs an internet connection. Materials Project credentials stay server-side and outside project exports and Cloud Sync. An optional MP_API_KEY environment value is used only when no Settings key is saved. Never paste an API key into chat or include it in a project export. If a real key was exposed, revoke it and create a replacement.
 
@@ -1275,51 +1274,37 @@ Review source frames and analysis parameters before running.
 
 <a id="ai-providers"></a>
 
-## AI provider connections on your computer
+## Use Phynite Lab with an external AI agent
 
-Local AI uses the provider CLI you choose. It is independent from Phynite Cloud login and does not use a hosted Phynite AI service.
+The optional phynite-lab skill is a text guide for Codex, Claude Code, or Antigravity. Ask questions in the external agent. You can use all scientific tools without installing a skill.
 
 <a id="docs-ai-providers-1"></a>
 
-### Connect an account
+### Install a skill on this computer
 
-![Local AI provider connection settings](<https://phynitelab.com/docs/guide/ai-provider-accounts-desktop-light.png>)
+1. Open the welcome tour or go to Settings → Privacy & session. Check the destination path next to your agent.
+2. In the tour, select your agents and choose Install selected. In Settings, choose Install beside each agent. Phynite Lab writes a SKILL.md file in the selected skill folder. Other tools may read the shared Codex folder.
+3. Open your agent separately and check that it lists phynite-lab. Manage sign-in and permissions in that agent.
 
-Signed-out demo: complete the official provider flow on your computer. No account or quota is simulated.
-
-![Codex provider icon](<https://phynitelab.com/brand/ai/codex.png>)
-
-Connect through the provider CLI you already use.
-
-![Antigravity provider icon](<https://phynitelab.com/brand/ai/antigravity.png>)
-
-Provider authentication stays with the official local CLI.
-
-1. Install and authenticate the official provider CLI on this computer.
-2. Open Settings → AI provider accounts and choose Codex, Claude Code or Antigravity.
-3. Complete authentication through the provider’s own flow. An existing supported CLI login can be reused without importing its cookie or session files.
-4. Keep the application open while model discovery and the capability probe run. The page selects only models that pass the supported text, streaming, and tool checks.
-
-- [AI provider settings](<https://phynitelab.com/account/ai-providers>)
+- [External skills](<https://phynitelab.com/account/privacy#external-skills>)
 
 <a id="docs-ai-providers-2"></a>
 
-### Provider, model, and limits
+### Review a calculation plan
 
-The local app uses the single signed-in profile managed by the official provider CLI. A failed or rate-limited request never silently changes provider or account.
+In the agent, ask the phynite-lab skill which Canvas nodes you need for a density of states calculation. Describe your available modules and the convergence checks you have already made.
 
-Usage cards show only telemetry reported by the provider: model group, session or weekly percentage, window, and reset time when available. A missing report stays unavailable; the app never invents token counts, balances, or reset dates.
+Compare the suggestion with your actual structure, input units and solver settings. Check the compute target before you submit a run in Phynite Lab.
 
-Model availability can change with the provider entitlement. Cloud model settings do not control local provider accounts.
+Installing the skill does not configure MCP, grant access to projects or runs, or upload files. Check the permissions your agent already has before sharing research data.
 
 <a id="docs-ai-providers-3"></a>
 
-### Security and unsupported states
+### Check installation status
 
-- Provider credentials stay in the provider-managed CLI or local credential store and are kept out of browser storage, logs, project archives, and Cloud Sync. The local app does not accept a gateway URL or gateway token.
-- The local bridge runs on loopback with shell, MCP, plugin, browser, and unverified network actions disabled. Canvas changes still require the existing approval and validation flow.
-- If authentication, discovery, streaming, or tool verification fails, the provider remains visibly disconnected or unavailable until you fix it. There is no automatic provider fallback.
-- AI provider access is separate from scientific runtime installation and separate from Phynite Cloud login.
+- Installed means the guide file matches this version. It does not verify the external agent or a scientific runtime.
+- In use means an existing folder or file was left untouched. Review its contents before deciding how to proceed.
+- Unavailable means the installer could not safely use this location. You can skip this step and continue working locally.
 
 <a id="docs-ai-providers-4"></a>
 
@@ -1388,7 +1373,7 @@ MD Cloud is unavailable until a supported service is shown in the current catalo
 
 ## Settings, accounts, profile, and usage
 
-Settings separates browser preferences, scientific compute, AI provider accounts, and optional Phynite Cloud login. Usage is based on actual execution/provider records; missing measurements are never invented.
+Settings separates browser preferences, scientific compute, and optional Phynite Cloud login. Usage is based on actual execution records; missing measurements are never invented.
 
 <a id="docs-account-1"></a>
 
@@ -1404,16 +1389,15 @@ A profile appears only after Cloud authentication.
 | Keyboard shortcuts | Supported application bindings, stored in this browser. |
 | Notifications | Local job/runtime alerts and desktop permission; hosted delivery preferences on the website. |
 | Compute | Native runtime installation and local CPU/RAM/concurrency; hosted worker and compute defaults on the website. |
-| AI provider accounts | Your own AI logins, active account, connection/model readiness, reported limits and reset windows. |
-| Account | Optional Phynite Cloud login/logout and per-project sync; independent from AI login. |
-| Usage / Storage | Recorded job measurements and provider usage / project archives and storage inventory. |
+| Account | Optional Phynite Cloud login/logout and per-project sync. |
+| Usage / Storage | Recorded job measurements / project archives and storage inventory. |
 | Research profile / Privacy & session | Connected Phynite identity / mode-specific privacy and session controls. |
 
 <a id="docs-account-2"></a>
 
 ### Navigate without duplicate menus
 
-Settings has one category sidebar and search. Account follows AI provider accounts. On mobile, open the navigation drawer and use Escape, the close control, or backdrop to dismiss it. The account menu supports keyboard navigation. Legacy Local runtime & cloud bookmarks redirect to the appropriate category instead of opening another settings shell.
+Settings has one category sidebar and search. On mobile, open the navigation drawer and use Escape, the close control, or backdrop to dismiss it. The account menu supports keyboard navigation. Legacy Local runtime & cloud bookmarks redirect to the appropriate category instead of opening another settings shell.
 
 An unsigned local workspace shows settings and connection actions, without a fabricated user profile. Once a Phynite account is connected, Profile opens a dedicated profile page with an Edit profile action.
 
@@ -1449,11 +1433,11 @@ On the hosted website, Compute retains account defaults for each workload, suppo
 
 <a id="docs-account-6"></a>
 
-### Connect AI and read limits
+### Optional skills for external agents
 
-AI provider connections use the official Codex, Claude Code or Antigravity CLI with your own account. They are independent from Phynite Cloud login. After authentication, model discovery and capability checks run automatically. Tools and attachments require verified support, and Canvas changes retain approval/validation rules. The local app keeps one CLI-managed connection per provider; it has no account switcher or local gateway setup. AI source attachments are streamed without the former 10 MB browser quota; the original bytes and checksum are retained. Format readers and the selected model can still report their own safe reading limits, and a large source is retained with an extraction warning instead of being silently truncated.
+In the tour, select Codex, Claude Code, or Antigravity and choose Install selected. You can also install the phynite-lab text guide from Settings → Privacy & session.
 
-The local app uses the profile managed by the selected official CLI. Usage and reset information comes from the provider: percentages, windows, and dates are shown only when reported. No remaining token balance is inferred. A disconnected, rate-limited, or unsupported provider shows its actual state without silent provider switching.
+Use the skill in the external agent. The guide grants no project access and does not set up MCP.
 
 <a id="docs-account-7"></a>
 
@@ -1473,7 +1457,6 @@ These local preferences stay in this browser. They do not schedule background cl
 | Allocated CPU-hours | Recorded seconds × allocated cores / 3600. This is allocation, not actual CPU activity or energy use. |
 | Local files / cloud files | Different storage inventories. Cloud object measurement excludes the native disk; local storage is not a cloud subscription. |
 | Unmeasured runs | Records with missing/invalid timing or allocation remain unavailable or partial, never assumed to be zero. |
-| AI limits and reset | The selected provider account’s reported measurements; independent from scientific CPU-hours and Phynite billing. |
 
 <a id="docs-account-9"></a>
 
@@ -1491,7 +1474,7 @@ Account connects or disconnects Phynite Cloud. Login preserves local identity an
 
 Billing in local mode opens https://phynitelab.com/billing. Cloud access, price, quota, and capacity come from the current hosted catalog and account. A purchase never starts a job automatically. MD Cloud remains unavailable until its service is supported.
 
-> Local execution uses your hardware, electricity, and disk. Once runtimes and required potentials are installed, local science can run offline. Provider AI, optional Cloud, external data lookup, and new downloads require their respective connections.
+> Local execution uses your hardware, electricity, and disk. Once runtimes and required potentials are installed, local science can run offline. Optional Cloud, external data lookup, and new downloads require their respective connections.
 
 <a id="docs-account-11"></a>
 
@@ -1596,7 +1579,7 @@ There is no required Save revision button. Ctrl/Cmd+S is an optional explicit hi
 
 ## Manage plans, billing, and resource usage
 
-Billing manages Phynite Cloud purchases and invoices on the hosted website. The local app opens https://phynitelab.com/billing; local compute, AI accounts, and device preferences are managed separately in Settings.
+Billing manages Phynite Cloud purchases and invoices on the hosted website. The local app opens https://phynitelab.com/billing; local compute and device preferences are managed separately in Settings.
 
 <a id="docs-billing-1"></a>
 
@@ -1710,7 +1693,7 @@ Export important projects and verify a separate backup.
 
 ## Settings, preferences, profile, and usage
 
-Settings separates device preferences, scientific compute, AI provider accounts, Cloud account state, usage, storage, and privacy.
+Settings separates device preferences, scientific compute, Cloud account state, usage, storage, and privacy.
 
 <a id="docs-settings-reference-1"></a>
 
@@ -1726,10 +1709,10 @@ Device preferences are separate from Cloud account settings.
 | Keyboard shortcuts | Supported application bindings. | This browser/device. |
 | Notifications | Job/runtime alerts and desktop permission. | This browser/device; hosted delivery follows account state. |
 | Compute | Runtime installation, isolation probe, CPU/RAM/job defaults, and cloud transfer settings. | Local workspace or Cloud account, depending on control. |
-| AI provider accounts | Provider login, model readiness, limits, and reset. | Provider CLI/local credential store. |
+| Privacy & session | Optional external agent skills. | Selected local skill folders. |
 | Account | Optional Phynite Cloud login/logout and per-project sync. | Cloud account; local data remains local. |
 | Profile | Research identity shown after Cloud login. | Cloud account. |
-| Usage | Recorded scientific jobs and provider-reported AI usage. | Actual execution/provider records. |
+| Usage | Recorded scientific jobs. | Execution records. |
 | Storage / Privacy | Project inventory, archives, session, and local data boundaries. | Local workspace and browser. |
 
 <a id="docs-settings-reference-2"></a>
@@ -1748,7 +1731,7 @@ Keyboard changes apply only to supported application bindings in the current bro
 
 A local workspace without Cloud login has no user profile. Connect a Cloud account before opening Profile; logout removes the profile controls while preserving local projects and identity.
 
-AI provider login is independent from Cloud login. A provider account can be connected while Phynite Cloud remains signed out.
+Manage any external agent account in the agent itself.
 
 <a id="docs-settings-reference-4"></a>
 
@@ -1868,7 +1851,7 @@ Hosted temporary artifact links can expire; storage lifecycle cleanup is configu
 
 ## Run history, research context, and evidence
 
-Use Run history for execution attempts and cancellation. Use Research context for the project timeline, compact run ledger, recent comparison, and read-only AI context. These panels report retained evidence; they do not replace solver logs or scientific validation.
+Use Run history for execution attempts and cancellation. Use Research context for the project timeline, compact run ledger, and recent comparison. These panels report retained evidence; they do not replace solver logs or scientific validation.
 
 <a id="docs-research-history-1"></a>
 
@@ -1909,16 +1892,16 @@ Allocated CPU and memory describe the job’s requested or effective budget. The
 
 <a id="docs-research-history-4"></a>
 
-### Give local AI traceable research context
+### Discuss a run with an external agent
 
-Local AI means the connection and credential handling run on your computer. The selected provider can process the submitted prompt and context under its own service terms. Keep confidential research out of a provider request unless you intend to share it with that provider.
+The text guide grants no project access. Your agent may process the information you share under its own terms.
 
-1. Connect an available local provider in Settings → AI provider accounts. Cloud login is not required for this connection.
-2. In Research context, choose Add context to local AI. The project context appears as a read-only source in the AI workspace.
+1. If you want the phynite-lab skill, install it from the welcome tour or Settings → Privacy & session.
+2. Review the evidence in Research context. In your external agent, provide only the details you are authorized to share.
 3. Ask a bounded question, such as identifying the latest failure or explaining a recorded input difference. Ask the response to cite the run or artifact it uses, then inspect that evidence yourself.
-4. Review any proposed scientific change through the existing approval flow. Adding read-only evidence does not grant permission to edit a structure, execute a solver, or change a potential.
+4. Validate changes to structures, potentials, and solver settings yourself before applying them on Canvas.
 
-- [Provider login and unavailable models](<#ai-providers>)
+- [External agent skills](<#ai-providers>)
 
 <a id="docs-research-history-5"></a>
 
@@ -2471,7 +2454,7 @@ phynite-lab --no-open --port 3000 --data-dir ~/.phynite-lab
 | Preflight / setup | Visible Compute plan or run-review reason; no solver log because the process never started. | Fix runtime, isolation, source, potential, resource, or input validation, then submit a new attempt. |
 | Solver execution | Execution log, log tail, exit status, and retained input/artifacts. | Read the first meaningful solver error; inspect memory, disk, syntax, and physical settings. |
 | Result persistence / artifact | Solver output may exist while result import or artifact verification fails. | Keep the attempt, check disk and checksums, and use Recover saved result only when offered. |
-| AI provider | Provider settings status, capability probe, and safe connection error. | Fix the official CLI login or provider availability. There is no silent provider fallback. |
+| External skills | Check the installation status under Privacy & session. | If the folder is in use, inspect it first. Check permissions in the external agent. |
 
 <a id="docs-local-troubleshooting-4"></a>
 
@@ -2581,20 +2564,11 @@ Icons identify an action or workspace, not scientific validity. Hover an icon fo
 
 Use tooltips and the tool reference to identify controls.
 
-![Codex provider logo](<https://phynitelab.com/brand/ai/codex.png>)
-
-Codex provider connection in Settings
-
-![Antigravity provider logo](<https://phynitelab.com/brand/ai/antigravity.png>)
-
-Antigravity provider connection in Settings
-
 | Icon / label | Purpose | Keep in mind |
 | --- | --- | --- |
 | Flask — DFT Lab | Prepare structures and Quantum ESPRESSO calculation workflows. | A setup is editable; an execution record preserves the submitted attempt. |
 | Three waves — MD Lab | Inspect trajectories, configure LAMMPS stages, and analyze frames. | Frame display and actual physical time are different quantities. |
 | Axes and line — Figure Lab | Compose numerical datasets into scientific figures and export sources. | Figure styling never changes the executed scientific input. |
-| Stepped spark — AI | Open the project AI workspace and review proposed actions. | The Phynite AI entry icon is distinct from provider logos in Settings. |
 
 <a id="docs-tools-reference-2"></a>
 
@@ -2606,7 +2580,7 @@ Antigravity provider connection in Settings
 | Curved arrows — Undo / Redo | Moves through supported editing history; it does not undo an already executed solver job. |
 | Play — Run / Run selected / Run all | Prepares Review run, includes prerequisites once, and reuses compatible retained results. Start run confirms the reviewed plan. |
 | Clock — Run history | Shows workflow attempts, per-module status, errors, and available cancellation actions. |
-| Activity line — Research context | Opens the project run ledger, timeline, recent comparison, and read-only AI context. |
+| Activity line — Research context | Opens the project run ledger, timeline, and recent comparison. |
 
 > A disabled Run button needs its displayed validation or setup issue resolved. Adding a module does not install its solver or create a scientific result.
 
@@ -2668,7 +2642,7 @@ Primary means Command on macOS and Control on Windows/Linux. Shortcuts are scope
 
 Supported bindings are stored on this device.
 
-Open Settings → Keyboard shortcuts. Rebind opening Settings, toggling the sidebar, focusing an open AI chat, or sending a message using the supported combinations. Changes apply immediately and stay in this browser; restore defaults whenever needed.
+Open Settings → Keyboard shortcuts. Rebind opening Settings or toggling the sidebar using the supported combinations. Changes apply immediately and stay in this browser; restore defaults whenever needed.
 
 The tables below describe editor-specific defaults and context. Custom application bindings do not replace native text editing, geometry operations, or browser accessibility keys.
 

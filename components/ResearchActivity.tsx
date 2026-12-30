@@ -1,0 +1,227 @@
+'use client';
+
+import Link from 'next/link';
+import { Activity, ArrowDown, ArrowUp, ArrowUpRight, Check, ChevronRight, CircleAlert, CircleDashed, Clock3, Cloud, Cpu, List, Monitor, Server, Settings } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { useLocale } from '@/app/locale-provider';
+import { useSession } from '@/app/use-session';
+import { useAccountComputeUsage } from '@/app/use-account-compute-usage';
+import { useResearchModules } from '@/app/use-research-modules';
+import { browserEnvironment, coalescedBrowserRead, startBrowserPoll } from '@/lib/browser-poll';
+import { localRequest } from '@/lib/local-api';
+import { projectColor } from '@/lib/project-list';
+import { activityRuns, type ActivityRun } from '@/lib/research-activity';
+import type { HpcClusterProfile } from '@/lib/hpc-profile';
+import { useResearchShell } from './ResearchShellContext';
+import './research-activity.css';
+
+const localEnvironment = { ...browserEnvironment, active: () => !document.hidden };
+const settings = '/account/compute';
+const computerSettings = settings + '#your-computer';
+const clusterSettings = settings + '#hpc-clusters';
+const cloudSettings = settings + '#cloud-compute';
+
+function RunStatus({ status }: { status: string }) {
+  const { t } = useLocale();
+  const labels: Record<string, string> = {
+    RUNNING: t('Running', 'Berjalan'), QUEUED: t('Queued', 'Dalam antrean'), PREPARING: t('Preparing', 'Menyiapkan'),
+    FAILED: t('Failed', 'Gagal'), CANCELLED: t('Cancelled', 'Dibatalkan'), CANCEL_REQUESTED: t('Cancelling', 'Membatalkan'),
+    COMPLETED: t('Completed', 'Selesai'),
+  };
+  const Icon = status === 'RUNNING' ? Activity : status === 'QUEUED' ? Clock3 : status === 'FAILED' ? CircleAlert : status === 'COMPLETED' ? Check : CircleDashed;
+  return <span className="ra-status" data-status={status}><Icon size={12} />{labels[status] ?? status}</span>;
+}
+
+type Target = ActivityRun['computer'];
+function useTarget() {
+  const { t } = useLocale();
+  return (computer: Target) => computer === 'personal' ? t('This computer', 'Komputer ini')
+    : computer === 'hpc' ? t('HPC cluster', 'Kluster HPC') : computer === 'cloud' ? 'Phynite Cloud' : '—';
+}
+
+function RunDetails({ run, close }: { run: ActivityRun; close: () => void }) {
+  const { t, intlLocale } = useLocale();
+  const target = useTarget();
+  const name = run.name || run.calculationType;
+  const events = [[t('Created', 'Dibuat'), run.createdAt], [t('Started', 'Dimulai'), run.startedAt], [t('Finished', 'Berakhir'), run.completedAt]];
+  const memory = run.effectiveMemoryMiB ?? run.memoryMiB;
+  const cores = run.effectiveVcpus ?? run.vcpus;
+  return <>
+    <header><button className="ra-back" onClick={close}>{t('Runs', 'Eksekusi')}</button>
+      {run.project && <> / <Link href={run.project.href}>{run.project.name}</Link></>} / <h1>{name}</h1>
+      {run.project && <Link className="v6-button" href={run.project.href}><ArrowUpRight />{t('Canvas', 'Kanvas')}</Link>}
+    </header>
+    <div className="ra-detail">
+      <div>
+        <div className="ra-title"><h2>{name}</h2><RunStatus status={run.status} /></div>
+        <p>{[run.project?.name, run.project?.primaryFormula].filter(Boolean).join(' · ')}</p>
+        <h3>{t('Run activity', 'Aktivitas eksekusi')}</h3>
+        {events.map(([label, date]) => date && <div className="ra-event" key={label}><Check size={14} />
+          <div>{label}<time dateTime={date}>{new Date(date).toLocaleString(intlLocale)}</time></div></div>)}
+        {run.computePhase && <p>{run.computePhase}</p>}
+      </div>
+      <aside>
+        <h3>{t('Execution', 'Eksekusi')}</h3>
+        <dl>
+          <dt>{t('Computer', 'Komputer')}</dt><dd>{target(run.computer)}</dd>
+          <dt>{t('Method', 'Metode')}</dt><dd>{run.calculationType}</dd>
+          {cores != null && <><dt>vCPU</dt><dd>{cores}</dd></>}
+          {memory != null && <><dt>{t('Memory', 'Memori')}</dt><dd>{memory} MiB</dd></>}
+          {run.computeSeconds != null && <><dt>{t('Compute time', 'Waktu komputasi')}</dt><dd>{run.computeSeconds} s</dd></>}
+          <dt>ID</dt><dd>{run.id}</dd>
+        </dl>
+        {run.computer === 'hpc' && <Link className="v6-button" href={clusterSettings}><Server />{t('Cluster settings', 'Pengaturan kluster')}</Link>}
+      </aside>
+    </div>
+  </>;
+}
+
+type Column = 'project' | 'calculation' | 'run' | 'target' | 'status' | 'updated';
+function RunsTable({ items, owner, open, loading, failed }: {
+  items: ActivityRun[]; owner: string; open: (id: string) => void; loading: boolean; failed: boolean;
+}) {
+  const { t, intlLocale } = useLocale();
+  const target = useTarget();
+  const [sort, setSort] = useState<{ key: Column; desc: boolean }>({ key: 'updated', desc: true });
+  const headings: Record<Column, string> = {
+    project: t('Project', 'Project'), calculation: t('Calculation', 'Kalkulasi'), run: t('Run', 'Eksekusi'),
+    target: t('Computer', 'Komputer'), status: 'Status', updated: t('Updated', 'Diperbarui'),
+  };
+  const value = (row: ActivityRun) => {
+    switch (sort.key) {
+      case 'project': return row.project?.name ?? row.projectId ?? '';
+      case 'calculation': return row.name || row.calculationType;
+      case 'run': return row.id;
+      case 'target': return target(row.computer);
+      default: return row[sort.key];
+    }
+  };
+  const rows = items.toSorted((a, b) => {
+    const x = value(a), y = value(b);
+    if (!x !== !y) return x ? -1 : 1;
+    return (sort.desc ? -1 : 1) * (sort.key === 'updated' ? Date.parse(x) - Date.parse(y) : x.localeCompare(y, intlLocale, { numeric: true }));
+  });
+  const title = t('Active, recent and latest project runs', 'Eksekusi aktif dan terbaru per project');
+  return <>
+    <table aria-label={title} className="ra-table">
+      <thead><tr>{(Object.keys(headings) as Column[]).map(key => <th key={key}
+        aria-sort={sort.key !== key ? 'none' : sort.desc ? 'descending' : 'ascending'}>
+        <button onClick={() => setSort({ key, desc: sort.key === key ? !sort.desc : key === 'updated' })}>{headings[key]}
+          {sort.key === key && (sort.desc ? <ArrowDown size={12} /> : <ArrowUp size={12} />)}</button>
+      </th>)}<th /></tr></thead>
+      <tbody>{rows.map(row => {
+        const id = row.project?.remoteId ?? row.project?.id ?? row.projectId;
+        const project = row.project?.name ?? id ?? '—';
+        const name = row.name || row.calculationType;
+        return <tr key={row.id} onClick={() => open(row.id)}>
+          <td><button title={project} aria-label={t('Open run', 'Buka eksekusi') + ' ' + name + ' · ' + row.id}>
+            {id && <i style={{ background: projectColor(owner, id) }} />}<span>{project}</span>
+          </button></td>
+          <td title={name}>{name}</td><td title={row.id}>{row.id}</td><td>{target(row.computer)}</td>
+          <td><RunStatus status={row.status} /></td>
+          <td title={row.updated && new Date(row.updated).toLocaleString(intlLocale)}>{row.updated ? new Date(row.updated).toLocaleString(intlLocale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'}</td>
+          <td><ChevronRight size={12} /></td>
+        </tr>;
+      })}</tbody>
+    </table>
+    {!rows.length && !failed && <p role="status">{loading ? t('Loading runs…', 'Memuat eksekusi…') : t('No matching runs.', 'Tidak ada eksekusi yang cocok.')}</p>}
+  </>;
+}
+
+type Cluster = Pick<HpcClusterProfile, 'id' | 'name' | 'scheduler' | 'isDefault'>;
+function ComputeOverview({ running, queued }: { running?: number; queued?: number }) {
+  const { session } = useSession();
+  const { t } = useLocale();
+  const local = session?.mode === 'local';
+  const { state, error } = useResearchModules(local, 15000);
+  const [clusters, setClusters] = useState<Cluster[] | null>();
+  useEffect(() => {
+    if (!local) return;
+    let active = true;
+    const stop = startBrowserPoll(async () => {
+      try {
+        const data = await coalescedBrowserRead('hpc-clusters', () => localRequest<{ clusters: Cluster[] }>('hpc/clusters'));
+        if (active) setClusters(data.clusters.map(({ id, name, scheduler, isDefault }) => ({ id, name, scheduler, isDefault })));
+      } catch (issue) {
+        if (active) setClusters(null);
+        throw issue;
+      }
+    }, 15000, localEnvironment);
+    return () => { active = false; stop(); };
+  }, [local]);
+  const solvers = state?.capabilities?.solver;
+  const unknown = t('Unavailable', 'Tidak tersedia');
+  return <>
+    <div className="ra-stats">
+      <div><Monitor size={14} />{t('Ready solvers', 'Solver siap')}<strong>{solvers?.length ?? '—'}</strong></div>
+      <div><Activity size={14} />{t('Running', 'Berjalan')}<strong>{running ?? '—'}</strong></div>
+      <div><Clock3 size={14} />{t('Queued', 'Dalam antrean')}<strong>{queued ?? '—'}</strong></div>
+    </div>
+    <h2>{t('Computers', 'Komputer')}</h2>
+    <Link className="ra-source" href={computerSettings}><Monitor size={14} />
+      <div>{t('This computer', 'Komputer ini')}<small>{state?.runtime.platform}</small></div>
+      <span>{!local || error ? unknown : !state ? '…' : solvers?.length ? solvers.join(' · ') : t('Check readiness', 'Periksa kesiapan')}</span>
+      <ChevronRight size={12} /></Link>
+    {clusters?.map(cluster => <Link className="ra-source" href={clusterSettings} key={cluster.id}>
+      <Server size={14} /><div>{cluster.name}<small>{cluster.scheduler === 'pbs' ? 'PBS' : 'Slurm'}</small></div>
+      <span>{cluster.isDefault ? t('Default profile', 'Profil utama') : t('Saved profile', 'Profil tersimpan')}</span><ChevronRight size={12} />
+    </Link>)}
+    {clusters === null && <p role="alert">{t('Could not load HPC profiles.', 'Gagal memuat profil HPC.')}</p>}
+  </>;
+}
+
+function ComputeSources() {
+  const { session } = useSession();
+  const { t } = useLocale();
+  return <div className="ra-sources">
+    <h2>{t('Compute sources', 'Sumber komputasi')}</h2>
+    <Link className="ra-source" href={computerSettings}><Monitor size={14} />{t('This computer', 'Komputer ini')}<span>{t('Check readiness', 'Periksa kesiapan')}</span><ChevronRight size={12} /></Link>
+    <Link className="ra-source" href={clusterSettings}><Server size={14} />{t('HPC cluster', 'Kluster HPC')}<span>Slurm · OpenPBS</span><ChevronRight size={12} /></Link>
+    {session?.cloud?.research
+      ? <div className="ra-source"><Cloud size={14} />Phynite Cloud<span>{t('Unavailable in Research', 'Tidak tersedia di Research')}</span></div>
+      : <Link className="ra-source" href={cloudSettings}><Cloud size={14} />Phynite Cloud<span>{t('Check availability', 'Periksa ketersediaan')}</span><ChevronRight size={12} /></Link>}
+  </div>;
+}
+
+function ResearchActivity({ compute }: { compute: boolean }) {
+  const { session } = useSession();
+  const { t } = useLocale();
+  const shell = useResearchShell();
+  const owner = session?.user.id;
+  const { usage, error, refresh } = useAccountComputeUsage(owner);
+  useEffect(() => {
+    if (owner) return startBrowserPoll(refresh, 5000, localEnvironment, false);
+  }, [owner, refresh]);
+  const [jobs, setJobs] = useState(false);
+  const [selected, setSelected] = useState('');
+  const runs = activityRuns(shell?.projects ?? [], usage);
+  const selectedRun = runs.find(run => run.id === selected);
+  const query = shell?.projectQuery.trim().toLowerCase();
+  const overview = compute && !jobs;
+  const items = runs.filter(run => (!overview || ['RUNNING', 'QUEUED', 'PREPARING', 'CANCEL_REQUESTED', 'FAILED'].includes(run.status))
+    && (!query || [run.project?.name, run.name, run.calculationType, run.id, run.status].join(' ').toLowerCase().includes(query)));
+  const count = (status: string) => usage?.activeRuns?.filter(run => run.status === status).length;
+  const title = compute ? t('Compute', 'Komputasi') : t('Runs', 'Eksekusi');
+  return <section className="ra" aria-label={title}>
+    {selectedRun ? <RunDetails run={selectedRun} close={() => setSelected('')} /> : <>
+      <header><h1>{title}</h1>{compute
+        ? <Link className="v6-button" href={settings}><Settings />{t('Preferences', 'Preferensi')}</Link>
+        : <Link className="v6-button" href="/workspace?view=compute"><Cpu />{t('Compute', 'Komputasi')}</Link>}</header>
+      <div className="ra-page">
+        {compute && <div className="ra-tabs">
+          <button className="v6-button" aria-pressed={!jobs} onClick={() => setJobs(false)}><Cpu />{t('Overview', 'Ringkasan')}</button>
+          <button className="v6-button" aria-pressed={jobs} onClick={() => setJobs(true)}><List />{t('Jobs', 'Pekerjaan')}</button>
+        </div>}
+        {overview && <><ComputeOverview key={owner} running={count('RUNNING')} queued={count('QUEUED')} />
+          <h2>{t('Active and failed jobs', 'Pekerjaan aktif dan gagal')}<Link href="/workspace?view=runs" className="v6-button">{t('View runs', 'Lihat eksekusi')}</Link></h2>
+        </>}
+        {error && <p role="alert">{t('Unable to refresh runs.', 'Gagal memperbarui eksekusi.')}</p>}
+        <RunsTable items={items} owner={owner ?? ''} open={setSelected} loading={!usage} failed={Boolean(error)} />
+        {overview && <ComputeSources />}
+      </div>
+    </>}
+  </section>;
+}
+
+export function ResearchRuns() { return <ResearchActivity compute={false} />; }
+export function ResearchCompute() { return <ResearchActivity compute />; }

@@ -19,7 +19,7 @@ export const productGuideSectionsId: GuideSection[] = [
       { title: 'Perintah launcher dan identitas workspace', code: 'phynite-lab --no-open --port 3000 --data-dir /path/to/workspace\nphynite-lab status --data-dir /path/to/workspace\nphynite-lab doctor --data-dir /path/to/workspace\nphynite-lab stop --data-dir /path/to/workspace', paragraphs: [
         'Perintah biasa menjalankan service di foreground. --no-open mencetak URL loopback tanpa membuka browser. --port meminta port tertentu; bila sudah dipakai, launcher memilih port loopback yang tersedia dan mencetak origin aktual. --data-dir memberi setiap workspace database, project, runtime, dan log sendiri.',
         'status melaporkan instance sehat untuk data directory tersebut. stop meminta instance workspace berhenti dengan tertib. doctor memeriksa identitas distribusi, kesiapan service, path data, dan diagnosis startup. Menjalankan workspace yang sama lagi memakai instance sehat yang ada, bukan membuat duplikat.',
-        'Untuk pemantauan opsional di Research, jalankan phynite-lab --research dan buka Pengaturan → Akun. Pilih workspace dan proyek. Opsi Bagikan prompt baru awalnya nonaktif. Aktifkan hanya jika anggota sekarang dan mendatang boleh membaca prompt baru dari proyek tersebut. Konfirmasi pilihan untuk mulai berbagi. Chat sebelumnya, balasan AI dan lampiran tetap lokal.',
+        'Untuk pemantauan opsional di Research, jalankan phynite-lab --research dan buka Pengaturan → Akun. Pilih workspace dan proyek. Tinjau data yang akan dibagikan sebelum mengonfirmasi. Pemasangan skill tidak mengaktifkan pemantauan.',
       ] },
       { title: 'Perbarui tanpa menghapus project', code: 'npm install -g phynite-lab@latest\nphynite-lab --version', steps: [
         'Selesaikan atau batalkan job aktif lalu hentikan instance.',
@@ -40,28 +40,23 @@ export const productGuideSectionsId: GuideSection[] = [
     ],
   },
   {
-    id: 'ai-providers', group: 'Provider AI', title: 'Koneksi provider AI di komputer Anda',
-    intro: 'AI lokal memakai CLI provider yang Anda pilih. Ini terpisah dari login Phynite Cloud dan tidak memakai layanan AI hosted Phynite.',
+    id: 'ai-providers', group: 'Skill eksternal', title: 'Menggunakan Phynite Lab dengan agen AI eksternal',
+    intro: 'Skill phynite-lab berisi panduan teks opsional untuk Codex, Claude Code, atau Antigravity. Ajukan pertanyaan di agen eksternal. Semua alat ilmiah bisa digunakan tanpa memasang skill.',
     blocks: [
-      { title: 'Hubungkan akun', visuals: [{ kind: 'screenshot', src: '/docs/guide/ai-provider-accounts-desktop-dark.png', alt: 'Halaman pengaturan akun provider AI', caption: 'Status dan aksi login provider muncul di Pengaturan.' },
-        { kind: 'icon', src: '/brand/ai/codex.png', alt: 'Ikon provider Codex', caption: 'Hubungkan melalui CLI provider resmi yang Anda gunakan.' },
-        { kind: 'icon', src: '/brand/ai/antigravity.png', alt: 'Ikon provider Antigravity', caption: 'Autentikasi provider tetap berada pada CLI lokal resminya.' },
-      ], steps: [
-        'Instal dan autentikasi CLI provider resmi di komputer ini.',
-        'Buka Pengaturan → Akun provider AI dan pilih Codex, Claude Code, atau Antigravity.',
-        'Selesaikan autentikasi melalui alur milik provider. Login CLI yang didukung dapat dipakai ulang tanpa mengimpor cookie atau file session.',
-        'Biarkan aplikasi terbuka saat discovery model dan capability probe berjalan. Halaman hanya memilih model yang lulus pemeriksaan teks, streaming, dan tool.',
-      ], links: [{ label: 'Pengaturan provider AI', href: '/account/ai-providers' }] },
-      { title: 'Provider, model, dan limit', paragraphs: [
-        'Aplikasi lokal memakai satu profil yang dikelola CLI provider resmi. Request yang gagal atau terkena rate limit tidak mengganti provider atau akun secara diam-diam.',
-        'Kartu pemakaian hanya menampilkan telemetry yang dilaporkan provider: grup model, persentase session atau mingguan, window, dan waktu reset bila tersedia. Laporan yang hilang tetap ditampilkan tidak tersedia; aplikasi tidak membuat angka token, saldo, atau tanggal reset.',
-        'Ketersediaan model dapat berubah mengikuti entitlement provider. Pengaturan model Cloud tidak mengatur akun provider lokal.',
+      { title: 'Pasang skill di komputer ini', steps: [
+        'Buka tur pengenalan atau pilih Pengaturan → Privasi & sesi. Periksa lokasi tujuan di samping nama agen.',
+        'Di tur, pilih agen lalu tekan Pasang pilihan. Di Pengaturan, pilih Pasang di samping setiap agen. Phynite Lab menulis berkas SKILL.md di folder skill terpilih. Alat lain juga dapat membaca folder bersama Codex.',
+        'Buka agen secara terpisah dan periksa apakah phynite-lab muncul di daftar skill. Kelola login dan izin di agen tersebut.',
+      ], links: [{ label: 'Skill eksternal', href: '/account/privacy#external-skills' }] },
+      { title: 'Tinjau rencana kalkulasi', paragraphs: [
+        'Di agen eksternal, tanyakan kepada skill phynite-lab node Canvas apa saja yang dibutuhkan untuk menghitung density of states. Sebutkan modul yang tersedia dan uji konvergensi yang sudah dilakukan.',
+        'Bandingkan saran tersebut dengan struktur, satuan input, dan pengaturan solver yang sebenarnya. Periksa target komputasi sebelum menjalankan kalkulasi di Phynite Lab.',
+        'Pemasangan skill tidak mengonfigurasi MCP, memberi akses ke proyek atau eksekusi, maupun mengunggah berkas. Periksa izin yang sudah dimiliki agen sebelum membagikan data riset.',
       ] },
-      { title: 'Keamanan dan status yang belum didukung', bullets: [
-        'Kredensial provider tetap di CLI provider atau credential store lokal dan tidak masuk browser storage, log, arsip project, atau Cloud Sync. Aplikasi lokal tidak menerima URL atau token gateway.',
-        'Bridge lokal berjalan di loopback dengan shell, MCP, plugin, browser, dan aksi jaringan yang belum diverifikasi dinonaktifkan. Perubahan Canvas tetap mengikuti approval dan validasi yang ada.',
-        'Jika autentikasi, discovery, streaming, atau verifikasi tool gagal, provider tetap terlihat disconnected atau unavailable sampai diperbaiki. Tidak ada fallback provider otomatis.',
-        'Akses AI provider terpisah dari instalasi runtime scientific dan dari login Phynite Cloud.',
+      { title: 'Periksa status pemasangan', bullets: [
+        'Terpasang berarti berkas panduan cocok dengan versi ini. Status ini tidak memverifikasi agen eksternal atau runtime ilmiah.',
+        'Terpakai berarti folder atau berkas yang sudah ada dibiarkan utuh. Periksa isinya sebelum menentukan langkah berikutnya.',
+        'Tak tersedia berarti pemasang tidak dapat menggunakan lokasi ini dengan aman. Anda dapat melewati langkah ini dan tetap bekerja secara lokal.',
       ] },
     ],
   },
@@ -113,17 +108,17 @@ export const productGuideSectionsId: GuideSection[] = [
   },
   {
     id: 'settings-reference', group: 'Pengaturan & preferensi', title: 'Pengaturan, preferensi, profil, dan pemakaian',
-    intro: 'Pengaturan memisahkan preferensi perangkat, compute scientific, akun AI provider, status akun Cloud, pemakaian, storage, dan privasi.',
+    intro: 'Pengaturan memisahkan preferensi perangkat, compute scientific, status akun Cloud, pemakaian, storage, dan privasi.',
     blocks: [
       { title: 'Memilih halaman yang tepat', table: { headings: ['Halaman', 'Fungsi', 'Tempat tersimpan'], rows: [
         ['Tampilan & bahasa', 'Tema, aksen, kepadatan, ukuran teks, reduced motion, dan bahasa.', 'Browser/perangkat ini.'],
         ['Pintasan keyboard', 'Binding aplikasi yang didukung.', 'Browser/perangkat ini.'],
         ['Notifikasi', 'Alert job/runtime dan izin desktop.', 'Browser/perangkat ini; delivery hosted mengikuti akun.'],
         ['Komputasi', 'Instalasi runtime, probe isolasi, default CPU/RAM/job, dan transfer Cloud.', 'Workspace lokal atau akun Cloud sesuai kontrolnya.'],
-        ['Akun provider AI', 'Login provider, pergantian akun, kesiapan model, limit, dan reset.', 'CLI provider/credential store lokal.'],
+        ['Privasi & sesi', 'Skill opsional untuk agen eksternal.', 'Folder skill lokal yang dipilih.'],
         ['Akun', 'Login/logout Phynite Cloud dan sync per project.', 'Akun Cloud; data lokal tetap lokal.'],
         ['Profil', 'Identitas riset yang tampil setelah login Cloud.', 'Akun Cloud.'],
-        ['Pemakaian', 'Job scientific dan pemakaian AI yang dilaporkan provider.', 'Record eksekusi/provider nyata.'],
+        ['Pemakaian', 'Job ilmiah yang tercatat.', 'Catatan eksekusi.'],
         ['Penyimpanan / Privasi', 'Inventaris project, arsip, session, dan batas data lokal.', 'Workspace lokal dan browser.'],
       ] } },
       { title: 'Tema, notifikasi, dan pintasan', paragraphs: [
@@ -133,7 +128,7 @@ export const productGuideSectionsId: GuideSection[] = [
       ] },
       { title: 'Profil dan visibilitas login', paragraphs: [
         'Workspace lokal tanpa login Cloud tidak menampilkan user profile. Hubungkan akun Cloud sebelum membuka Profil; logout menghapus kontrol profil tetapi mempertahankan project dan identitas lokal.',
-        'Login AI provider terpisah dari login Cloud. Akun provider dapat dihubungkan saat Phynite Cloud tetap logout.',
+        'Kelola akun agen eksternal di agen masing-masing.',
       ] },
     ],
   },

@@ -1,0 +1,58 @@
+.v6-labbook { font:400 var(--research-text-base)/1.5 var(--font-ui); color:var(--v6-ink); }
+.v6-labbook :is(h1,h2) { font:500 13px/20px var(--font-ui); margin:0; }
+.v6-labbook header,.book-tools,.book-actions,.book-tools label,.book-card span { display:flex; align-items:center; gap:8px; min-width:0; }
+.v6-labbook > header { height:36px; padding:0 16px; border-bottom:1px solid var(--v6-line); }
+.v6-labbook :is(input,select,textarea) { font:inherit; padding:6px 9px; background:var(--v6-panel); color:inherit; border:0; border-radius:7px; min-width:0; }
+.v6-labbook :is(input,select,textarea):focus-visible { outline:1px solid var(--v6-focus); }
+.v6-labbook button { cursor:pointer; }
+.v6-labbook button:disabled { cursor:default; opacity:.65; }
+.v6-labbook svg { flex:none; stroke-width:1.65; }
+.book-tools { padding:14px 16px; flex-wrap:wrap; }
+.book-tools select { max-width:220px; margin-left:auto; }
+.book-tools label { position:relative; color:var(--v6-muted); }
+.book-tools input { padding-left:30px; }
+.book-tools label svg { position:absolute; left:9px; }
+.book-tools button:last-child { padding:5px; }
+.book-columns { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; padding:0 16px 20px; }
+.book-columns section header { margin:0 0 10px; height:28px; }
+.book-columns h2 { font-size:12px; }
+.book-columns :is(header span,p),.book-card span,.v6-labbook time { color:var(--v6-muted); font-size:11.5px; }
+.book-columns [data-state=progress] header > svg { color:var(--v6-focus); }
+.book-columns [data-state=resolved] header > svg { color:var(--v6-green); }
+.v6-labbook header button { display:grid; place-items:center; background:transparent; width:26px; height:26px; margin-left:auto; color:var(--v6-mid); border-radius:50%; }
+.v6-labbook header button:hover,.book-card:hover { background:var(--v6-hover); }
+.book-card { display:grid; width:100%; background:var(--v6-panel); border-radius:8px; padding:12px; gap:7px; text-align:left; margin-bottom:8px; color:inherit; transition:background-color 100ms; overflow-wrap:anywhere; }
+.book-card strong { font-weight:500; }
+.book-card span:last-child { margin-top:6px; }
+.book-card span svg:first-of-type,.book-card span small { margin-left:auto; }
+.book-card span small { font:inherit; }
+.book-assignment, .book-assignment label { display:flex; gap:8px; align-items:center; white-space:nowrap; color:var(--v6-mid); }
+.book-assignment { justify-content:space-between; }
+.v6-labbook dialog .book-assignment input { width:14px; height:14px; padding:0; accent-color:var(--v6-focus); }
+.book-tools > button:not(:last-child) { padding-inline:9px; }
+.book-card i { width:9px; height:9px; border-radius:3px; flex:none; }
+.v6-labbook dialog { margin:auto; width:min(508px,calc(100% - 32px)); max-height:85dvh; padding:20px; border-radius:12px; border:0; box-shadow:var(--v6-shadow); color:inherit; background:var(--v6-pop); }
+.v6-labbook dialog::backdrop { background:#07070d50; }
+.v6-labbook dialog h2 { font-size:15px; overflow-wrap:anywhere; }
+.v6-labbook dialog form { display:grid; gap:12px; padding-top:12px; }
+.v6-labbook dialog textarea { resize:vertical; min-height:105px; }
+.v6-labbook dialog :is(input,select,textarea) { width:100%; background:var(--v6-bg); }
+.v6-labbook dialog p { white-space:pre-wrap; overflow-wrap:anywhere; }
+.v6-labbook dialog article { border-top:1px solid var(--v6-line); padding-top:10px; }
+.v6-labbook dialog form > button { justify-self:end; }
+.v6-labbook dialog form > a { justify-self:start; }
+.v6-labbook [role=alert] { color:var(--v6-red); margin:12px 16px; }
+.book-actions { flex-wrap:wrap; }
+.book-actions [data-danger] { margin-left:auto; }
+@media(max-width:820px) {
+  .book-tools { gap:5px; }
+  .book-tools select { margin-left:0; max-width:40%; }
+  .book-tools label { flex:1; }
+  .book-tools label input { width:100%; }
+  .book-columns { grid-template-columns:1fr; }
+  .v6-labbook header button,.book-tools button:last-child { width:44px; height:44px; }
+  .book-columns section header { height:44px; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .v6-labbook dialog[open],.book-card { animation:v6-appear 160ms cubic-bezier(.22,1,.36,1); }
+}

@@ -18,7 +18,7 @@ Panduan ini menjelaskan antarmuka yang diimplementasikan. Gunakan bersama dokume
 - [Eksekusi, sumber daya, dan pembatalan](#execution)
 - [Tutorial: simulasi MD lokal pertama](#quickstart-md)
 - [Alur MD: Simple, Advanced, dan analisis trajectory](#md-workflows)
-- [Koneksi provider AI di komputer Anda](#ai-providers)
+- [Menggunakan Phynite Lab dengan agen AI eksternal](#ai-providers)
 - [Phynite Cloud, Cloud Sync, dan compute online](#cloud-sync)
 - [Pengaturan, akun, profil, dan pemakaian](#account)
 - [Penyimpanan otomatis dan banyak perangkat](#saving)
@@ -79,7 +79,7 @@ Workspace demo lokal nyata. Mulai dengan New project; login Cloud opsional.
 
 1. Buka Workspace lalu pilih New project. Namai studi berdasarkan pertanyaan atau material, misalnya Silicon ground state.
 2. Buka project. Canvas menghubungkan modul ilmiah; membuka modul menampilkan editornya. Simpan satu studi yang koheren dalam satu project dan beri nama jelas pada varian material.
-3. Gunakan Pengaturan untuk mengonfigurasi komputer ini. Tidak adanya profil saat workspace lokal belum login adalah normal; login provider AI dan Phynite Cloud merupakan koneksi opsional yang terpisah.
+3. Gunakan Pengaturan untuk mengonfigurasi komputer ini. Workspace lokal tanpa login Cloud tidak memiliki profil Cloud.
 
 - [Kenali alat dan ikon](<#tools-reference>)
 - [Project dan catatan kalkulasi](<#project>)
@@ -173,7 +173,7 @@ Diagram konsep: simpan setiap tahap; proses selesai tetap memerlukan pemeriksaan
 | DFT Lab / Inspect | Memeriksa dan mengubah geometri. |
 | DFT Lab / Calculate | Mengatur kalkulasi, dependensi, eksekusi, dan log. |
 | Figure Lab | Membandingkan data, mengatur panel, dan mengekspor figur. |
-| Pengaturan | Halaman tampilan, notifikasi, keyboard, compute, akun provider AI, Akun, Pemakaian, dan Penyimpanan terpisah. |
+| Pengaturan | Halaman tampilan, notifikasi, keyboard, compute, Akun, Pemakaian, dan Penyimpanan terpisah. |
 | Tagihan | Pembelian cloud serta faktur pada website Phynite; mode lokal membuka situs hosted. |
 
 <a id="docs-workflow-3"></a>
@@ -242,7 +242,7 @@ Perintah biasa menjalankan service di foreground. --no-open mencetak URL loopbac
 
 status melaporkan instance sehat untuk data directory tersebut. stop meminta instance workspace berhenti dengan tertib. doctor memeriksa identitas distribusi, kesiapan service, path data, dan diagnosis startup. Menjalankan workspace yang sama lagi memakai instance sehat yang ada, bukan membuat duplikat.
 
-Untuk pemantauan opsional di Research, jalankan phynite-lab --research dan buka Pengaturan → Akun. Pilih workspace dan proyek. Opsi Bagikan prompt baru awalnya nonaktif. Aktifkan hanya jika anggota sekarang dan mendatang boleh membaca prompt baru dari proyek tersebut. Konfirmasi pilihan untuk mulai berbagi. Chat sebelumnya, balasan AI dan lampiran tetap lokal.
+Untuk pemantauan opsional di Research, jalankan phynite-lab --research dan buka Pengaturan → Akun. Pilih workspace dan proyek. Tinjau data yang akan dibagikan sebelum mengonfirmasi. Pemasangan skill tidak mengaktifkan pemantauan.
 
 ```text
 phynite-lab --no-open --port 3000 --data-dir /path/to/workspace
@@ -365,7 +365,7 @@ phynite-lab stop
 
 Data SQLite dan filesystem adalah salinan lokal utama. Gunakan Pengaturan → Penyimpanan untuk ekspor/impor arsip project dan simpan backup terpisah. Storage browser menampung draft pemulihan serta preferensi perangkat, bukan seluruh workspace native.
 
-Tampilan, bahasa, pintasan keyboard, dan pilihan notifikasi lokal tetap pada browser ini. Koneksi provider AI memakai CLI resmi Codex atau Antigravity; setiap provider memiliki satu koneksi yang dikelola CLI dan aplikasi lokal tidak memiliki setup gateway. Akun mengelola Phynite Cloud secara terpisah; login tidak mengunggah project. Cloud Sync diaktifkan per project, dan compute cloud meninjau transfer input sendiri tanpa mengaktifkan sync.
+Tampilan, bahasa, pintasan keyboard, dan pilihan notifikasi lokal tetap di browser ini. Skill eksternal opsional berupa berkas teks di komputer ini. Akun mengelola Phynite Cloud secara terpisah. Login tidak mengunggah proyek. Cloud Sync diaktifkan per proyek, dan komputasi cloud meninjau transfer input sendiri tanpa mengaktifkan sinkronisasi.
 
 Tagihan membuka website Phynite. Selesaikan atau batalkan job, hentikan aplikasi, perbarui dengan npm install -g phynite-lab@latest, lalu buka kembali. Pembaruan paket mempertahankan data di luar direktori instalasi.
 
@@ -639,13 +639,12 @@ Periksa spesies, koordinat, dan sel simulasi sebelum run.
 
 Buka atau tambahkan modul Crystal structure, lalu pilih Crystal database di dalam editornya untuk mencari record struktur publik. Crystallography Open Database (COD) dapat digunakan tanpa API key; Pada aplikasi lokal, Materials Project memakai API key Anda dari Pengaturan → Komputasi → Materials Project. Pencarian memakai provider yang ditampilkan pada browser, dan kegagalan provider tetap terlihat.
 
-Simpan key di Pengaturan → Komputasi → Materials Project lalu uji koneksinya. Pencarian manual dan alat kristal AI langsung memakai key tersebut. Layanan native memakai penyimpanan kredensial OS jika tersedia; label Hanya sesi berarti key perlu dimasukkan lagi setelah aplikasi dimulai ulang. Simpan key di luar penyimpanan browser, ekspor project, log, dan chat. Pilih dan impor record yang dimaksud, lalu periksa rumus kimia, kisi, jumlah atom, okupansi, dan identitas sumber. Struktur database merupakan model awal, bukan bukti bahwa fase, keadaan magnetik, atau pengaturan kalkulasinya sesuai. Properti numerik yang tidak dilaporkan tetap tidak tersedia.
+Simpan key di Pengaturan → Komputasi → Materials Project lalu uji koneksinya. Pencarian manual langsung memakai key tersebut. Layanan native memakai penyimpanan kredensial OS jika tersedia; label Hanya sesi berarti key perlu dimasukkan lagi setelah aplikasi dimulai ulang. Simpan key di luar penyimpanan browser, ekspor project, log, dan chat. Pilih dan impor record yang dimaksud, lalu periksa rumus kimia, kisi, jumlah atom, okupansi, dan identitas sumber. Struktur database merupakan model awal, bukan bukti bahwa fase, keadaan magnetik, atau pengaturan kalkulasinya sesuai. Properti numerik yang tidak dilaporkan tetap tidak tersedia.
 
 1. Buka modul Crystal structure tujuan lalu pilih Crystal database dari toolbar editornya.
 2. Pilih database lalu masukkan rumus kimia, daftar unsur, nama material, atau ID sumber yang didukung.
 3. Periksa hasil dan impor satu struktur pilihan ke modul tersebut. Koneksi Kanvas dan identitas modul tetap dipertahankan.
-4. Untuk impor dibantu AI, minta Phynite AI mencari database lalu memakai record tertentu. Pencarian hanya membaca; penerapan impor mengikuti mode izin percakapan serta review aksinya.
-5. Baca identitas sumber dan checksum hasil impor. Periksa geometri dan pseudopotensial sebelum menghubungkan struktur ke kalkulasi.
+4. Baca identitas sumber dan checksum hasil impor. Periksa geometri dan pseudopotensial sebelum menghubungkan struktur ke kalkulasi.
 
 > Akses database membutuhkan internet. Kredensial Materials Project tetap di sisi server dan di luar ekspor project serta Cloud Sync. Nilai environment MP_API_KEY opsional dipakai hanya jika tidak ada key dari Pengaturan. Jangan menempelkan API key ke chat atau menyertakannya dalam ekspor project. Jika key nyata terlanjur terbuka, cabut dan buat pengganti.
 
@@ -1284,51 +1283,37 @@ Tinjau frame sumber dan parameter analisis sebelum menjalankan.
 
 <a id="ai-providers"></a>
 
-## Koneksi provider AI di komputer Anda
+## Menggunakan Phynite Lab dengan agen AI eksternal
 
-AI lokal memakai CLI provider yang Anda pilih. Ini terpisah dari login Phynite Cloud dan tidak memakai layanan AI hosted Phynite.
+Skill phynite-lab berisi panduan teks opsional untuk Codex, Claude Code, atau Antigravity. Ajukan pertanyaan di agen eksternal. Semua alat ilmiah bisa digunakan tanpa memasang skill.
 
 <a id="docs-ai-providers-1"></a>
 
-### Hubungkan akun
+### Pasang skill di komputer ini
 
-![Pengaturan koneksi provider AI lokal](<https://phynitelab.com/docs/guide/ai-provider-accounts-desktop-light.png>)
+1. Buka tur pengenalan atau pilih Pengaturan → Privasi & sesi. Periksa lokasi tujuan di samping nama agen.
+2. Di tur, pilih agen lalu tekan Pasang pilihan. Di Pengaturan, pilih Pasang di samping setiap agen. Phynite Lab menulis berkas SKILL.md di folder skill terpilih. Alat lain juga dapat membaca folder bersama Codex.
+3. Buka agen secara terpisah dan periksa apakah phynite-lab muncul di daftar skill. Kelola login dan izin di agen tersebut.
 
-Demo belum login: selesaikan alur provider resmi pada komputer Anda. Tidak ada akun atau kuota yang disimulasikan.
-
-![Ikon provider Codex](<https://phynitelab.com/brand/ai/codex.png>)
-
-Hubungkan melalui CLI provider resmi yang Anda gunakan.
-
-![Ikon provider Antigravity](<https://phynitelab.com/brand/ai/antigravity.png>)
-
-Autentikasi provider tetap berada pada CLI lokal resminya.
-
-1. Instal dan autentikasi CLI provider resmi di komputer ini.
-2. Buka Pengaturan → Akun provider AI dan pilih Codex, Claude Code, atau Antigravity.
-3. Selesaikan autentikasi melalui alur milik provider. Login CLI yang didukung dapat dipakai ulang tanpa mengimpor cookie atau file session.
-4. Biarkan aplikasi terbuka saat discovery model dan capability probe berjalan. Halaman hanya memilih model yang lulus pemeriksaan teks, streaming, dan tool.
-
-- [Pengaturan provider AI](<https://phynitelab.com/account/ai-providers>)
+- [Skill eksternal](<https://phynitelab.com/account/privacy#external-skills>)
 
 <a id="docs-ai-providers-2"></a>
 
-### Provider, model, dan limit
+### Tinjau rencana kalkulasi
 
-Aplikasi lokal memakai satu profil yang dikelola CLI provider resmi. Request yang gagal atau terkena rate limit tidak mengganti provider atau akun secara diam-diam.
+Di agen eksternal, tanyakan kepada skill phynite-lab node Canvas apa saja yang dibutuhkan untuk menghitung density of states. Sebutkan modul yang tersedia dan uji konvergensi yang sudah dilakukan.
 
-Kartu pemakaian hanya menampilkan telemetry yang dilaporkan provider: grup model, persentase session atau mingguan, window, dan waktu reset bila tersedia. Laporan yang hilang tetap ditampilkan tidak tersedia; aplikasi tidak membuat angka token, saldo, atau tanggal reset.
+Bandingkan saran tersebut dengan struktur, satuan input, dan pengaturan solver yang sebenarnya. Periksa target komputasi sebelum menjalankan kalkulasi di Phynite Lab.
 
-Ketersediaan model dapat berubah mengikuti entitlement provider. Pengaturan model Cloud tidak mengatur akun provider lokal.
+Pemasangan skill tidak mengonfigurasi MCP, memberi akses ke proyek atau eksekusi, maupun mengunggah berkas. Periksa izin yang sudah dimiliki agen sebelum membagikan data riset.
 
 <a id="docs-ai-providers-3"></a>
 
-### Keamanan dan status yang belum didukung
+### Periksa status pemasangan
 
-- Kredensial provider tetap di CLI provider atau credential store lokal dan tidak masuk browser storage, log, arsip project, atau Cloud Sync. Aplikasi lokal tidak menerima URL atau token gateway.
-- Bridge lokal berjalan di loopback dengan shell, MCP, plugin, browser, dan aksi jaringan yang belum diverifikasi dinonaktifkan. Perubahan Canvas tetap mengikuti approval dan validasi yang ada.
-- Jika autentikasi, discovery, streaming, atau verifikasi tool gagal, provider tetap terlihat disconnected atau unavailable sampai diperbaiki. Tidak ada fallback provider otomatis.
-- Akses AI provider terpisah dari instalasi runtime scientific dan dari login Phynite Cloud.
+- Terpasang berarti berkas panduan cocok dengan versi ini. Status ini tidak memverifikasi agen eksternal atau runtime ilmiah.
+- Terpakai berarti folder atau berkas yang sudah ada dibiarkan utuh. Periksa isinya sebelum menentukan langkah berikutnya.
+- Tak tersedia berarti pemasang tidak dapat menggunakan lokasi ini dengan aman. Anda dapat melewati langkah ini dan tetap bekerja secara lokal.
 
 <a id="docs-ai-providers-4"></a>
 
@@ -1397,7 +1382,7 @@ MD Cloud belum tersedia sampai service yang didukung muncul di katalog aktif. Ja
 
 ## Pengaturan, akun, profil, dan pemakaian
 
-Pengaturan memisahkan preferensi browser, compute ilmiah, akun provider AI, dan login Phynite Cloud opsional. Pemakaian berasal dari record eksekusi/provider nyata; pengukuran yang tidak ada tidak dibuat-buat.
+Pengaturan memisahkan preferensi browser, compute ilmiah, dan login Phynite Cloud opsional. Pemakaian berasal dari record eksekusi nyata; pengukuran yang tidak ada tidak dibuat-buat.
 
 <a id="docs-account-1"></a>
 
@@ -1413,16 +1398,15 @@ Profil baru muncul setelah autentikasi Cloud.
 | Pintasan keyboard | Binding aplikasi yang didukung dan disimpan pada browser ini. |
 | Notifikasi | Alert job/runtime lokal dan izin desktop; preferensi pengiriman hosted pada website. |
 | Komputasi | Instalasi runtime native serta CPU/RAM/job paralel lokal; worker dan default akun pada website. |
-| Akun provider AI | Login AI sendiri, akun aktif, status koneksi/model, batas terlapor, dan waktu reset. |
-| Akun | Login/logout Phynite Cloud opsional dan sync per project; terpisah dari login AI. |
-| Pemakaian / Penyimpanan | Pengukuran job serta pemakaian provider / arsip project dan inventaris penyimpanan. |
+| Akun | Login/logout Phynite Cloud opsional dan sync per project. |
+| Pemakaian / Penyimpanan | Pengukuran job / arsip project dan inventaris penyimpanan. |
 | Profil riset / Privasi & sesi | Identitas Phynite terhubung / privasi serta sesi sesuai mode. |
 
 <a id="docs-account-2"></a>
 
 ### Navigasi tanpa menu ganda
 
-Pengaturan memakai satu sidebar kategori dan pencarian. Akun berada setelah Akun provider AI. Pada mobile, buka drawer navigasi; Escape, tombol tutup, atau backdrop menutupnya. Menu akun mendukung navigasi keyboard. Bookmark Runtime lokal & cloud lama diarahkan ke kategori yang sesuai.
+Pengaturan memakai satu sidebar kategori dan pencarian. Pada mobile, buka drawer navigasi; Escape, tombol tutup, atau backdrop menutupnya. Menu akun mendukung navigasi keyboard. Bookmark Runtime lokal & cloud lama diarahkan ke kategori yang sesuai.
 
 Workspace lokal yang belum login menampilkan aksi pengaturan serta koneksi tanpa profil pengguna palsu. Setelah akun Phynite terhubung, Profil membuka halaman profil tersendiri dengan aksi Edit profil.
 
@@ -1458,11 +1442,11 @@ Pada website hosted, Komputasi mempertahankan default akun per workload, profil 
 
 <a id="docs-account-6"></a>
 
-### Menghubungkan AI dan membaca batasnya
+### Skill opsional untuk agen eksternal
 
-Koneksi provider AI memakai CLI resmi Codex, Claude Code, atau Antigravity dengan akun sendiri. Login ini terpisah dari Phynite Cloud. Setelah autentikasi, penemuan model serta pemeriksaan kemampuan berjalan otomatis. Tools dan attachment memerlukan dukungan terverifikasi; perubahan Canvas tetap memakai approval serta validasi. Aplikasi lokal menyimpan satu koneksi yang dikelola CLI untuk setiap provider; tidak ada pengganti akun atau setup gateway lokal. Lampiran sumber AI dialirkan tanpa kuota browser lama 10 MB; byte asli dan checksum tetap disimpan. Pembaca format dan model terpilih tetap dapat memiliki batas aman sendiri, dan sumber besar dipertahankan dengan peringatan ekstraksi, bukan dipotong diam-diam.
+Di tur pengenalan, pilih Codex, Claude Code, atau Antigravity lalu tekan Pasang pilihan. Panduan teks phynite-lab juga bisa dipasang dari Pengaturan → Privasi & sesi.
 
-Pemakaian serta reset berasal dari provider: persentase, jendela waktu, dan tanggal ditampilkan hanya jika dilaporkan. Sisa token tidak disimpulkan. Provider terputus, rate-limit, atau tidak didukung menampilkan status nyata tanpa berpindah provider diam-diam.
+Gunakan skill di agen eksternal. Panduan ini tidak memberikan akses ke proyek atau menyiapkan MCP.
 
 <a id="docs-account-7"></a>
 
@@ -1482,7 +1466,6 @@ Preferensi lokal ini tetap pada browser ini. Preferensi tidak menjadwalkan cloud
 | Jam CPU teralokasi | Detik tercatat × core teralokasi / 3600. Ini alokasi, bukan aktivitas CPU nyata atau energi. |
 | File lokal / cloud | Inventaris penyimpanan berbeda. Pengukuran objek cloud tidak mencakup disk native; storage lokal bukan langganan cloud. |
 | Run belum terukur | Record tanpa waktu atau alokasi valid tetap tidak tersedia atau parsial, tidak dianggap nol. |
-| Batas AI dan reset | Pengukuran yang dilaporkan akun provider terpilih; terpisah dari jam CPU ilmiah dan tagihan Phynite. |
 
 <a id="docs-account-9"></a>
 
@@ -1500,7 +1483,7 @@ Akun menghubungkan atau memutus Phynite Cloud. Login mempertahankan identitas lo
 
 Tagihan pada mode lokal membuka https://phynitelab.com/billing. Akses, harga, kuota, dan kapasitas Cloud mengikuti katalog hosted serta akun saat ini. Pembelian tidak menjalankan job otomatis. MD Cloud belum tersedia sampai layanannya didukung.
 
-> Eksekusi lokal memakai perangkat, listrik, dan disk sendiri. Setelah runtime serta potensial wajib terpasang, sains lokal dapat berjalan offline. AI provider, Cloud opsional, pencarian data eksternal, dan unduhan baru memerlukan koneksi masing-masing.
+> Eksekusi lokal memakai perangkat, listrik, dan disk sendiri. Setelah runtime serta potensial wajib terpasang, sains lokal dapat berjalan offline. Cloud opsional, pencarian data eksternal, dan unduhan baru memerlukan koneksi masing-masing.
 
 <a id="docs-account-11"></a>
 
@@ -1605,7 +1588,7 @@ Tidak ada tombol Save revision yang wajib. Ctrl/Cmd+S merupakan checkpoint histo
 
 ## Mengelola paket, tagihan, dan pemakaian
 
-Tagihan mengelola pembelian serta faktur Phynite Cloud pada website hosted. Aplikasi lokal membuka https://phynitelab.com/billing; compute lokal, akun AI, dan preferensi perangkat dikelola terpisah pada Pengaturan.
+Tagihan mengelola pembelian serta faktur Phynite Cloud pada website hosted. Aplikasi lokal membuka https://phynitelab.com/billing; compute lokal dan preferensi perangkat dikelola terpisah pada Pengaturan.
 
 <a id="docs-billing-1"></a>
 
@@ -1719,7 +1702,7 @@ Ekspor project penting dan verifikasi backup terpisah.
 
 ## Pengaturan, preferensi, profil, dan pemakaian
 
-Pengaturan memisahkan preferensi perangkat, compute scientific, akun AI provider, status akun Cloud, pemakaian, storage, dan privasi.
+Pengaturan memisahkan preferensi perangkat, compute scientific, status akun Cloud, pemakaian, storage, dan privasi.
 
 <a id="docs-settings-reference-1"></a>
 
@@ -1735,10 +1718,10 @@ Preferensi perangkat terpisah dari pengaturan akun Cloud.
 | Pintasan keyboard | Binding aplikasi yang didukung. | Browser/perangkat ini. |
 | Notifikasi | Alert job/runtime dan izin desktop. | Browser/perangkat ini; delivery hosted mengikuti akun. |
 | Komputasi | Instalasi runtime, probe isolasi, default CPU/RAM/job, dan transfer Cloud. | Workspace lokal atau akun Cloud sesuai kontrolnya. |
-| Akun provider AI | Login provider, pergantian akun, kesiapan model, limit, dan reset. | CLI provider/credential store lokal. |
+| Privasi & sesi | Skill opsional untuk agen eksternal. | Folder skill lokal yang dipilih. |
 | Akun | Login/logout Phynite Cloud dan sync per project. | Akun Cloud; data lokal tetap lokal. |
 | Profil | Identitas riset yang tampil setelah login Cloud. | Akun Cloud. |
-| Pemakaian | Job scientific dan pemakaian AI yang dilaporkan provider. | Record eksekusi/provider nyata. |
+| Pemakaian | Job ilmiah yang tercatat. | Catatan eksekusi. |
 | Penyimpanan / Privasi | Inventaris project, arsip, session, dan batas data lokal. | Workspace lokal dan browser. |
 
 <a id="docs-settings-reference-2"></a>
@@ -1757,7 +1740,7 @@ Perubahan keyboard berlaku untuk binding aplikasi yang didukung pada browser ini
 
 Workspace lokal tanpa login Cloud tidak menampilkan user profile. Hubungkan akun Cloud sebelum membuka Profil; logout menghapus kontrol profil tetapi mempertahankan project dan identitas lokal.
 
-Login AI provider terpisah dari login Cloud. Akun provider dapat dihubungkan saat Phynite Cloud tetap logout.
+Kelola akun agen eksternal di agen masing-masing.
 
 <a id="docs-settings-reference-4"></a>
 
@@ -1877,7 +1860,7 @@ Jendela akses artefak biasa umumnya tiga hari. Pembersihan penyimpanan merupakan
 
 ## Histori run, konteks riset, dan bukti
 
-Gunakan Run history untuk percobaan eksekusi dan pembatalan. Gunakan Research context untuk timeline project, ledger run ringkas, perbandingan terbaru, dan konteks AI read-only. Panel ini melaporkan bukti tersimpan; panel tidak menggantikan log solver atau validasi ilmiah.
+Gunakan Run history untuk percobaan eksekusi dan pembatalan. Gunakan Research context untuk timeline project, ledger run ringkas, dan perbandingan terbaru. Panel ini melaporkan bukti tersimpan; panel tidak menggantikan log solver atau validasi ilmiah.
 
 <a id="docs-research-history-1"></a>
 
@@ -1918,16 +1901,16 @@ Alokasi CPU dan memori menggambarkan anggaran job yang diminta atau efektif. Nil
 
 <a id="docs-research-history-4"></a>
 
-### Berikan konteks riset yang dapat ditelusuri ke AI lokal
+### Membahas eksekusi dengan agen eksternal
 
-AI lokal berarti koneksi dan pengelolaan kredensial berjalan di komputer Anda. Provider terpilih dapat memproses prompt dan konteks yang dikirim sesuai ketentuan layanannya. Jangan sertakan riset rahasia dalam permintaan provider kecuali Anda memang ingin membagikannya kepada provider tersebut.
+Panduan teks tidak memberikan akses proyek. Agen dapat memproses informasi yang Anda bagikan sesuai ketentuannya sendiri.
 
-1. Hubungkan provider lokal yang tersedia pada Pengaturan → AI provider accounts. Login Cloud tidak diperlukan untuk koneksi ini.
-2. Pada Research context, pilih Add context to local AI. Konteks project muncul sebagai sumber read-only di workspace AI.
+1. Jika ingin menggunakan skill phynite-lab, pasang melalui tur pengenalan atau Pengaturan → Privasi & sesi.
+2. Tinjau bukti di Research context. Di agen eksternal, berikan hanya rincian yang diizinkan untuk dibagikan.
 3. Ajukan pertanyaan terbatas, misalnya mengidentifikasi kegagalan terbaru atau menjelaskan perbedaan input tercatat. Minta respons menyebut run atau artefak yang dipakai, lalu periksa buktinya sendiri.
-4. Periksa perubahan ilmiah yang diusulkan melalui alur approval yang ada. Menambahkan bukti read-only tidak memberi izin mengedit struktur, menjalankan solver, atau mengganti potential.
+4. Validasi sendiri perubahan struktur, potential, dan pengaturan solver sebelum menerapkannya di Canvas.
 
-- [Login provider dan model tidak tersedia](<#ai-providers>)
+- [Skill agen eksternal](<#ai-providers>)
 
 <a id="docs-research-history-5"></a>
 
@@ -2486,7 +2469,7 @@ phynite-lab --no-open --port 3000 --data-dir ~/.phynite-lab
 | Preflight / setup | Alasan pada Compute plan atau run-review; tidak ada log solver karena proses belum dimulai. | Perbaiki validasi runtime, isolasi, sumber, potential, resource, atau input lalu kirim percobaan baru. |
 | Eksekusi solver | Execution log, log tail, status keluar, dan input/artefak tersimpan. | Baca error solver pertama yang bermakna; periksa memori, disk, sintaks, dan pengaturan fisik. |
 | Persistensi hasil / artefak | Output solver mungkin ada ketika impor hasil atau verifikasi artefak gagal. | Pertahankan percobaan, periksa disk dan checksum, lalu gunakan Recover saved result hanya jika ditawarkan. |
-| Provider AI | Status Pengaturan provider, probe kemampuan, dan error koneksi aman. | Perbaiki login CLI resmi atau ketersediaan provider. Tidak ada fallback provider diam-diam. |
+| Skill eksternal | Periksa status pemasangan di Privasi & sesi. | Jika folder terpakai, periksa isinya dahulu. Periksa izin di agen eksternal. |
 
 <a id="docs-local-troubleshooting-4"></a>
 
@@ -2596,20 +2579,11 @@ Ikon mengenali aksi atau workspace, bukan validitas ilmiah. Arahkan pointer ke i
 
 Gunakan tooltip dan referensi alat untuk mengenali kontrol.
 
-![Logo provider Codex](<https://phynitelab.com/brand/ai/codex.png>)
-
-Koneksi provider Codex di Pengaturan
-
-![Logo provider Antigravity](<https://phynitelab.com/brand/ai/antigravity.png>)
-
-Koneksi provider Antigravity di Pengaturan
-
 | Ikon / label | Fungsi | Perhatikan |
 | --- | --- | --- |
 | Labu — DFT Lab | Menyiapkan struktur dan workflow kalkulasi Quantum ESPRESSO. | Setup dapat diedit; catatan eksekusi menyimpan percobaan yang dikirim. |
 | Tiga gelombang — MD Lab | Memeriksa trajectory, mengonfigurasi tahap LAMMPS, dan menganalisis frame. | Tampilan frame dan waktu fisik aktual adalah besaran berbeda. |
 | Sumbu dan garis — Figure Lab | Menyusun dataset numerik menjadi figur ilmiah dan mengekspor sumber. | Gaya figur tidak mengubah input ilmiah yang dijalankan. |
-| Spark bertingkat — AI | Membuka workspace AI project dan memeriksa aksi yang diusulkan. | Ikon masuk AI Phynite berbeda dari logo provider di Pengaturan. |
 
 <a id="docs-tools-reference-2"></a>
 
@@ -2621,7 +2595,7 @@ Koneksi provider Antigravity di Pengaturan
 | Panah melengkung — Undo / Redo | Berpindah dalam histori penyuntingan yang didukung; tidak membatalkan job solver yang sudah dijalankan. |
 | Play — Run / Run selected / Run all | Menyiapkan Review run, menyertakan prasyarat sekali, dan memakai ulang hasil tersimpan yang kompatibel. Start run mengonfirmasi rencana yang ditinjau. |
 | Jam — Run history | Menampilkan percobaan workflow, status per modul, error, dan aksi pembatalan yang tersedia. |
-| Garis aktivitas — Research context | Membuka ledger run project, timeline, perbandingan terbaru, dan konteks AI read-only. |
+| Garis aktivitas — Research context | Membuka ledger run project, timeline, dan perbandingan terbaru. |
 
 > Tombol Run nonaktif memerlukan penyelesaian masalah validasi atau setup yang ditampilkan. Menambahkan modul tidak menginstal solver atau menghasilkan hasil ilmiah.
 
@@ -2683,7 +2657,7 @@ Primary berarti Command pada macOS dan Control pada Windows/Linux. Pintasan meng
 
 Binding yang didukung disimpan pada perangkat ini.
 
-Buka Pengaturan → Pintasan keyboard. Atur ulang kombinasi yang didukung untuk membuka Pengaturan, menutup/membuka sidebar, memfokuskan chat AI terbuka, atau mengirim pesan. Perubahan langsung berlaku pada browser ini; kembalikan default bila perlu.
+Buka Pengaturan → Pintasan keyboard. Atur ulang kombinasi yang didukung untuk membuka Pengaturan atau menutup/membuka sidebar. Perubahan langsung berlaku pada browser ini; kembalikan default bila perlu.
 
 Tabel berikut menjelaskan default editor dan konteksnya. Binding aplikasi tidak mengganti penyuntingan teks native, operasi geometri, atau tombol aksesibilitas browser.
 

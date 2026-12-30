@@ -47,7 +47,7 @@ export const guideSections: GuideSection[] = [
         ['DFT Lab / Project', 'Organize projects and structures.'], ['DFT Lab / Inspect', 'Prepare geometry and check the physical system.'],
         ['DFT Lab / Calculate', 'Configure calculations, select dependencies, run, and inspect execution.'],
         ['Figure Lab', 'Reuse numerical data, compare results, style and export publication figures.'],
-        ['Settings', 'Separate appearance, notifications, keyboard, compute, AI provider accounts, Account, Usage, and Storage pages.'],
+        ['Settings', 'Separate appearance, notifications, keyboard, compute, Account, Usage, and Storage pages.'],
         ['Billing', 'Cloud purchases and invoices on the Phynite website; local mode opens the hosted site.'],
       ] } },
       { title: 'Before calling a result final', bullets: ['Record the source structure and computational cell used by every run.', 'Converge the quantities you will report against relevant cutoffs, k/q meshes, vacuum, smearing, and solver thresholds.', 'Check energy units and references before overlaying results.', 'Keep the exact inputs and numerical source package alongside the exported figure.', 'Describe the method, pseudopotential family, exchange-correlation functional, spin treatment, and normalization in the paper.'] },
@@ -76,7 +76,7 @@ export const guideSections: GuideSection[] = [
         ['Materials Project', 'Inspect source identity, composition, cell convention, and the suitability of the database structure for your question.'],
       ] } },
       { title: 'Import a file', steps: ['Select the destination project.', 'Use Add structure / Import, or drop one supported structure file into the workspace.', 'Inspect the structure record, formula, number of atoms, and cell.', 'Rotate and repeat the cell visually to find misplaced atoms or unexpected neighbors.', 'Resolve parser warnings or partial occupancies before using the model for an ordered QE calculation.'] },
-      { title: 'Search a crystal database', paragraphs: ['Open or add a Crystal structure module, then choose Crystal database inside its editor to search public structure records. Crystallography Open Database (COD) works without an API key. In the local app, Materials Project uses your API key from Settings → Compute → Materials Project. Search uses the provider shown in the browser, and a provider failure stays visible.', 'Save the key in Settings → Compute → Materials Project and test the connection. Manual searches and AI crystal tools use it immediately. The native service uses the OS credential store when available; a Session only label means the key must be entered again after restarting. Keep the key out of browser storage, project exports, logs, and chat. Select and import the intended record, then inspect its formula, lattice, atom count, occupancies, and source identity. Database structures are starting models, not proof that a phase, magnetic state, or calculation setup is appropriate. Unreported numerical properties remain unavailable.'], steps: ['Open the destination Crystal structure module and choose Crystal database from its editor toolbar.', 'Choose the database and enter a chemical formula, element list, material name, or supported source ID.', 'Review the results and import one selected structure into that module. The Canvas connections and module identity remain in place.', 'For an AI-assisted import, ask Phynite AI to search the database and use a specific record. Search is read-only; applying an import follows the conversation permission mode and its action review.', 'Read the imported source identity and checksum. Check the geometry and pseudopotentials before connecting the structure to a calculation.'], note: 'Database access needs an internet connection. Materials Project credentials stay server-side and outside project exports and Cloud Sync. An optional MP_API_KEY environment value is used only when no Settings key is saved. Never paste an API key into chat or include it in a project export. If a real key was exposed, revoke it and create a replacement.', links: [{ label: 'Crystallography Open Database', href: 'https://www.crystallography.net/cod/' }, { label: 'Materials Project documentation', href: 'https://docs.materialsproject.org/' }] },
+      { title: 'Search a crystal database', paragraphs: ['Open or add a Crystal structure module, then choose Crystal database inside its editor to search public structure records. Crystallography Open Database (COD) works without an API key. In the local app, Materials Project uses your API key from Settings → Compute → Materials Project. Search uses the provider shown in the browser, and a provider failure stays visible.', 'Save the key in Settings → Compute → Materials Project and test the connection. Manual searches use it immediately. The native service uses the OS credential store when available; a Session only label means the key must be entered again after restarting. Keep the key out of browser storage, project exports, logs, and chat. Select and import the intended record, then inspect its formula, lattice, atom count, occupancies, and source identity. Database structures are starting models, not proof that a phase, magnetic state, or calculation setup is appropriate. Unreported numerical properties remain unavailable.'], steps: ['Open the destination Crystal structure module and choose Crystal database from its editor toolbar.', 'Choose the database and enter a chemical formula, element list, material name, or supported source ID.', 'Review the results and import one selected structure into that module. The Canvas connections and module identity remain in place.', 'Read the imported source identity and checksum. Check the geometry and pseudopotentials before connecting the structure to a calculation.'], note: 'Database access needs an internet connection. Materials Project credentials stay server-side and outside project exports and Cloud Sync. An optional MP_API_KEY environment value is used only when no Settings key is saved. Never paste an API key into chat or include it in a project export. If a real key was exposed, revoke it and create a replacement.', links: [{ label: 'Crystallography Open Database', href: 'https://www.crystallography.net/cod/' }, { label: 'Materials Project documentation', href: 'https://docs.materialsproject.org/' }] },
       { title: 'Fractional and Cartesian coordinates', paragraphs: ['Fractional coordinates locate an atom by a combination of the cell vectors: r = f1 a + f2 b + f3 c. Cartesian coordinates specify x, y, and z in a length unit. A value of 0.5 in a fractional field is half a lattice vector, not half an angstrom.', 'For tilted cells, cell length and perpendicular vacuum thickness are different. Check the full cell geometry instead of assuming the c vector points along the Cartesian z axis.'], note: 'Neighbor lines are distance-based coordination guides, not calculated chemical bond orders. Their cutoff and display cap can hide or include neighbors without changing the scientific structure.' },
     ],
   },
@@ -262,7 +262,7 @@ export const guideSections: GuideSection[] = [
     "id": "account",
     "group": "Account & compute",
     "title": "Settings, accounts, profile, and usage",
-    "intro": "Settings separates browser preferences, scientific compute, AI provider accounts, and optional Phynite Cloud login. Usage is based on actual execution/provider records; missing measurements are never invented.",
+    "intro": "Settings separates browser preferences, scientific compute, and optional Phynite Cloud login. Usage is based on actual execution records; missing measurements are never invented.",
     "blocks": [
       {
         "title": "Find the right settings page",
@@ -289,16 +289,12 @@ export const guideSections: GuideSection[] = [
               "Native runtime installation and local CPU/RAM/concurrency; hosted worker and compute defaults on the website."
             ],
             [
-              "AI provider accounts",
-              "Your own AI logins, active account, connection/model readiness, reported limits and reset windows."
-            ],
-            [
               "Account",
-              "Optional Phynite Cloud login/logout and per-project sync; independent from AI login."
+              "Optional Phynite Cloud login/logout and per-project sync."
             ],
             [
               "Usage / Storage",
-              "Recorded job measurements and provider usage / project archives and storage inventory."
+              "Recorded job measurements / project archives and storage inventory."
             ],
             [
               "Research profile / Privacy & session",
@@ -310,7 +306,7 @@ export const guideSections: GuideSection[] = [
       {
         "title": "Navigate without duplicate menus",
         "paragraphs": [
-          "Settings has one category sidebar and search. Account follows AI provider accounts. On mobile, open the navigation drawer and use Escape, the close control, or backdrop to dismiss it. The account menu supports keyboard navigation. Legacy Local runtime & cloud bookmarks redirect to the appropriate category instead of opening another settings shell.",
+          "Settings has one category sidebar and search. On mobile, open the navigation drawer and use Escape, the close control, or backdrop to dismiss it. The account menu supports keyboard navigation. Legacy Local runtime & cloud bookmarks redirect to the appropriate category instead of opening another settings shell.",
           "An unsigned local workspace shows settings and connection actions, without a fabricated user profile. Once a Phynite account is connected, Profile opens a dedicated profile page with an Edit profile action."
         ]
       },
@@ -343,10 +339,10 @@ export const guideSections: GuideSection[] = [
         ]
       },
       {
-        "title": "Connect AI and read limits",
+        "title": "Optional skills for external agents",
         "paragraphs": [
-          "AI provider connections use the official Codex, Claude Code or Antigravity CLI with your own account. They are independent from Phynite Cloud login. After authentication, model discovery and capability checks run automatically. Tools and attachments require verified support, and Canvas changes retain approval/validation rules. The local app keeps one CLI-managed connection per provider; it has no account switcher or local gateway setup. AI source attachments are streamed without the former 10 MB browser quota; the original bytes and checksum are retained. Format readers and the selected model can still report their own safe reading limits, and a large source is retained with an extraction warning instead of being silently truncated.",
-          "The local app uses the profile managed by the selected official CLI. Usage and reset information comes from the provider: percentages, windows, and dates are shown only when reported. No remaining token balance is inferred. A disconnected, rate-limited, or unsupported provider shows its actual state without silent provider switching."
+          "In the tour, select Codex, Claude Code, or Antigravity and choose Install selected. You can also install the phynite-lab text guide from Settings → Privacy & session.",
+          "Use the skill in the external agent. The guide grants no project access and does not set up MCP."
         ]
       },
       {
@@ -379,10 +375,6 @@ export const guideSections: GuideSection[] = [
             [
               "Unmeasured runs",
               "Records with missing/invalid timing or allocation remain unavailable or partial, never assumed to be zero."
-            ],
-            [
-              "AI limits and reset",
-              "The selected provider account’s reported measurements; independent from scientific CPU-hours and Phynite billing."
             ]
           ]
         }
@@ -400,7 +392,7 @@ export const guideSections: GuideSection[] = [
           "Account connects or disconnects Phynite Cloud. Login preserves local identity and does not upload projects. Enable Cloud Sync per project only after reviewing transfer scope; cloud compute has a separate input-transfer review and does not enable sync. Logout keeps local data and stops sync.",
           "Billing in local mode opens https://phynitelab.com/billing. Cloud access, price, quota, and capacity come from the current hosted catalog and account. A purchase never starts a job automatically. MD Cloud remains unavailable until its service is supported."
         ],
-        "note": "Local execution uses your hardware, electricity, and disk. Once runtimes and required potentials are installed, local science can run offline. Provider AI, optional Cloud, external data lookup, and new downloads require their respective connections."
+        "note": "Local execution uses your hardware, electricity, and disk. Once runtimes and required potentials are installed, local science can run offline. Optional Cloud, external data lookup, and new downloads require their respective connections."
       }
     ]
   },
@@ -409,7 +401,7 @@ export const guideSections: GuideSection[] = [
     id: 'shortcuts', group: 'Reference', title: 'Keyboard and pointer shortcuts',
     intro: 'Primary means Command on macOS and Control on Windows/Linux. Shortcuts are scoped to the active editor. Text fields keep their own editing behavior unless an action is explicitly listed.',
     blocks: [
-      { title: 'Customize supported application shortcuts', paragraphs: ['Open Settings → Keyboard shortcuts. Rebind opening Settings, toggling the sidebar, focusing an open AI chat, or sending a message using the supported combinations. Changes apply immediately and stay in this browser; restore defaults whenever needed.', 'The tables below describe editor-specific defaults and context. Custom application bindings do not replace native text editing, geometry operations, or browser accessibility keys.'] },
+      { title: 'Customize supported application shortcuts', paragraphs: ['Open Settings → Keyboard shortcuts. Rebind opening Settings or toggling the sidebar using the supported combinations. Changes apply immediately and stay in this browser; restore defaults whenever needed.', 'The tables below describe editor-specific defaults and context. Custom application bindings do not replace native text editing, geometry operations, or browser accessibility keys.'] },
       { title: 'DFT Lab', table: { headings: ['Shortcut', 'Action', 'Context'], rows: [
         ['Primary + K', 'Open command menu', 'DFT Lab workspace'], ['Space', 'Open command menu', 'Builder, outside editable controls'],
         ['Primary + Z', 'Undo', 'Builder editing history'], ['Primary + Shift + Z / Primary + Y', 'Redo', 'Builder editing history'],

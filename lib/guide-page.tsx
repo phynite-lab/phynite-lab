@@ -17,8 +17,8 @@ export function guideMetadata(locale: Locale, topic = '') {
   const section = topic ? guideTopic(locale, topic) : undefined;
   const title = section?.title ?? (locale === 'id' ? 'Dokumentasi Phynite Lab: DFT, MD, npm, Cloud & AI' : 'Phynite Lab Documentation: DFT, MD, npm, Cloud & AI');
   const description = section?.intro ?? (locale === 'id'
-    ? 'Panduan Phynite Lab untuk aplikasi npm lokal, Quantum ESPRESSO DFT, simulasi LAMMPS, AI provider, Cloud Sync, storage, dan figur ilmiah.'
-    : 'Phynite Lab guides for the npm local app, Quantum ESPRESSO DFT, LAMMPS simulations, AI providers, Cloud Sync, storage, and scientific figures.');
+    ? 'Panduan Phynite Lab untuk aplikasi npm lokal, Quantum ESPRESSO DFT, simulasi LAMMPS, skill eksternal, Cloud Sync, storage, dan figur ilmiah.'
+    : 'Phynite Lab guides for the npm local app, Quantum ESPRESSO DFT, LAMMPS simulations, external skills, Cloud Sync, storage, and scientific figures.');
   return publicPageMetadata({
     path: guidePath(locale, topic), title: `${title} — Phynite Lab`, description, locale,
     languages: { en: guidePath('en', topic), id: guidePath('id', topic), 'x-default': guidePath('en', topic) },

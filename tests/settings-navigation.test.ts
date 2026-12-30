@@ -17,12 +17,17 @@ test('legacy settings links preserve intended destination and fragments', () => 
   assert.deepEqual(legacyAccountDestination('preferences'), { pathname: '/account/appearance', hash: '' });
 });
 
-test('local settings search targets local controls and Account follows AI providers', () => {
+test('local settings search links directly to external agents and preserves legacy routes', () => {
   assert.equal(searchSettingsControls('quota', 'local').some(item => item.href === '/account/storage#local-storage'), true);
   assert.equal(searchSettingsControls('quota').some(item => item.href === '/account/storage#cloud-storage'), true);
   assert.equal(searchSettingsControls('md simulation', 'local').some(item => item.href.includes('?workload')), false);
-  const ai = settingsSections.findIndex(item => item.id === 'ai-providers');
-  assert.equal(settingsSections[ai + 1].id, 'account');
+  assert.ok(settingsSections.some(item => item.id === 'account'));
+  assert.ok(!settingsSections.some(item => item.href.includes('ai-providers')));
+  for (const query of ['skill', 'codex', 'claude', 'antigravity']) {
+    assert.deepEqual(searchSettingsControls(query, 'local').map(item => item.href), ['/account/privacy#external-skills']);
+    assert.deepEqual(searchSettingsControls(query, 'hosted'), []);
+  }
+  assert.deepEqual(legacyAccountDestination('ai-providers'), { pathname: '/account/privacy', hash: '#external-skills' });
 });
 
 test('Materials Project key is discoverable in local settings in either language', () => {

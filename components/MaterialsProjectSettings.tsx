@@ -52,7 +52,7 @@ export function MaterialsProjectSettings() {
       if (action === 'save') {
         setApiKey('');
         setNotice(next.persistent ? t('API key saved. Crystal database searches can use it immediately.', 'API key tersimpan. Pencarian database kristal langsung dapat menggunakannya.') : t('API key is available for this app session. Add it again after restarting the app.', 'API key tersedia untuk sesi aplikasi ini. Masukkan kembali setelah aplikasi dimulai ulang.'));
-      } else if (action === 'remove') setNotice(next.source === 'environment' ? t('Saved key removed. The key from the launcher environment is still active.', 'Key tersimpan dihapus. Key dari environment launcher masih aktif.') : t('Saved API key removed. COD searches remain available without an account.', 'API key tersimpan dihapus. Pencarian COD tetap tersedia tanpa akun.'));
+      } else if (action === 'remove') setNotice(next.source === 'environment' ? t('Saved key removed. The key from the launcher environment is still active.', 'Key tersimpan dihapus. Key dari environment launcher masih aktif.') : t('Saved API key removed.', 'API key tersimpan dihapus.'));
       else setNotice(t('Materials Project accepted the API key.', 'Materials Project menerima API key ini.'));
     } catch {
       // Never show provider/server error text here: a credential must not be reflected into the UI.
@@ -67,10 +67,10 @@ export function MaterialsProjectSettings() {
       ? t('Using MP_API_KEY from the launcher environment. A key saved here takes priority.', 'Menggunakan MP_API_KEY dari environment launcher. Key yang disimpan di sini akan diprioritaskan.')
       : status?.credentialStorage === 'os-keychain'
         ? t('Saved in this computer’s operating-system credential store.', 'Disimpan di penyimpanan kredensial sistem operasi komputer ini.')
-        : t('Add your own key to search Materials Project in Crystal structure and Phynite AI. COD works without a key.', 'Tambahkan key Anda untuk mencari Materials Project melalui Crystal structure dan Phynite AI. COD dapat digunakan tanpa key.');
+        : t('Add your own API key to search Materials Project.', 'Tambahkan API key Anda untuk mencari di Materials Project.');
   const checkedAt = status?.checkedAt ? Date.parse(status.checkedAt) : NaN;
 
-  return <SettingsSection id="materials-project" title="Materials Project" description={t('Connect the crystal database using your own API key. This connection is separate from AI providers and Phynite Cloud.', 'Hubungkan database kristal menggunakan API key Anda. Koneksi ini terpisah dari provider AI dan Phynite Cloud.')}>
+  return <SettingsSection id="materials-project" title="Materials Project" description={t('Connect the crystal database using your own API key. This connection is separate from Phynite Cloud.', 'Hubungkan database kristal menggunakan API key Anda. Koneksi ini terpisah dari Phynite Cloud.')}>
     <SettingsRow title={t('Database access', 'Akses database')} description={storageDescription}>
       <span className="lab-tag" role="status">{loading ? t('Loading…', 'Memuat…') : !status ? t('Unavailable', 'Tidak tersedia') : status.verified ? t('Verified', 'Terverifikasi') : status.configured ? t('Configured', 'Dikonfigurasi') : t('Not configured', 'Belum dikonfigurasi')}</span>
     </SettingsRow>

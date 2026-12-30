@@ -2919,7 +2919,7 @@ export function ProjectCrystalWorkspace({ cloudSync, ownerId, session: headerSes
     { label: 'Wrap atoms into unit cell', icon: Box, action: wrapAtomsIntoCell },
     { label: `Add ${vacuumSize} Å vacuum normal to a-b`, icon: Boxes, action: addVacuumLayer },
     { label: 'Import structure into project', icon: Upload, action: () => fileInput.current?.click() },
-    { label: 'Crystal database', icon: DatabaseSearch, action: () => { setConfiguringComponentId(null); setMaterialsProjectOpen(true); } },
+    { label: 'Materials Project', icon: DatabaseSearch, action: () => { setConfiguringComponentId(null); setMaterialsProjectOpen(true); } },
     ...viewAngles.map((view) => ({ label: `${view.label} camera view`, icon: Axis3D, action: () => snapCameraView(view.id) })),
     { label: 'Export CIF', icon: FileDown, action: () => exportStructure('cif') },
     { label: 'Export XSF', icon: FileDown, action: () => exportStructure('xsf') },

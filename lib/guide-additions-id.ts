@@ -64,7 +64,7 @@ export const guideAdditionsId: GuideSection[] = [
   },
   {
     id: 'billing', group: 'Phynite Cloud', title: 'Mengelola paket, tagihan, dan pemakaian',
-    intro: 'Tagihan mengelola pembelian serta faktur Phynite Cloud pada website hosted. Aplikasi lokal membuka https://phynitelab.com/billing; compute lokal, akun AI, dan preferensi perangkat dikelola terpisah pada Pengaturan.',
+    intro: 'Tagihan mengelola pembelian serta faktur Phynite Cloud pada website hosted. Aplikasi lokal membuka https://phynitelab.com/billing; compute lokal dan preferensi perangkat dikelola terpisah pada Pengaturan.',
     blocks: [
       { title: 'Memeriksa akun', steps: ['Buka Tagihan pada website Phynite. Dari aplikasi lokal, tautan membuka https://phynitelab.com/billing.', 'Periksa paket aktif, status langganan, dan alokasi per run yang berasal dari akun.', 'Pada Pemakaian tercatat, pilih Perbarui setelah kalkulasi selesai atau file cloud berubah.', 'Baca penggunaan Figure Lab dan file cloud saat ini. Storage berbayar berbagi satu kuota total untuk file cloud dan reservasi upload.', 'Pilih Ekspor pemakaian untuk mengunduh JSON bertanggal. Ekspor berisi pengukuran sumber daya, bukan tanda terima pembayaran.'] },
       { title: 'Aksi paket', table: { headings: ['Paket', 'Aksi', 'Efek'], rows: [['Free', 'Gunakan Free', 'Mencakup run DFT dan MD lokal. Aplikasi npm memakai runtime native tanpa login; website hosted memakai worker pribadi terhubung.'], ['Cloud', 'Top-up Quanta', 'Akun early access memakai kredit produksi terverifikasi; pengunjung publik tetap melalui waitlist. Pembayaran tidak langsung menjalankan job.'], ['Enterprise', 'Diskusikan kebutuhan', 'Membuka kontak untuk kapasitas dan ketentuan institusi.']] } },

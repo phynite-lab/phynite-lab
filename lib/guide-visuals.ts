@@ -60,7 +60,6 @@ const placements: Record<string, Placement[]> = {
     shot('md-manual', 2, ['Advanced MD blocks and manual input', 'Blok MD Advanced dan input manual'], ['Advanced retains managed input validation and isolation requirements.', 'Advanced tetap mempertahankan validasi input terkelola dan persyaratan isolasi.']),
     shot('md-analysis', 3, ['MD analysis controls for retained trajectory data', 'Kontrol analisis MD untuk data trajectory tersimpan'], ['Review source frames and analysis parameters before running.', 'Tinjau frame sumber dan parameter analisis sebelum menjalankan.'])],
   'local-compute': [cloud, compute],
-  'ai-providers': [shot('ai-provider-accounts', 0, ['Local AI provider connection settings', 'Pengaturan koneksi provider AI lokal'], ['Signed-out demo: complete the official provider flow on your computer. No account or quota is simulated.', 'Demo belum login: selesaikan alur provider resmi pada komputer Anda. Tidak ada akun atau kuota yang disimulasikan.'])],
   'cloud-sync': [cloud, shot('cloud-account', 1, ['Optional Phynite Cloud sign-in', 'Login Phynite Cloud opsional'], ['Signed-out demo. Login does not enable project sync.', 'Demo belum login. Login tidak mengaktifkan sync project.'])],
   saving: [storage], billing: [cloud],
   'storage-backup': [storage, shot('storage-archives', 2, ['Storage inventory and project archives', 'Inventaris storage dan arsip project'], ['Export important projects and verify a separate backup.', 'Ekspor project penting dan verifikasi backup terpisah.'])],

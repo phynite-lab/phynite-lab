@@ -18,6 +18,7 @@ export type StudioProjectItem = {
   runningCount?: number;
   structureCount?: number;
   primaryFormula?: string;
+  latestRun?: PhyniteProject['latestRun'];
   structures: CalculationProjectSummary['structures'];
   mdTrajectoryCount?: number;
 };
@@ -60,7 +61,8 @@ export function mergeStudioProjects(
       activityState: project.activityState,
       runningCount: project.runningCount,
       structureCount: project.structureCount,
-      primaryFormula: project.primaryStructure?.formula,
+      primaryFormula: project.primaryStructure?.formula || remote?.primaryFormula,
+      latestRun: remote?.latestRun,
       structures: project.structures,
     };
   });
@@ -79,6 +81,8 @@ export function mergeStudioProjects(
       updatedAt: project.updatedAt,
       lastOpenedAt: project.lastOpenedAt || project.updatedAt,
       mdTrajectoryCount: project.mdTrajectoryCount,
+      primaryFormula: project.primaryFormula,
+      latestRun: project.latestRun,
       structures: [],
     }));
 

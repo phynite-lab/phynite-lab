@@ -1,0 +1,188 @@
+/* The project header lives in the shell portal. Only the tabs scroll, never Run or the canvas. */
+.canvas-header, .canvas-tabs, .canvas-actions, .canvas-project, .canvas-dock, .canvas-dock > [role=group] {
+  display:flex; align-items:center; gap:4px; min-width:0;
+}
+.canvas-header {
+  width:100%; height:38px; padding:0 12px 0 15px; gap:6px;
+  color:var(--v6-ink); font:var(--v6-button-font);
+}
+.research-v6 .research-workspace-header::after { left:0; }
+.canvas-actions { margin-left:auto; gap:9px; flex:none; }
+.canvas-header button { flex:none; white-space:nowrap; }
+.canvas-header .canvas-project {
+  flex:0 1 auto; gap:9px; height:28px; max-width:168px; min-width:46px; padding:0;
+  color:inherit; background:none; border:0; font:500 12px/18px var(--font-ui); cursor:pointer;
+}
+.canvas-project i { flex:none; width:9px; height:9px; border-radius:2px; }
+.canvas-project svg { flex:none; color:var(--v6-muted); }
+.canvas-header button > span, .canvas-sidebar button > span { min-width:0; max-width:180px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.canvas-tabs { overflow-x:auto; scrollbar-width:none; padding:4px; }
+.canvas-tabs .v6-button { padding-inline:11px; }
+.canvas-header .canvas-icon { background:none; color:var(--v6-muted); }
+.canvas-header .workflow-run-control { color:inherit; background:none; gap:3px; }
+.canvas-header .workflow-run-control summary { width:24px; border:0; border-radius:50%; color:var(--v6-muted); }
+.canvas-header .workflow-run-control summary:hover { background:var(--v6-hover); }
+.canvas-header .workflow-run-control details > div { background:var(--v6-pop); border:0; box-shadow:var(--v6-shadow); }
+.canvas-sidebar { flex:1; display:flex; flex-direction:column; min-height:0; padding:14px 8px; gap:16px; }
+.canvas-sidebar h2 { margin:0; padding:0 8px; font:400 12px/18px var(--font-ui); color:var(--v6-muted); }
+.canvas-sidebar nav { min-height:0; overflow:auto; display:flex; flex-direction:column; gap:4px; }
+.canvas-sidebar nav button {
+  display:flex; align-items:center; gap:7px; flex:none; padding:4px 8px; min-height:29px;
+  border:0; background:none; border-radius:7px; cursor:pointer; color:var(--v6-mid); font:400 12px/18px var(--font-ui);
+}
+.canvas-sidebar nav svg { flex:none; color:var(--v6-muted); stroke-width:1.6; }
+.canvas-sidebar nav button:hover { background:var(--v6-panel); }
+.canvas-sidebar nav button[data-selected=true] { background:var(--v6-hover); color:var(--v6-ink); }
+.canvas-sidebar nav button:focus-visible { outline-offset:-2px; }
+.canvas-sidebar small { margin-left:auto; font-size:10px; }
+.canvas-sidebar p { padding:0 8px; color:var(--v6-muted); font-size:12px; }
+
+.project-workflow {
+  --workflow-focus:var(--v6-focus); --node-radius:0px; --xy-background-color:var(--v6-bg);
+  --arrow-green:#297959; --arrow-blue:#396cbd; --arrow-orange:#985723; --arrow-purple:#7854ae;
+  --arrow-red:var(--v6-red); --arrow-neutral:var(--v6-muted);
+}
+.project-workflow[data-theme=dark] {
+  --arrow-green:#7ebc9f; --arrow-blue:#89ace8; --arrow-orange:#de9e68; --arrow-purple:#c7afe9;
+}
+.project-workflow[data-corners=soft] { --node-radius:4px; }
+.project-workflow[data-corners=round] { --node-radius:11px; }
+.project-workflow .react-flow { background:var(--v6-bg); }
+.project-workflow .workflow-module-node {
+  width:100%; min-height:60px; padding:9px 12px; background:var(--v6-panel);
+  border-radius:var(--node-radius); border:1px solid var(--v6-line); color:var(--v6-ink);
+}
+.project-workflow .workflow-module-node[data-selected=true] { border-color:var(--v6-focus); box-shadow:0 0 0 1px var(--v6-focus); }
+.project-workflow[data-surface=outline] .workflow-module-node { background:var(--v6-bg); border-color:color-mix(in srgb,var(--v6-mid) 40%,transparent); }
+.project-workflow[data-surface=compact] .workflow-module-node { min-height:36px; padding:8px 12px; }
+.project-workflow[data-surface=compact] .workflow-node-summary { display:none; }
+.project-workflow .workflow-module-node strong { font:500 12px/18px var(--font-ui); color:var(--v6-ink); letter-spacing:0; }
+.project-workflow .workflow-module-node header button { display:grid; place-items:center; width:24px; min-height:24px; padding:0; margin:-3px -8px -3px 0; border-radius:50%; color:var(--v6-muted); }
+.project-workflow .workflow-node-summary, .project-workflow .workflow-module-node footer { margin-top:5px; font:400 11.5px/17px var(--font-ui); }
+.project-workflow .workflow-node-summary { color:var(--v6-muted); }
+.project-workflow .workflow-node-summary span::first-letter { text-transform:uppercase; }
+.project-workflow .workflow-module-node .react-flow__handle { width:14px; height:14px; opacity:1; background:transparent; border:0; }
+.project-workflow .workflow-module-node .react-flow__handle::after { content:''; position:absolute; inset:4.5px; background:var(--v6-muted); border-radius:50%; pointer-events:none; }
+.project-workflow .workflow-module-node .react-flow__handle:hover::after { inset:2px; background:var(--v6-focus); }
+.project-workflow:is([data-direction=horizontal],[data-direction=timeline]) :is(.react-flow__handle-top,.react-flow__handle-bottom),
+.project-workflow[data-direction=vertical] :is(.react-flow__handle-left,.react-flow__handle-right) { visibility:hidden; pointer-events:none; }
+.project-workflow .workflow-edge .react-flow__edge-path { stroke-width:1.2px; }
+.project-workflow .workflow-edge--muted { opacity:.3; }
+.project-workflow[data-stroke=bold] .workflow-edge .react-flow__edge-path { stroke-width:2.25px; }
+.project-workflow[data-stroke=dashed] .workflow-edge .react-flow__edge-path { stroke-dasharray:6 4; }
+.project-workflow .workflow-edge.selected .react-flow__edge-path { stroke-width:2.5px; }
+.project-workflow [data-tool=connect] .react-flow__node { cursor:crosshair; }
+.canvas-connect-tip {
+  position:absolute; top:14px; left:50%; transform:translateX(-50%); padding:6px 12px; pointer-events:none;
+  border-radius:18px; font:var(--v6-button-font); background:var(--v6-panel); color:var(--v6-mid); width:max-content; max-width:95%;
+}
+.canvas-dock { position:absolute; bottom:20px; left:16px; right:16px; justify-content:space-between; z-index:4; pointer-events:none; }
+.canvas-dock > * { pointer-events:auto; }
+.project-workflow :is(.canvas-dock,.workflow-empty,.workflow-run-plan,.workflow-notice,.workflow-conflict,.project-notes,.connected-files,.workflow-run-history) button:not(.cm-button,.canvas-popover button) {
+  background:var(--v6-hover); min-height:24px; height:auto; padding:3px 11px; gap:6px;
+  font:var(--v6-button-font); color:var(--v6-ink); border-radius:999px; border:0; box-shadow:none;
+}
+.project-workflow .canvas-dock button:is([aria-pressed=false],[aria-label][popoverTarget]:not(.canvas-icon)) {
+  color:var(--v6-muted); background:var(--v6-panel);
+}
+.project-workflow .canvas-dock button.v6-button:not(:disabled):hover { background:color-mix(in srgb,var(--v6-hover),var(--v6-ink) 8%); }
+.canvas-header .canvas-icon, .project-workflow .canvas-dock .canvas-icon { min-width:24px; padding:3px; }
+.project-workflow .workflow-selection-actions { top:14px; bottom:auto; border:0; border-radius:18px; background:var(--v6-panel); color:var(--v6-mid); }
+.project-workflow .workflow-selection-actions button { padding:3px 6px; min-height:24px; border-radius:12px; }
+.project-workflow .workflow-selection-actions svg { width:14px; height:14px; }
+.project-workflow [data-tool=connect] .workflow-selection-actions { display:none; }
+
+.canvas-popover {
+  position:fixed; inset:51px 22px auto auto; margin:0; border:0; padding:5px; border-radius:10px;
+  background:var(--v6-pop); color:var(--v6-ink); box-shadow:var(--v6-shadow); width:230px;
+  max-height:calc(100dvh - 68px); overflow:auto; font:400 12px/18px var(--font-ui);
+}
+.canvas-popover:popover-open { display:flex; flex-direction:column; gap:2px; }
+.canvas-popover button:not(.v6-button), .canvas-header .workflow-run-control details button {
+  display:flex; align-items:center; gap:7px; justify-content:space-between; min-height:28px; width:100%;
+  padding:4px 8px; color:var(--v6-mid); font:400 12px/18px var(--font-ui); border-radius:6px;
+  text-align:left; background:none; border:0; cursor:pointer;
+}
+.canvas-popover button:not(.v6-button):is(:focus-visible,:hover), .canvas-header .workflow-run-control details button:hover { background:var(--v6-hover); color:var(--v6-ink); }
+.canvas-header .workflow-run-control details button:disabled { opacity:.45; cursor:default; }
+.canvas-popover kbd, .workflow-picker-list kbd { font:400 11px var(--font-ui); color:var(--v6-muted); }
+.canvas-editors { left:clamp(12px,43%,calc(100% - 242px)); right:auto; }
+.canvas-editors p { padding:4px 8px; margin:0; color:var(--v6-muted); }
+.canvas-editors > div { display:flex; gap:5px; }
+.canvas-editors > div button:first-child { flex:1; min-width:0; justify-content:flex-start; }
+.canvas-editors > div button:last-child { width:28px; }
+.canvas-appearance:popover-open {
+  width:min(320px,calc(100% - 32px)); padding:12px 16px 16px; gap:20px;
+  font:var(--v6-button-font);
+}
+.canvas-appearance header { display:flex; align-items:center; justify-content:space-between; font:500 13px/18px var(--font-ui); }
+.canvas-appearance header button:not(.v6-button) { width:auto; padding:4px; }
+.canvas-appearance fieldset { border:0; margin:0; padding:0; }
+.canvas-appearance legend { padding:0; margin:0 0 7px; font-weight:400; color:var(--v6-mid); }
+.canvas-appearance fieldset div { display:flex; gap:5px; }
+.canvas-appearance .v6-button { flex:1; padding-inline:4px; }
+.canvas-appearance footer { display:flex; justify-content:flex-end; }
+.canvas-appearance footer .v6-button { flex:none; padding-inline:12px; }
+.canvas-tools, .canvas-zoom { inset:auto 20px 60px auto; }
+.canvas-tools { left:calc(var(--research-sidebar-width) + 16px); right:auto; }
+[data-docked=false] .canvas-tools { left:64px; }
+.canvas-tools .workflow-draft-transfer { display:flex; flex-direction:column; }
+.project-workflow .workflow-context-menu { width:234px; border:0; box-shadow:var(--v6-shadow); }
+.project-workflow .workflow-context-menu button, .project-workflow .workflow-context-menu summary { font:400 12px/18px var(--font-ui); padding-block:4px; min-height:27px; }
+.project-workflow .workflow-context-menu .canvas-palette { display:flex; gap:4px; padding:4px 0; }
+.project-workflow .workflow-context-menu .canvas-palette button { padding:0; min-height:26px; width:26px; border-radius:50%; justify-content:center; }
+.canvas-palette [data-color]::before { content:''; width:14px; height:14px; border-radius:50%; }
+.canvas-palette [data-color=blue]::before { background:var(--arrow-blue); }
+.canvas-palette [data-color=orange]::before { background:var(--arrow-orange); }
+.canvas-palette [data-color=purple]::before { background:var(--arrow-purple); }
+.canvas-palette [data-color=green]::before { background:var(--arrow-green); }
+.canvas-palette [data-color=red]::before { background:var(--arrow-red); }
+.canvas-palette [data-color=neutral]::before { background:var(--arrow-neutral); }
+.canvas-palette button[aria-pressed=true] { box-shadow:inset 0 0 0 1px var(--v6-focus); }
+.workflow-picker .workflow-picker-list button { min-height:29px; padding:4px 8px; font:400 12px/18px var(--font-ui); }
+.workflow-picker footer button { font:var(--v6-button-font); color:var(--v6-muted); }
+
+@media (max-width:960px) {
+  .canvas-header { height:44px; gap:4px; padding-inline:8px; }
+  .canvas-header .canvas-project { display:none; }
+  .canvas-tools, [data-docked=false] .canvas-tools { left:12px; }
+  .canvas-sidebar nav button, .workflow-picker .workflow-picker-list button, .project-workflow .canvas-dock button.v6-button { min-height:44px; }
+  .canvas-appearance { inset:96px 16px auto auto; max-height:calc(100dvh - 112px); }
+}
+@media (max-width:600px) {
+  .canvas-header { display:grid; grid-template-columns:minmax(0,1fr) 44px; grid-template-rows:44px 44px; height:88px; gap:0; }
+  .canvas-appearance { inset:144px 16px auto auto; max-height:calc(100dvh - 158px); }
+  .canvas-tabs button[aria-pressed=false] { min-width:40px; gap:0; }
+  .canvas-tabs button[aria-pressed=false] .canvas-tab-label { position:absolute; width:1px; height:1px; clip-path:inset(50%); }
+  .canvas-actions { grid-column:1 / -1; margin:0; justify-content:flex-end; }
+  .canvas-tabs .v6-button, .canvas-actions .v6-button { padding-inline:8px; }
+  .canvas-dock { bottom:10px; left:6px; right:6px; }
+  .project-workflow .canvas-dock button.v6-button { padding-inline:5px; gap:3px; }
+  .project-workflow .canvas-dock > [role=group] .v6-button:not(.canvas-icon) svg { display:none; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .canvas-popover:popover-open, .workflow-picker, .workflow-context-menu { animation:v6-appear 150ms cubic-bezier(.22,1,.36,1); }
+  .workflow-module-node { transition:background-color 120ms,border-color 120ms,border-radius 120ms; }
+}
+
+/* Retain each scientific editor's field layout and visual encodings. */
+.research-v6 .workflow-editor .crystal-builder-actions {
+  background:transparent; box-shadow:none; gap:6px; flex-wrap:wrap; justify-content:flex-end;
+}
+.research-v6 .workflow-editor .crystal-builder-actions > button:not(:has(span)) { padding:4px; background:transparent; }
+.research-v6 .workflow-editor :is(.crystal-builder-actions,.workflow-config-tools,.workflow-editor-actions) > button svg {
+  width:14px; height:14px; stroke-width:1.7; flex:none;
+}
+.research-v6 .workflow-editor :is(.crystal-inspect-modes, .workflow-config-tools .config-workbench-mode) {
+  background:none; box-shadow:none; padding:0; border:0; gap:5px;
+}
+.research-v6 .workflow-editor :is(.crystal-inspect-modes,.config-workbench-mode) button[aria-pressed=false] {
+  background:transparent; color:var(--v6-mid);
+}
+.research-v6 .workflow-editor :is(.crystal-builder-actions,.crystal-inspect-modes,.workflow-editor-actions,.workflow-config-tools) button:not(:disabled):hover {
+  background:color-mix(in srgb,var(--v6-hover),var(--v6-ink) 8%);
+}
+.research-v6 .workflow-editor .crystal-builder-actions > small { font:var(--v6-button-font); color:var(--v6-muted); }
+.research-v6 .workflow-editor .crystal-builder-inspector :is(.crystal-inspect-summary,.ui-select-trigger,input:not([type=checkbox],[type=range],[type=radio]),textarea) {
+  background-color:var(--v6-panel); color:var(--v6-ink); border-color:var(--v6-line);
+}

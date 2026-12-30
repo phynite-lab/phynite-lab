@@ -5,7 +5,7 @@ import { workflowComputeSelection } from './workflow-compute.ts';
 import { workloadForNode } from './workspace-resource-metrics.ts';
 
 export type WorkflowRuntimeState = {
-  runtime?: { installed?: Record<string, unknown>; isolation?: { available?: boolean } };
+  runtime?: { transportAvailable?: boolean; installed?: Record<string, unknown>; isolation?: { available?: boolean } };
   capabilities?: { solver?: string[] };
   resources?: ComputePlanInput['resources'];
 };
@@ -53,6 +53,16 @@ export function buildWorkflowComputePlan(graph: ProjectWorkflow, plan: WorkflowP
   result.checks[0] = { ...result.checks[0], label: 'Saved workflow', detail: input.inputSaved ? 'The reviewed workflow revision is saved.' : 'Save the exact workflow before submitting.' };
   for (const check of result.checks) if (local.length && ['runtime', 'solver', 'isolation'].includes(check.id)) {
     check.detail += ` Required on Your computer for: ${local.map(node => node.name).join(', ')}.`;
+  }
+  if (local.some(node => node.kind === 'btp2')) {
+    const transport = runtime?.runtime?.transportAvailable;
+    result.checks.push({
+      id: 'transport', label: 'BoltzTraP2',
+      status: transport === undefined ? 'unknown' : transport ? 'ready' : 'blocked',
+      detail: transport ? 'The DFT interpreter can load the transport adapter.'
+        : transport === false ? 'BoltzTraP2 is unavailable in the local DFT runtime.'
+        : 'The local DFT runtime has not reported BoltzTraP2 support.',
+    });
   }
   for (const node of hpc) {
     const item = plan.nodes.find(item => item.nodeId === node.id)!;

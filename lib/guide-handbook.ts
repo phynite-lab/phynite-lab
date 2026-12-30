@@ -32,7 +32,7 @@ export function handbookGuideSections(locale: Locale): GuideSection[] {
           steps: [
             t('Open Workspace and choose New project. Name the study by the question or material, such as Silicon ground state.', 'Buka Workspace lalu pilih New project. Namai studi berdasarkan pertanyaan atau material, misalnya Silicon ground state.'),
             t('Open the project. Canvas connects scientific modules; opening a module shows its editor. Keep one coherent study in a project and name material variants clearly.', 'Buka project. Canvas menghubungkan modul ilmiah; membuka modul menampilkan editornya. Simpan satu studi yang koheren dalam satu project dan beri nama jelas pada varian material.'),
-            t('Use Settings to configure this computer. A missing profile in an unsigned local workspace is expected; AI provider login and Phynite Cloud login are separate optional connections.', 'Gunakan Pengaturan untuk mengonfigurasi komputer ini. Tidak adanya profil saat workspace lokal belum login adalah normal; login provider AI dan Phynite Cloud merupakan koneksi opsional yang terpisah.'),
+            t('Use Settings to configure this computer. A local workspace without Cloud login has no Cloud profile.', 'Gunakan Pengaturan untuk mengonfigurasi komputer ini. Workspace lokal tanpa login Cloud tidak memiliki profil Cloud.'),
           ],
           links: [related('tools-reference', 'Learn the tools and icons', 'Kenali alat dan ikon'), related('project', 'Projects and calculation records', 'Project dan catatan kalkulasi')],
         },
@@ -144,7 +144,7 @@ export function handbookGuideSections(locale: Locale): GuideSection[] {
     {
       id: 'research-history', group: t('Results & figures', 'Hasil & figur'),
       title: t('Run history, research context, and evidence', 'Histori run, konteks riset, dan bukti'),
-      intro: t('Use Run history for execution attempts and cancellation. Use Research context for the project timeline, compact run ledger, recent comparison, and read-only AI context. These panels report retained evidence; they do not replace solver logs or scientific validation.', 'Gunakan Run history untuk percobaan eksekusi dan pembatalan. Gunakan Research context untuk timeline project, ledger run ringkas, perbandingan terbaru, dan konteks AI read-only. Panel ini melaporkan bukti tersimpan; panel tidak menggantikan log solver atau validasi ilmiah.'),
+      intro: t('Use Run history for execution attempts and cancellation. Use Research context for the project timeline, compact run ledger, and recent comparison. These panels report retained evidence; they do not replace solver logs or scientific validation.', 'Gunakan Run history untuk percobaan eksekusi dan pembatalan. Gunakan Research context untuk timeline project, ledger run ringkas, dan perbandingan terbaru. Panel ini melaporkan bukti tersimpan; panel tidak menggantikan log solver atau validasi ilmiah.'),
       blocks: [
         {
           title: t('Find the record for the current project', 'Temukan catatan project saat ini'),
@@ -175,15 +175,15 @@ export function handbookGuideSections(locale: Locale): GuideSection[] {
           links: [related('convergence', 'Plan a convergence study', 'Rencanakan studi konvergensi'), related('alignment', 'Align scientific data', 'Selaraskan data ilmiah')],
         },
         {
-          title: t('Give local AI traceable research context', 'Berikan konteks riset yang dapat ditelusuri ke AI lokal'),
+          title: t('Discuss a run with an external agent', 'Membahas eksekusi dengan agen eksternal'),
           steps: [
-            t('Connect an available local provider in Settings → AI provider accounts. Cloud login is not required for this connection.', 'Hubungkan provider lokal yang tersedia pada Pengaturan → AI provider accounts. Login Cloud tidak diperlukan untuk koneksi ini.'),
-            t('In Research context, choose Add context to local AI. The project context appears as a read-only source in the AI workspace.', 'Pada Research context, pilih Add context to local AI. Konteks project muncul sebagai sumber read-only di workspace AI.'),
+            t('If you want the phynite-lab skill, install it from the welcome tour or Settings → Privacy & session.', 'Jika ingin menggunakan skill phynite-lab, pasang melalui tur pengenalan atau Pengaturan → Privasi & sesi.'),
+            t('Review the evidence in Research context. In your external agent, provide only the details you are authorized to share.', 'Tinjau bukti di Research context. Di agen eksternal, berikan hanya rincian yang diizinkan untuk dibagikan.'),
             t('Ask a bounded question, such as identifying the latest failure or explaining a recorded input difference. Ask the response to cite the run or artifact it uses, then inspect that evidence yourself.', 'Ajukan pertanyaan terbatas, misalnya mengidentifikasi kegagalan terbaru atau menjelaskan perbedaan input tercatat. Minta respons menyebut run atau artefak yang dipakai, lalu periksa buktinya sendiri.'),
-            t('Review any proposed scientific change through the existing approval flow. Adding read-only evidence does not grant permission to edit a structure, execute a solver, or change a potential.', 'Periksa perubahan ilmiah yang diusulkan melalui alur approval yang ada. Menambahkan bukti read-only tidak memberi izin mengedit struktur, menjalankan solver, atau mengganti potential.'),
+            t('Validate changes to structures, potentials, and solver settings yourself before applying them on Canvas.', 'Validasi sendiri perubahan struktur, potential, dan pengaturan solver sebelum menerapkannya di Canvas.'),
           ],
-          paragraphs: [t('Local AI means the connection and credential handling run on your computer. The selected provider can process the submitted prompt and context under its own service terms. Keep confidential research out of a provider request unless you intend to share it with that provider.', 'AI lokal berarti koneksi dan pengelolaan kredensial berjalan di komputer Anda. Provider terpilih dapat memproses prompt dan konteks yang dikirim sesuai ketentuan layanannya. Jangan sertakan riset rahasia dalam permintaan provider kecuali Anda memang ingin membagikannya kepada provider tersebut.')],
-          links: [related('ai-providers', 'Provider login and unavailable models', 'Login provider dan model tidak tersedia')],
+          paragraphs: [t('The text guide grants no project access. Your agent may process the information you share under its own terms.', 'Panduan teks tidak memberikan akses proyek. Agen dapat memproses informasi yang Anda bagikan sesuai ketentuannya sendiri.')],
+          links: [related('ai-providers', 'External agent skills', 'Skill agen eksternal')],
         },
         {
           title: t('Failure evidence, notifications, and team visibility', 'Bukti kegagalan, notifikasi, dan visibilitas tim'),
@@ -210,12 +210,7 @@ export function handbookGuideSections(locale: Locale): GuideSection[] {
             [t('Flask — DFT Lab', 'Labu — DFT Lab'), t('Prepare structures and Quantum ESPRESSO calculation workflows.', 'Menyiapkan struktur dan workflow kalkulasi Quantum ESPRESSO.'), t('A setup is editable; an execution record preserves the submitted attempt.', 'Setup dapat diedit; catatan eksekusi menyimpan percobaan yang dikirim.')],
             [t('Three waves — MD Lab', 'Tiga gelombang — MD Lab'), t('Inspect trajectories, configure LAMMPS stages, and analyze frames.', 'Memeriksa trajectory, mengonfigurasi tahap LAMMPS, dan menganalisis frame.'), t('Frame display and actual physical time are different quantities.', 'Tampilan frame dan waktu fisik aktual adalah besaran berbeda.')],
             [t('Axes and line — Figure Lab', 'Sumbu dan garis — Figure Lab'), t('Compose numerical datasets into scientific figures and export sources.', 'Menyusun dataset numerik menjadi figur ilmiah dan mengekspor sumber.'), t('Figure styling never changes the executed scientific input.', 'Gaya figur tidak mengubah input ilmiah yang dijalankan.')],
-            [t('Stepped spark — AI', 'Spark bertingkat — AI'), t('Open the project AI workspace and review proposed actions.', 'Membuka workspace AI project dan memeriksa aksi yang diusulkan.'), t('The Phynite AI entry icon is distinct from provider logos in Settings.', 'Ikon masuk AI Phynite berbeda dari logo provider di Pengaturan.')],
           ] },
-          visuals: [
-            { kind: 'icon', src: '/brand/ai/codex.png', alt: t('Codex provider logo', 'Logo provider Codex'), caption: t('Codex provider connection in Settings', 'Koneksi provider Codex di Pengaturan') },
-            { kind: 'icon', src: '/brand/ai/antigravity.png', alt: t('Antigravity provider logo', 'Logo provider Antigravity'), caption: t('Antigravity provider connection in Settings', 'Koneksi provider Antigravity di Pengaturan') },
-          ],
         },
         {
           title: t('Canvas and execution controls', 'Kontrol Canvas dan eksekusi'),
@@ -224,7 +219,7 @@ export function handbookGuideSections(locale: Locale): GuideSection[] {
             [t('Curved arrows — Undo / Redo', 'Panah melengkung — Undo / Redo'), t('Moves through supported editing history; it does not undo an already executed solver job.', 'Berpindah dalam histori penyuntingan yang didukung; tidak membatalkan job solver yang sudah dijalankan.')],
             [t('Play — Run / Run selected / Run all', 'Play — Run / Run selected / Run all'), t('Prepares Review run, includes prerequisites once, and reuses compatible retained results. Start run confirms the reviewed plan.', 'Menyiapkan Review run, menyertakan prasyarat sekali, dan memakai ulang hasil tersimpan yang kompatibel. Start run mengonfirmasi rencana yang ditinjau.')],
             [t('Clock — Run history', 'Jam — Run history'), t('Shows workflow attempts, per-module status, errors, and available cancellation actions.', 'Menampilkan percobaan workflow, status per modul, error, dan aksi pembatalan yang tersedia.')],
-            [t('Activity line — Research context', 'Garis aktivitas — Research context'), t('Opens the project run ledger, timeline, recent comparison, and read-only AI context.', 'Membuka ledger run project, timeline, perbandingan terbaru, dan konteks AI read-only.')],
+            [t('Activity line — Research context', 'Garis aktivitas — Research context'), t('Opens the project run ledger, timeline, and recent comparison.', 'Membuka ledger run project, timeline, dan perbandingan terbaru.')],
           ] },
           note: t('A disabled Run button needs its displayed validation or setup issue resolved. Adding a module does not install its solver or create a scientific result.', 'Tombol Run nonaktif memerlukan penyelesaian masalah validasi atau setup yang ditampilkan. Menambahkan modul tidak menginstal solver atau menghasilkan hasil ilmiah.'),
         },
@@ -288,7 +283,7 @@ export function handbookGuideSections(locale: Locale): GuideSection[] {
             [t('Preflight / setup', 'Preflight / setup'), t('Visible Compute plan or run-review reason; no solver log because the process never started.', 'Alasan pada Compute plan atau run-review; tidak ada log solver karena proses belum dimulai.'), t('Fix runtime, isolation, source, potential, resource, or input validation, then submit a new attempt.', 'Perbaiki validasi runtime, isolasi, sumber, potential, resource, atau input lalu kirim percobaan baru.')],
             [t('Solver execution', 'Eksekusi solver'), t('Execution log, log tail, exit status, and retained input/artifacts.', 'Execution log, log tail, status keluar, dan input/artefak tersimpan.'), t('Read the first meaningful solver error; inspect memory, disk, syntax, and physical settings.', 'Baca error solver pertama yang bermakna; periksa memori, disk, sintaks, dan pengaturan fisik.')],
             [t('Result persistence / artifact', 'Persistensi hasil / artefak'), t('Solver output may exist while result import or artifact verification fails.', 'Output solver mungkin ada ketika impor hasil atau verifikasi artefak gagal.'), t('Keep the attempt, check disk and checksums, and use Recover saved result only when offered.', 'Pertahankan percobaan, periksa disk dan checksum, lalu gunakan Recover saved result hanya jika ditawarkan.')],
-            [t('AI provider', 'Provider AI'), t('Provider settings status, capability probe, and safe connection error.', 'Status Pengaturan provider, probe kemampuan, dan error koneksi aman.'), t('Fix the official CLI login or provider availability. There is no silent provider fallback.', 'Perbaiki login CLI resmi atau ketersediaan provider. Tidak ada fallback provider diam-diam.')],
+            [t('External skills', 'Skill eksternal'), t('Check the installation status under Privacy & session.', 'Periksa status pemasangan di Privasi & sesi.'), t('If the folder is in use, inspect it first. Check permissions in the external agent.', 'Jika folder terpakai, periksa isinya dahulu. Periksa izin di agen eksternal.')],
           ] },
         },
         {

@@ -53,7 +53,7 @@ in the same project, then pass the results to an analysis module.
 | Workflow canvas | Connect structures, calculations and analysis with explicit dependencies. |
 | Results & figures | Inspect execution history, logs and artifacts; create scientific figures and export data. |
 | HPC clusters | Submit QE jobs over SSH to Slurm or OpenPBS using your institution's installed scientific environment. |
-| Optional AI | Connect your own provider CLI to read scientific files, prepare research artifacts and work with project workflows. |
+| External agents (V6 source preview) | Choose an optional Phynite Lab text guide for Codex, Claude Code or Antigravity. |
 
 <table>
   <tr>
@@ -174,6 +174,22 @@ Projects, inputs and results live on your computer, with SQLite for metadata and
 files for artifacts. Local work needs no login. The hosted control plane is
 maintained separately and is not required to build or run this application.
 
+### V6 source preview
+
+After [preparing the backend](#develop-and-contribute), run `npm run dev:local`
+to try the [workspace](docs/workspace-experience.md) from this checkout. The
+published npm package may have a different interface. Open a project on Canvas,
+inspect structures in Materials, check runtime readiness in Modules and follow
+jobs in Runs and Compute. The workspace Labbook is a local board. The Labbook
+tab inside a project opens its existing Notes editor.
+
+The tour lets you select external agents and choose **Install selected** or
+continue without them. You can also install a guide later from **Settings →
+Privacy & session → External coding agents**. Each selected tool gets a text-only
+`SKILL.md`. This grants no project access, configures no MCP server and starts
+no sharing. The earlier AI backend remains for compatibility. There is no
+embedded chat in the V6 workspace.
+
 ### Optional Research monitoring
 
 In builds that support Research, run `phynite-lab --research` or choose
@@ -181,16 +197,19 @@ In builds that support Research, run `phynite-lab --research` or choose
 workspace at `~/.phynite-lab-research` with its own project database, solver
 installations and credentials. The original directory remains available with
 `phynite-lab`. Use `phynite-lab status --research` and `phynite-lab stop --research`
-for the separate process. For source development, run `npm run dev:local -- --research`.
+for the separate process. For the V6 source preview, run
+`npm run dev:local -- --research` to use `~/.phynite-lab-research-dev`.
 
-1. Finish Google setup at [Research](https://research.phynitelab.com/).
-2. In the new workspace, open **Settings → Account → Sign in with Google**
-   and approve the displayed code. Sign-in alone sends no project data.
-3. Select a workspace and local projects. The optional **Share compute targets**
-   and **Share new prompts** settings start off. Choose **Review monitoring**,
+1. In the V6 Research workspace, choose **Continue with Google** on the
+   welcome screen and approve the displayed code. Finish account setup at
+   [Research](https://research.phynitelab.com/) if prompted.
+2. Open **Settings → Account**. Sign-in alone sends no project data and
+   does not enable monitoring or sync.
+3. Select a workspace and local projects. **Share compute targets** defaults
+   to off for new selections. Choose **Review monitoring**,
    verify the workspace, projects and permissions, then **Enable monitoring**.
-   Members can see selected
-   project names, current and future run types, timing, progress, status and
+   Members can see selected project names, current and future run types,
+   timing, progress, status and
    the computer alias and connection. Inputs, results, paths and logs stay local.
 4. Keep the application running for updates. **Stop sharing** removes the shared
    view after the server acknowledges the change. Offline removal waits for
@@ -214,27 +233,11 @@ allocation. SSH details, cluster names and scheduler job IDs stay local.
 Existing selections from 0.1.34 keep targets private. To change visibility,
 set the checkbox for that workspace and review and confirm again.
 
-With **Share new prompts** enabled, the AI composer identifies the receiving
-workspace. New user prompts from the selected projects appear automatically
-in Research, grouped by session. Each project can send prompts to one
-workspace at a time. Other workspaces can still monitor its runs. A team's
-current and future members can read shared prompts. Keep private information
-out of the text. A filter replaces likely credentials with a notice, but
-cannot recognize every secret.
-
-Only prompts submitted after approval and delivered to a project chat qualify.
-Drafts, imported chats, previous prompts, AI replies, tool output, attachments
-and file contents are excluded. Pasting file contents into a prompt makes them
-part of the shared text. Research shows recent prompts, with run status taking
-priority when space runs out. The complete conversation stays on this computer.
-To remove shared prompts while keeping run monitoring, clear **Share new prompts**
-and confirm the updated review. Removal takes effect when Research acknowledges
-the report. If the device loses access, sign in and review again.
-
-To use AI, install the official Codex, Claude Code or Antigravity CLI and connect
-your own provider account. This is separate from Cloud login. See
-[AI provider setup](https://phynitelab.com/guide/ai-providers) and the
-[scientific AI guide](docs/scientific-ai-agent.md).
+**Share new prompts** remains available to manage earlier project chat grants.
+Current and future team members may still see previously shared prompts.
+To remove them while keeping run monitoring, clear the option and confirm
+the updated review. Removal takes effect once Research acknowledges the change.
+Phynite Lab does not collect prompts from external agents or their CLIs.
 
 <details>
 <summary>Storage, backups and large Quantum ESPRESSO runs</summary>
@@ -272,7 +275,7 @@ and Indonesian, with downloadable Markdown copies and annotated screenshots.
 | Installation, updates and troubleshooting | [npm local app guide](https://phynitelab.com/guide/npm-local-app) |
 | Crystal databases and structure imports | [Crystal database guide](docs/crystal-database.md) |
 | SSH, Slurm and OpenPBS configuration | [Local HPC clusters](docs/hpc-clusters.md) |
-| AI readers, research artifacts, custom skills and opt-in local MCP tools | [Scientific AI guide](docs/scientific-ai-agent.md) |
+| V6 workspace and external agents | [Workspace controls](docs/workspace-experience.md) · [External coding agents](docs/settings-preferences.md#external-coding-agents) |
 | Preferences and local compute setup | [Settings reference](https://phynitelab.com/guide/settings-reference) |
 | Local backups and optional project sync | [Storage & backup](https://phynitelab.com/guide/storage-backup) · [Cloud Sync](https://phynitelab.com/guide/cloud-sync) |
 | Native packages, solvers and release evidence | [Local distribution](docs/local-distribution.md) · [Native runtimes](docs/native-runtime-releases.md) |

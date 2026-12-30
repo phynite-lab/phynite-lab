@@ -411,6 +411,13 @@ class DesktopApplication:
                 raise ApiError(400, 'Invalid file operation.', 'FILES_INVALID')
             parts = path[len('/__local/files/'):].split('/')
             return response(200, self.connected_files.handle(parts[0], method, parts[1:], payload))
+        if path == '/__local/external-skills' and method in ('GET', 'POST'):
+            from backend.local_api.external_skills import handle
+            return response(200, handle(method, payload))
+        labbook = re.fullmatch(r'/__local/labbook(?:/([a-f0-9]{32}))?', path)
+        if labbook:
+            from backend.local_api.labbook import handle
+            return response(200, handle(self.services, method, labbook[1], payload))
         if path.startswith('/__local/notes/'):
             from backend.local_api.notes import ProjectNotes
             if not isinstance(payload, dict):

@@ -1,4 +1,4 @@
-import { researchProfile } from '../packages/phynite-lab/lib/launcher.mjs';
+import { researchProfile, runningResearchWorkspace } from '../packages/phynite-lab/lib/launcher.mjs';
 import { waitExecutor } from '../packages/phynite-lab/lib/executor-ready.mjs';
 import { teamQualificationEnvironment } from '../packages/phynite-lab/lib/team-qualification.mjs';
 /** Start the SQLite/filesystem desktop core, local AI bridge and Vite UI for source testing. */
@@ -122,11 +122,18 @@ process.once('SIGTERM', () => { void shutdown(); });
 
 try {
   await mkdir(options.dataDir, { recursive: true, mode: 0o700 });
-  await researchProfile(options.dataDir, research);
+  const isResearch = await researchProfile(options.dataDir, research);
   if (!(await portAvailable(options.apiPort))) throw new Error(`API port ${options.apiPort} is already in use. Use --api-port with another port.`);
   if (!(await portAvailable(options.port))) throw new Error(`UI port ${options.port} is already in use. Use --port with another port.`);
 
-  aiServer = await createLocalAiServer({ dataDir: options.dataDir });
+  aiServer = await createLocalAiServer({
+    dataDir: options.dataDir,
+    openResearch: isResearch ? undefined : async () => {
+      const origin = await runningResearchWorkspace(join(homedir(), '.phynite-lab-research-dev'));
+      if (!origin) throw new Error('Start the development Research workspace first.');
+      return origin;
+    },
+  });
   const apiOrigin = `http://127.0.0.1:${options.apiPort}`;
   const uiOrigin = `http://127.0.0.1:${options.port}`;
   const cloud = await readCloudConfig();
@@ -168,7 +175,7 @@ try {
   await waitFor(`${uiOrigin}/api/auth/session`, web, 'The local UI', 60_000);
   console.log(`\nPhynite local development workspace: ${uiOrigin}`);
   console.log(`Data: ${options.dataDir}`);
-  console.log('Local AI bridge is active. Install and sign in with the official Codex, Claude Code or Antigravity CLI, then open Local settings → Your local AI.');
+  console.log('Optional external agent guides are available in the tour and Settings → Privacy & session.');
   console.log('Press Ctrl+C to stop the core, AI bridge and UI.');
 
   await new Promise(resolve => {

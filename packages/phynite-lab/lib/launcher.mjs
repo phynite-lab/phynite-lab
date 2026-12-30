@@ -215,7 +215,7 @@ function localOrigin(value) {
 // A source checkout may already have a local core/UI pair using this workspace.
 // Reuse only a healthy loopback pair; never infer liveness from a lock file or
 // signal a process we did not start.
-async function healthyExistingWorkspace(dataDir) {
+async function healthyExistingWorkspace(dataDir, requireResearch = false) {
   const service = await readJson(join(dataDir, 'core-service.json'));
   const apiOrigin = localOrigin(service?.origin), uiOrigin = localOrigin(service?.uiOrigin);
   if (!apiOrigin || !uiOrigin || typeof service?.token !== 'string' || service.token.length < 32) return null;
@@ -231,6 +231,7 @@ async function healthyExistingWorkspace(dataDir) {
     const uiReply = await requestJson(`${uiOrigin}/api/auth/session`, { timeout: 1200 });
     const uiSession = await uiReply.json();
     if (!uiReply.ok || uiSession.mode !== 'local' || uiSession.user?.id !== session.user.id) return null;
+    if (requireResearch && (session.cloud?.research !== true || uiSession.cloud?.research !== true)) return null;
     return { url: uiOrigin };
   } catch { return null; }
 }
@@ -344,6 +345,14 @@ export async function researchProfile(dataDir, requested) {
   if ((await readdir(dataDir)).length) throw new Error('Research needs an empty directory. Use --research with a new --data-dir. Existing files were retained.');
   await writeFile(marker, JSON.stringify({ version: 1, deviceId: randomBytes(16).toString('hex') }), { flag: 'wx', mode: 0o600 });
   return true;
+}
+
+// Source development runs the two profiles independently. Only return a
+// verified Research UI, never a user-supplied URL or a service credential.
+export async function runningResearchWorkspace(dataDir) {
+  if (!await researchProfile(dataDir, false)) return null;
+  const existing = await healthyExistingWorkspace(dataDir, true);
+  return existing?.url ?? null;
 }
 
 // Launch a second independent workspace without stopping a running solver.
