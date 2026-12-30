@@ -7,10 +7,12 @@ import {
   cognitoRequest,
 } from "@/lib/auth-server";
 import { localAppMode } from '@/lib/local-runtime';
+import { closeCanvasStreams } from '@/lib/canvas-bridge';
 
 export async function POST(request: NextRequest) {
   try {
     if (localAppMode()) {
+      closeCanvasStreams();
       const upstream = await backendFetch('/__local/cloud/logout', accessTokenFrom(request), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       if (!upstream.ok) return new NextResponse(upstream.body, { status: upstream.status, headers: { 'Content-Type': 'application/json' } });
       return NextResponse.json({ signedOut: true, mode: 'local' });

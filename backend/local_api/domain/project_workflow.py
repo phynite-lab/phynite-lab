@@ -654,13 +654,13 @@ class ProjectWorkflowApi:
             capability = 'qe' if node['kind'] in DFT_TYPES else 'md-simulation' if node['kind'] == 'md' else 'md-analysis' if node['kind'] in {'md-analysis', 'extract-frame'} else None
             if action == 'run' and not error and capability:
                 runtime, title, module_id = RUNTIME_MODULES[capability]
-                setup = f'Modules → {title} (/workspace?view=modules&module={module_id})'
+                setup = f'Tools → {title} (/workspace?view=modules&module={module_id})'
                 if not hpc_compute and (not worker.get('tokenHash') or int(worker.get('lastSeenAtEpoch') or 0) < now - 90):
                     error = 'Your computer is offline. Start or restart phynite-lab.'
                     if capability not in (worker.get('capabilities') or []):
                         error += f' If the {runtime} runtime is missing, install it in {setup}.'
                     else:
-                        error += ' Check readiness in Modules → Runtimes (/workspace?view=modules&tab=runtimes).'
+                        error += ' Check readiness in Tools → Runtimes (/workspace?view=modules&tab=runtimes).'
                 elif not hpc_compute and capability not in (worker.get('capabilities') or []):
                     error = f'Install the {runtime} runtime in {setup}, then wait for it to become ready.'
                 elif capability == 'qe' and getattr(self.services, 'local_workspace', False):

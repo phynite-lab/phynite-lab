@@ -45,7 +45,7 @@ export async function layoutWorkflow(original: ProjectWorkflow, touched: readonl
     }
   };
   visit(result);
-  if (positions.size !== nodes.length) throw new Error('Layout did not return every selected module.');
+  if (positions.size !== nodes.length) throw new Error('Layout did not return every selected node.');
   const fixed = graph.nodes.filter(node => !selected.has(node.id));
   const anchor = mode === 'all' ? { x: 0, y: 0 } : { x: Math.min(...nodes.map(node => node.position.x)), y: Math.min(...nodes.map(node => node.position.y)) };
   // Move the selected subgraph as one unit below any fixed obstacles. Unselected coordinates stay exact.

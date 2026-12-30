@@ -9,7 +9,7 @@ from typing import Any
 from backend.local_worker.install_pseudopotentials import ARCHIVES, LICENSE_SHA256, digest, install_library, library_status, metadata
 
 
-SSSP_SETUP = 'Modules → Quantum ESPRESSO → DFT pseudopotentials (/workspace?view=modules&module=qe#pseudopotentials)'
+SSSP_SETUP = 'Tools → Quantum ESPRESSO → DFT pseudopotentials (/workspace?view=modules&module=qe#pseudopotentials)'
 
 
 class PseudopotentialManager:

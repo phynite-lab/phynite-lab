@@ -51,14 +51,14 @@ text fields to toggle the sidebar. Settings uses the same controls.
   Use **Import** for a local file or **Materials Project** for the workspace's
   [online database](crystal-database.md). Both paths require a destination project.
 
-## Choose modules
+## Choose tools
 
-Open **Modules → Browse**. All entries in this catalog are published by
-Phynite Lab. Open a module to inspect its Canvas nodes, accepted inputs,
-outputs and dependencies. **Installed** lists available installations.
+Open **Tools → Browse**. The **Settings → Tools** shortcut opens the same
+catalog. Phynite Lab publishes all entries. Open a tool to inspect its Canvas
+nodes, inputs, outputs and dependencies. **Installed** lists available tools.
 **Runtimes** shows the host platform, installation progress and solver status.
 
-| Module | What it provides |
+| Tool | What it provides |
 | --- | --- |
 | Phynite Lab | Built-in structure, trajectory import and figure nodes |
 | Quantum ESPRESSO | DFT, relaxation, bands, DOS and phonons. Open **DFT pseudopotentials** to manage SSSP libraries. |
@@ -68,7 +68,7 @@ outputs and dependencies. **Installed** lists available installations.
 
 Where offered, choose **Install**, check the platform, download size and
 disk budget, then choose **Install runtime**. Wait for **Ready**. **Disable
-module** hides its entries in **Add node** without uninstalling the runtime.
+tool** hides its entries in **Add node** without uninstalling the runtime.
 Missing or unready runtimes also hide affected entries. Saved workflows keep
 their nodes. Run review checks the actual destination and required capabilities.
 
@@ -87,10 +87,38 @@ local board. Use **+** in **Open**, **In progress** or **Resolved** to record
 a question, issue, decision or observation. Linking an entry to a project keeps
 it on this board. Research monitoring does not publish the board.
 
+## Live canvas
+
+Choose a workspace in the sidebar before creating a project. Access follows
+the workspace. Everyone in the team sees the project by name under **Projects**,
+including when the creator's computer is offline. There is no project-level
+sharing switch. Signing in does not move existing projects to a team.
+
+Open the same project to see each other's pointers and drag nodes. Each person
+can pan and zoom independently. The team sees numbered nodes and connections.
+Only the originating editor can change connections, open scientific editors
+or run calculations. When it reconnects to the same graph, it imports positions
+changed by the team and saves them through the normal local workflow.
+
+Research checks active membership. The team workspace stores project titles,
+update times, numbered connections and node positions. The service uses opaque
+identifiers to match projects and graph revisions. Presence and cursor positions
+are transient. Node labels and types, parameters, files and results stay local.
+This does not turn on monitoring or project sync.
+
+Team creation, renaming and deletion require an online connection. Reconnecting
+can discard movements the team service did not receive. A workspace supports
+up to 96 shared projects. Each canvas supports up to 16 simultaneous participants,
+256 nodes and 1,024 connections.
+
 ## Optional external agents
 
 Use **Replay product tour** beside **Help & guides**, or open **Settings →
 AI agents**. Choose which agents receive the [text guide](local-ai.md).
 In Settings, review the instructions and manage each installation separately.
-There is no embedded chat. Installing a guide
-grants no project access and does not configure MCP or start sharing.
+Open **Settings → Skills** to search and filter materials science skills,
+write your own instructions and turn each skill on or off for all three
+agents at once. Personal skills stay in the local library until enabled.
+Phynite Lab leaves edited files untouched. There is no embedded chat.
+Installing a guide grants no project access and does not configure MCP or
+start sharing.

@@ -11,6 +11,6 @@ export function aiFieldChanges(before: unknown, after: unknown, path = ''): AiFi
 }
 export function aiFieldLabel(path: string): string {
   const key = path.split('.').at(-1)!;
-  const labels: Record<string, string> = { saved: 'Saved', revision: 'Project revision', nodeIds: 'Updated modules', compilerVersion: 'Compiler version', configuration: 'Configuration', cutoff: 'Wavefunction cutoff (Ry)', chargeDensityCutoff: 'Charge density cutoff (Ry)', kPoint: 'K-grid X', kPointY: 'K-grid Y', kPointZ: 'K-grid Z', cutoffPolicy: 'Cutoff policy', fontPt: 'Font size (pt)', widthMm: 'Width (mm)', heightMm: 'Height (mm)', numberOfBands: 'Number of bands', components: 'MD stages', modifiers: 'Analysis modifiers' };
+  const labels: Record<string, string> = { saved: 'Saved', revision: 'Project revision', nodeIds: 'Updated nodes', compilerVersion: 'Compiler version', configuration: 'Configuration', cutoff: 'Wavefunction cutoff (Ry)', chargeDensityCutoff: 'Charge density cutoff (Ry)', kPoint: 'K-grid X', kPointY: 'K-grid Y', kPointZ: 'K-grid Z', cutoffPolicy: 'Cutoff policy', fontPt: 'Font size (pt)', widthMm: 'Width (mm)', heightMm: 'Height (mm)', numberOfBands: 'Number of bands', components: 'MD stages', modifiers: 'Analysis modifiers' };
   return labels[key] ?? key.replace(/([a-z])([A-Z])/g, '$1 $2');
 }

@@ -25,11 +25,11 @@ export function aiQeCompute(value: unknown): ComputeSelection {
 /** The normal save_workflow approval applies to compute edits; no job starts here. */
 export function configureAiQeCompute(original: ProjectWorkflow, nodeIds: unknown, value: unknown) {
   const compute = aiQeCompute(value);
-  if (!Array.isArray(nodeIds) || !nodeIds.length || nodeIds.length > 100 || nodeIds.some(id => typeof id !== 'string') || new Set(nodeIds).size !== nodeIds.length) fail('Select existing QE module IDs.', 'nodeIds');
+  if (!Array.isArray(nodeIds) || !nodeIds.length || nodeIds.length > 100 || nodeIds.some(id => typeof id !== 'string') || new Set(nodeIds).size !== nodeIds.length) fail('Select existing QE node IDs.', 'nodeIds');
   const workflow = structuredClone(original);
   for (const id of nodeIds) {
     const node = workflow.nodes.find(node => node.id === id);
-    if (!node || !['scf', 'relax', 'bands', 'dos', 'phonon', 'btp2'].includes(node.kind)) fail('HPC compute configuration supports QE modules only. MD uses personal compute.', 'nodeIds', id);
+    if (!node || !['scf', 'relax', 'bands', 'dos', 'phonon', 'btp2'].includes(node.kind)) fail('HPC compute configuration supports QE nodes only. MD uses personal compute.', 'nodeIds', id);
     for (const key of ['hpc', 'execution', 'executionAffinity', 'resolvedHpcCompute', 'vcpus', 'memoryMiB', 'cloudMode', 'computeProfileId', 'quoteId']) delete node.configuration[key];
     Object.assign(node.configuration, compute);
   }
@@ -69,19 +69,19 @@ export async function editAiCanvas(original: ProjectWorkflow, operations: AiCanv
   let graph = structuredClone(original);
   const aliases = new Map<string, string>(), touched = new Set<string>();
   const resolve = (id?: string) => aliases.get(id ?? '') ?? id ?? '';
-  const node = (id?: string) => { const found = graph.nodes.find(n => n.id === resolve(id)); if (!found) fail('Read an existing project module before editing it.', 'nodeId', id); return found; };
-  const ids = (raw?: string[]) => { if (!Array.isArray(raw) || !raw.length) fail('Select existing modules.', 'nodeIds'); return [...new Set(raw.map(id => node(id).id))]; };
+  const node = (id?: string) => { const found = graph.nodes.find(n => n.id === resolve(id)); if (!found) fail('Read an existing project node before editing it.', 'nodeId', id); return found; };
+  const ids = (raw?: string[]) => { if (!Array.isArray(raw) || !raw.length) fail('Select existing nodes.', 'nodeIds'); return [...new Set(raw.map(id => node(id).id))]; };
   for (const [index, op] of operations.entries()) {
     const path = `operations[${index}]`;
     if (!object(op) || typeof op.type !== 'string') fail('Choose a supported Canvas operation.', path);
     if (op.type === 'add') {
-      if (!op.kind) fail('Choose a module kind from the catalogue.', `${path}.kind`);
+      if (!op.kind) fail('Choose a node kind from the catalogue.', `${path}.kind`);
       const added = createWorkflowModule(graph, op.kind, { name: op.name, position: op.position });
       if (op.ref) { if (aliases.has(op.ref) || graph.nodes.some(n => n.id === op.ref)) fail('Use a unique temporary reference.', `${path}.ref`); aliases.set(op.ref, added.id); }
       graph.nodes.push(added); touched.add(added.id);
       if (op.source) {
         const source = node(op.source), port = workflowModules[added.kind].input;
-        if (!port) fail('This module has no input.', `${path}.source`, added.id);
+        if (!port) fail('This node has no input.', `${path}.source`, added.id);
         const edge = { id: `edge_${crypto.randomUUID()}`, source: source.id, target: added.id, port };
         const issue = workflowConnectionError(graph, edge); if (issue) fail(issue, `${path}.source`, added.id);
         graph.edges.push(edge);
@@ -95,7 +95,7 @@ export async function editAiCanvas(original: ProjectWorkflow, operations: AiCanv
       graph.nodes.push(clone); touched.add(clone.id); if (op.ref) aliases.set(op.ref, clone.id);
     } else if (op.type === 'connect') {
       const source = node(op.source), target = node(op.target), port = workflowModules[target.kind].input;
-      if (!port) fail('This module has no input.', `${path}.target`, target.id);
+      if (!port) fail('This node has no input.', `${path}.target`, target.id);
       const edge = { id: `edge_${crypto.randomUUID()}`, source: source.id, target: target.id, port };
       const issue = workflowConnectionError(graph, edge); if (issue) fail(issue, path, target.id);
       graph.edges.push(edge); touched.add(target.id);
@@ -119,11 +119,11 @@ export async function editAiCanvas(original: ProjectWorkflow, operations: AiCanv
       graph = result.workflow; result.nodeIds.forEach(id => touched.add(id));
     } else {
       const target = node(op.nodeId); touched.add(target.id);
-      if (op.type === 'rename') { if (!op.name?.trim()) fail('Give this module a name.', `${path}.name`, target.id); target.name = op.name.trim(); }
+      if (op.type === 'rename') { if (!op.name?.trim()) fail('Give this node a name.', `${path}.name`, target.id); target.name = op.name.trim(); }
       else if (op.type === 'move') { if (!op.position) fail('Provide finite x/y coordinates.', `${path}.position`, target.id); target.position = op.position; }
       else if (op.type === 'configure') {
         if (!object(op.patch)) fail('Provide a configuration patch.', `${path}.patch`, target.id);
-        for (const key of Object.keys(op.patch)) if (!fields[target.kind]?.includes(key)) fail(`Cannot edit ${key} on ${target.kind}. Read the module catalogue.`, `${path}.patch.${key}`, target.id);
+        for (const key of Object.keys(op.patch)) if (!fields[target.kind]?.includes(key)) fail(`Cannot edit ${key} on ${target.kind}. Read the node catalogue.`, `${path}.patch.${key}`, target.id);
         if (object(op.patch.draft)) {
           const defaults = createDefaultQeDraft();
           for (const key of Object.keys(op.patch.draft)) if (!(key in defaults)) fail(`Unknown DFT setting: ${key}.`, `${path}.patch.draft.${key}`, target.id);

@@ -37,7 +37,7 @@ review its 3D view and source, then choose **Add to Canvas** or **Open on Canvas
 
 **Cell from source** preserves its normalized geometry. **Primitive cell** and
 **Conventional cell** use `spglib.standardize_cell` in the already installed local
-DFT runtime. Install it in **Modules → Quantum ESPRESSO** if needed. Conversion
+DFT runtime. Install it in **Tools → Quantum ESPRESSO** if needed. Conversion
 runs in the existing native sandbox, with a displayed symmetry tolerance in Å,
 `angle_tolerance=-1` and `no_idealize=True`. Basis lengths, angles and atomic
 positions are not idealized. The method, spglib version and parameters are saved.

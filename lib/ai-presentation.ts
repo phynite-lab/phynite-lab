@@ -11,7 +11,7 @@ export function aiModuleDescription(change: unknown, locale: 'en' | 'id') {
   const node = Object.keys(after).length ? after : before;
   const kind = workflowModules[node.kind as WorkflowKind]?.[locale];
   const name = [value.name, node.name].find(name => typeof name === 'string' && name.trim() && !/\b(?:node|aim|air|ait|aia)_[a-z\d_-]+\b/i.test(name));
-  return { name: typeof name === 'string' ? name : kind ?? (locale === 'id' ? 'Modul Kanvas' : 'Canvas module'), kind };
+  return { name: typeof name === 'string' ? name : kind ?? (locale === 'id' ? 'Node Kanvas' : 'Canvas node'), kind };
 }
 
 /** Compatibility presentation only: immutable historical messages are not rewritten. */
@@ -30,7 +30,7 @@ export function aiMessageText(text: string, locale: 'en' | 'id', ledger?: AiStat
       if (actionMatch) {
         const action = actions.find(item => item.id === actionMatch[1]);
         if (['pending', 'executing', 'failed'].includes(actionMatch[2])) parts.push(action?.title ?? (locale === 'id' ? 'Aksi sebelumnya belum selesai' : 'An earlier action is incomplete'));
-      } else parts.push(issue.replace(internalId, locale === 'id' ? 'modul terkait' : 'the related module'));
+      } else parts.push(issue.replace(internalId, locale === 'id' ? 'node terkait' : 'the related node'));
     }
     return parts.length ? `\n\n${locale === 'id' ? 'Belum selesai atau terverifikasi' : 'Still incomplete or unverified'}: ${[...new Set(parts)].join('; ')}.` : '';
   }).trim();
@@ -46,7 +46,7 @@ export function aiActivityText(state: AiOrchestrationState | null, activity: str
   if (activity) {
     const labels: Record<string, [string, string]> = {
       'get context': ['Reading project data…', 'Membaca data proyek…'],
-      'read canvas': ['Reading Canvas modules…', 'Membaca modul Kanvas…'],
+      'read canvas': ['Reading Canvas nodes…', 'Membaca node Kanvas…'],
       'edit canvas': ['Preparing Canvas changes…', 'Menyiapkan perubahan Kanvas…'],
       'read resource': ['Reading the selected source…', 'Membaca sumber pilihan…'],
       'read attachment': ['Reading the attached file…', 'Membaca file terlampir…'],

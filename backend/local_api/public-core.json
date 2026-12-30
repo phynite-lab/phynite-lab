@@ -9,6 +9,7 @@
     "backend/local_api/notes.py",
     "backend/local_api/labbook.py",
     "backend/local_api/external_skills.py",
+    "backend/local_api/skill_library.py",
     "backend/local_api/bundles.py",
     "backend/local_api/cloud_client.py",
     "backend/local_api/cloud_compute.py",
@@ -144,6 +145,7 @@
     "backend/local_api/archives.py",
     "backend/local_api/labbook.py",
     "backend/local_api/external_skills.py",
+    "backend/local_api/skill_library.py",
     "backend/local_api/bundles.py",
     "backend/local_api/cloud_client.py",
     "backend/local_api/cloud_compute.py",
@@ -290,6 +292,7 @@
   ],
   "portableTests": [
     "backend/tests/test_external_skills.py",
+    "backend/tests/test_skill_library.py",
     "backend/tests/test_labbook.py",
     "backend/tests/test_project_list.py",
     "backend/tests/test_local_ai_observation.py",

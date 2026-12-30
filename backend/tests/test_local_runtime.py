@@ -466,7 +466,7 @@ class DesktopWorkerTests(unittest.TestCase):
             self.assertRaises(worker.WorkerError) as missing,
         ):
             worker.validate_native_runtime()
-        self.assertIn("Modules → Quantum ESPRESSO (/workspace?view=modules&module=qe)", str(missing.exception))
+        self.assertIn("Tools → Quantum ESPRESSO (/workspace?view=modules&module=qe)", str(missing.exception))
 
     def test_md_only_local_install_does_not_advertise_qe(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, {"PHYNITE_APP_MODE": "local"}), mock.patch.object(worker, "validate_native_runtime", side_effect=worker.WorkerError("pw.x missing")), mock.patch.object(worker, "native_md_analysis_available", return_value=True), mock.patch.object(worker.shutil, "which", side_effect=lambda name: "/bin/lmp" if name == "lmp" else None), mock.patch("sys.stdout", new_callable=io.StringIO) as output:

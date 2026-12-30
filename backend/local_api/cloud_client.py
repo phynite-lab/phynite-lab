@@ -45,11 +45,12 @@ class CloudClient:
         from .device_auth import GoogleDevice
         self.google = GoogleDevice(self._json, self.api_origin, region)
 
-    def _json(self, url: str, method: str, payload: Any = None, headers: dict[str, str] | None = None) -> dict[str, Any]:
+    def _json(self, url: str, method: str, payload: Any = None, headers: dict[str, str] | None = None,
+              *, timeout: float = 30) -> dict[str, Any]:
         body = payload if isinstance(payload, bytes) else json.dumps(payload, allow_nan=False).encode() if payload is not None else None
         request = Request(url, data=body, headers={"Content-Type": "application/json", **(headers or {})}, method=method)
         try:
-            with self.opener.open(request, timeout=30) as reply:
+            with self.opener.open(request, timeout=timeout) as reply:
                 raw = reply.read(5_000_001)
                 if len(raw) > 5_000_000:
                     raise CloudError(502, "CLOUD_RESPONSE_TOO_LARGE", "Cloud response exceeds its allowed size.")

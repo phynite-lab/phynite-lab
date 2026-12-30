@@ -17,7 +17,9 @@ navigation drawer. **Back to workspace** returns to the app.
 | Usage | Recorded job time and resources | Execution records |
 | Storage | Measured local artifacts and project archives in local mode; measured cloud inventory on the website | Local workspace or cloud account, clearly labeled |
 | Profile | Display name, photo, institution, role and research area | Local workspace in the npm app |
-| AI agents | Install, disable or re-enable guides for external agents | Selected skill folders on this computer |
+| Tools | Open the scientific tools catalog in the workspace | Local workspace |
+| AI agents | Install, disable or re-enable the Phynite Lab guide for each agent | Selected skill folders on this computer |
+| Skills | Browse or create skills and switch each one on or off for all agents at once | Local library and all three agent folders |
 | Privacy & session | Privacy and current session | Session controls depend on the current mode. |
 
 **Profile** requires a connected Phynite account. Manage that connection in **Account**.
@@ -93,9 +95,10 @@ Under **HPC clusters**, choose **Add Cluster**, configure a Slurm or OpenPBS
 profile for QE, save it and choose **Test Probe**. Check the connection, scheduler and remote solver before
 a submission. See [HPC clusters](hpc-clusters.md) for prerequisites and recovery.
 
-For solver downloads, return to **Modules → Browse** in the workspace.
+For solver downloads, open **Tools → Browse** in the workspace.
+**Settings → Tools** opens the same catalog.
 Open **Quantum ESPRESSO** for DFT or **LAMMPS** for the shared LAMMPS and
-OVITO runtime. Check platform and readiness in **Modules → Runtimes**.
+OVITO runtime. Check platform and readiness in **Tools → Runtimes**.
 Downloads use pinned manifests and checksums with staging before activation.
 An interrupted or invalid update must preserve a working runtime. Potential
 libraries retain their own licenses and input requirements.
@@ -103,7 +106,7 @@ libraries retain their own licenses and input requirements.
 Keep the CLI running and the computer awake. Follow the actual queued/running/
 final state and first solver error in the job log. Cancel stops the owned job;
 after a restart, interrupted jobs require review instead of automatically rerunning.
-Open **Modules → LAMMPS → Manual LAMMPS isolation** for the native probe
+Open **Tools → LAMMPS → Manual LAMMPS isolation** for the native probe
 result. Missing sandbox support blocks manual execution and shows the remedy.
 Never lower scientific settings merely to hide a runtime or resource failure.
 
@@ -152,6 +155,25 @@ not configure MCP, grant project access or enable monitoring. Review the
 agent's existing permissions before sharing research. The older backend
 remains for compatibility. There is no embedded chat. See [external agent
 guides](local-ai.md) for installation paths and permissions.
+
+## Skills
+
+In **Settings → Skills**, search and filter the local library. Open a built-in
+materials science skill to read its instructions. You can also create, edit
+and delete personal skills. For example, write a checklist that asks an agent
+to report the units, pseudopotential source and convergence evidence for a
+proposed DFT study.
+
+Saving keeps a personal skill in the local library. Each skill has one switch
+for Codex, Claude Code and Antigravity together. Turn it on to install the
+instructions in all three folders. Turn it off before editing or deleting a
+personal skill. After an edit, turn it back on to install the new version.
+Disabled copies remain on disk after deletion. Phynite Lab leaves modified
+files alone.
+
+Keep private research and credentials out of these text files. Managing a
+skill neither uploads your project nor launches a calculation. Manage the
+original Phynite Lab guide separately under **Settings → AI agents**.
 
 ## Account, sync, usage, and storage
 
@@ -219,8 +241,8 @@ work after `/local` or `/account/compute`.
 
 | Setup hash | Destination |
 | --- | --- |
-| `#runtime`, `#your-computer` | Modules → Runtimes |
-| `#pseudopotentials`, `#mlip` | Modules → Quantum ESPRESSO |
+| `#runtime`, `#your-computer` | Tools → Runtimes |
+| `#pseudopotentials`, `#mlip` | Tools → Quantum ESPRESSO |
 | `#materials-project` | Materials → Materials Project |
 | `#cloud-compute` | Compute → Phynite Cloud |
 

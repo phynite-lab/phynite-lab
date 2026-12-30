@@ -197,3 +197,14 @@ test('Google handoff and reviewed sync mutations stay on the loopback transport 
     t.mock.restoreAll();
   }
 });
+
+test('the browser cannot mint grants or bind existing projects to team canvases', async t => {
+  fixture(t);
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async () => { calls++; return Response.json({}); });
+  for (const path of ['canvas-grant', 'canvas-workspaces']) {
+    const ctx = { params: Promise.resolve({ path: [path] }) };
+    assert.equal((await localRoute.POST(request('/api/local/' + path), ctx)).status, 404);
+  }
+  assert.equal(calls, 0);
+});

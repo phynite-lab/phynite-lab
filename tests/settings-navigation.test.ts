@@ -35,6 +35,13 @@ test('local settings search links directly to external agents and preserves lega
   assert.deepEqual(searchSettingsSections('agents', 'hosted'), []);
 });
 
+test('skill library and scientific tools are separate local destinations', () => {
+  for (const [query, href] of [['custom guide', '/account/skills'], ['skill', '/account/skills'], ['tools', '/workspace?view=modules'], ['modul', '/workspace?view=modules'], ['ovito', '/workspace?view=modules']]) {
+    assert.deepEqual(searchSettingsSections(query, 'local').map(entry => entry.href), [href]);
+    assert.deepEqual(searchSettingsSections(query, 'hosted'), []);
+  }
+});
+
 test('local hardware settings contain no module installers or database credentials', () => {
   for (const query of ['Materials Project', 'API key', 'kunci database', 'sssp', 'pustaka', 'mlip', 'lammps', 'ovito', 'pseudopotential', 'worker connection']) {
     assert.deepEqual(searchSettingsControls(query, 'local'), [], query);

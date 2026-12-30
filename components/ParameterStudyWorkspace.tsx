@@ -65,7 +65,7 @@ export function ParameterStudyWorkspace({ graph, attempts, availableKinds, disab
     </header>
 
     {!modulesReady && <p className="study-validation" role="status">
-      {t('Enable Quantum ESPRESSO and all connected analysis modules to create a study.', 'Aktifkan Quantum ESPRESSO dan semua modul analisis yang terhubung untuk membuat studi.')} <Link href="/workspace?view=modules">{t('Manage modules', 'Kelola modul')} →</Link>
+      {t('Enable Quantum ESPRESSO and all connected analysis tools to create a study.', 'Aktifkan Quantum ESPRESSO dan semua alat analisis yang terhubung untuk membuat studi.')} <Link href="/workspace?view=modules">{t('Manage tools', 'Kelola alat')} →</Link>
     </p>}
     {!templates.length ? <>
       <section className="study-empty">
@@ -85,7 +85,7 @@ export function ParameterStudyWorkspace({ graph, attempts, availableKinds, disab
         <div className="study-setup">
           <h3>{t('Prepare your template', 'Siapkan template Anda')}</h3>
           <ol>
-            <li><span><strong>{t('Add your crystal', 'Tambahkan kristal')}</strong><small>{t('Load the reference geometry in a Crystal structure module.', 'Muat geometri referensi di modul Struktur kristal.')}</small></span></li>
+            <li><span><strong>{t('Add your crystal', 'Tambahkan kristal')}</strong><small>{t('Load the reference geometry in a Crystal structure node.', 'Muat geometri referensi di node Struktur kristal.')}</small></span></li>
             <li><span><strong>{t('Connect an SCF', 'Hubungkan SCF')}</strong><small>{t('Set the cutoffs, mesh and physical model in its editor.', 'Atur cutoff, mesh dan model fisik di editornya.')}</small></span></li>
             <li><span><strong>{t('Add analyses · optional', 'Tambahkan analisis · opsional')}</strong><small>{t('Connect Bands, DOS, Phonon or BTP2, then return here.', 'Hubungkan Bands, DOS, Phonon atau BTP2, lalu kembali ke sini.')}</small></span></li>
           </ol>
@@ -131,14 +131,14 @@ export function ParameterStudyWorkspace({ graph, attempts, availableKinds, disab
       <section className="study-preview">
         <header className="study-section-heading"><span>3</span><div><h2>{t('Preview', 'Pratinjau')}</h2><p>{t('Review the cases before adding them to Canvas.', 'Tinjau kasus sebelum menambahkannya ke Kanvas.')}</p></div></header>
         {preview.error ? <div className="study-validation" role="status"><CircleAlert size={17} aria-hidden="true" /><p>{preview.error}</p></div> : <>
-          <div className="study-count"><div><strong>{preview.cases.length}</strong><span>{t('cases', 'kasus')}</span></div><p>{preview.cases.length * (analyses.length + 1)} {t('compute modules', 'modul komputasi')}<small>{t('SCF + connected analyses', 'SCF + analisis terhubung')}</small></p></div>
+          <div className="study-count"><div><strong>{preview.cases.length}</strong><span>{t('cases', 'kasus')}</span></div><p>{preview.cases.length * (analyses.length + 1)} {t('compute nodes', 'node komputasi')}<small>{t('SCF + connected analyses', 'SCF + analisis terhubung')}</small></p></div>
           <div className="study-table-scroll"><table><thead><tr><th>{t('Value', 'Nilai')} ({definition.unit})</th><th>{t('Cell volume', 'Volume sel')} (Å³)</th><th>{definition.geometry ? t('Lattice a × b × c (Å)', 'Kisi a × b × c (Å)') : parameter === 'k-grid' ? t('Mesh (kx × ky × kz)', 'Mesh (kx × ky × kz)') : parameter === 'charge' ? t('Total charge', 'Muatan total') : parameter === 'smearing' ? t('Smearing', 'Smearing') : 'SCF cutoff (Ry)'}</th></tr></thead><tbody>{preview.cases.map(item => <tr key={item.value}><td>{item.value}</td><td>{item.volume.toPrecision(8)}</td><td>{definition.geometry ? `${item.structure.lattice.a.toFixed(3)} × ${item.structure.lattice.b.toFixed(3)} × ${item.structure.lattice.c.toFixed(3)}` : parameter === 'k-grid' ? `${item.draft.kPoint} × ${item.draft.kPointY} × ${item.draft.kPointZ}` : parameter === 'charge' ? `${item.draft.totalCharge} e/cell` : parameter === 'smearing' ? `${item.draft.smearing} Ry` : (item.draft.cutoffPolicy === 'manual' ? `${item.draft.cutoff} / ${item.draft.chargeDensityCutoff}` : t('Template auto', 'Otomatis template'))}</td></tr>)}</tbody></table></div>
         </>}
         <footer className="study-preview-footer">
           <p><GitBranch size={15} aria-hidden="true" />{t('Independent cases. Your template stays unchanged.', 'Kasus independen. Template Anda tetap sama.')}</p>
           {error && <p className="study-validation" role="alert">{error}</p>}
           <button className="study-primary study-create" disabled={disabled || !modulesReady || working || !preview.study} onClick={() => void apply()}><Plus size={16} aria-hidden="true" />{working ? t('Preparing…', 'Menyiapkan…') : t('Create study', 'Buat studi')}</button>
-          <small>{t('Creates modules only. Review and run when you’re ready.', 'Hanya membuat modul. Tinjau dan jalankan saat Anda siap.')}</small>
+          <small>{t('Creates nodes only. Review and run when you’re ready.', 'Hanya membuat node. Tinjau dan jalankan saat Anda siap.')}</small>
         </footer>
       </section>
     </section>}
@@ -152,7 +152,7 @@ export function ParameterStudyWorkspace({ graph, attempts, availableKinds, disab
           <UiSelect ariaLabel={t('Saved study', 'Studi tersimpan')} value={currentId ?? ''} options={studies.map(study => ({ value: study.studyId, label: study.name }))} onChange={setSelectedStudy} />
         </header>
         <p>{t('Independent snapshots. Editing the template leaves these cases unchanged.', 'Snapshot independen. Mengedit template tidak mengubah kasus ini.')}</p>
-        <div className="study-table-scroll"><table><thead><tr><th>{t('Case', 'Kasus')}</th><th>{t('Modules and actual run states', 'Modul dan status eksekusi aktual')}</th></tr></thead><tbody>{caseIndices.map(index => {
+        <div className="study-table-scroll"><table><thead><tr><th>{t('Case', 'Kasus')}</th><th>{t('Nodes and actual run states', 'Node dan status eksekusi aktual')}</th></tr></thead><tbody>{caseIndices.map(index => {
           const members = currentNodes.filter(item => item.provenance.caseIndex === index), provenance = members[0].provenance;
           return <tr key={index}><th><small className="study-case-index">{t('Case', 'Kasus')} {index + 1}</small>{provenance.value} <span className="study-case-unit">{provenance.unit}</span></th><td><div className="study-case-modules">{members.map(({ node }) => {
             const attempt = attempts.find(attempt => attempt.nodeId === node.id);

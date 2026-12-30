@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import tempfile
@@ -154,6 +155,20 @@ class ExternalSkillTests(unittest.TestCase):
         self.assertEqual(self.toggle('enable'), 'occupied')
         self.assertEqual(self.disabled.read_text(), 'other guide')
         self.assertEqual(self.skill.read_bytes(), original)
+
+    @unittest.skipUnless(os.name == 'posix', 'Directory descriptors required')
+    def test_previous_base_guide_remains_usable_without_rewriting(self):
+        preview = handle('GET', {})['guide']
+        self.assertIn('Check Tools', preview)
+        previous = preview.replace('Check Tools', 'Check Modules', 1).encode()
+        self.assertEqual(hashlib.sha256(previous).hexdigest(),
+                         'fb47216589d096835e1b71238788c3bcc59b87cd2194c9125059398d584cf8ba')
+        self.skill.parent.mkdir(parents=True)
+        self.skill.write_bytes(previous)
+        self.assertEqual(self.statuses('codex')['codex'], 'installed')
+        self.assertEqual(self.toggle('disable'), 'disabled')
+        self.assertEqual(self.toggle('enable'), 'installed')
+        self.assertEqual(self.skill.read_bytes(), previous)
 
     def test_local_session_required(self):
         app = DesktopApplication(self.root / 'workspace', 49230, 'http://127.0.0.1:3911')

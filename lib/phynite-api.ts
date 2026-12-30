@@ -526,7 +526,7 @@ function projectInventoryChanged<T>(result: T, removedProjectId?: string): T {
 
 export const phyniteProjects = {
   list: () => phyniteApi<{ projects: PhyniteProject[] }>("/v1/projects"),
-  create: (input: { name: string; description?: string; tags?: PhyniteProject["tags"] }) =>
+  create: (input: { name: string; description?: string; tags?: PhyniteProject["tags"]; canvasWorkspace?: string; canvasCreateId?: string }) =>
     phyniteApi<{ project: PhyniteProject }>("/v1/projects", { method: "POST", body: input }).then(projectInventoryChanged),
   update: (projectId: string, input: Partial<Pick<PhyniteProject, "name" | "description" | "lastOpenedAt" | "tags">>) =>
     phyniteApi<{ project: PhyniteProject }>(`/v1/projects/${encodeURIComponent(projectId)}`, {

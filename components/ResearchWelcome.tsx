@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Blocks, NotebookText, Database, Folder, Workflow } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Database, FlaskConical, Folder, NotebookText, Workflow } from 'lucide-react';
 import { useLocale } from '@/app/locale-provider';
 import { DeviceConnection } from '@/app/local/cloud-connection';
 import type { PhyniteSession } from '@/app/auth-client';
@@ -51,7 +51,7 @@ export function ResearchTour({ owner, replay, onDismiss }: { owner: string; repl
   const steps = [
     [Folder, t('Start with a project','Mulai dengan proyek'), t('Choose New project to open a blank Canvas. Your files stay on this computer until you explicitly share them.', 'Pilih Proyek baru untuk membuka Canvas kosong. Berkas tetap di komputer ini hingga Anda memilih untuk membagikannya.')],
     [Database, t('Check your structure','Periksa struktur'), t('In Materials, review atoms and cell parameters before using a structure in a calculation.', 'Di Material, periksa atom dan parameter sel sebelum melakukan kalkulasi.')],
-    [Blocks, t('Choose your modules','Pilih modul'), t('Open Modules to check which solvers are ready. Existing work remains accessible even when a runtime is missing.', 'Buka Modul untuk memeriksa solver yang siap. Proyek lama tetap tersedia saat runtime belum ada.')],
+    [FlaskConical, t('Choose your tools','Pilih alat riset'), t('Open Tools to check which solvers are ready. Existing work remains accessible even when a runtime is missing.', 'Buka Alat untuk memeriksa solver yang siap. Proyek lama tetap tersedia saat runtime belum ada.')],
     [Workflow, t('Connect nodes on Canvas','Hubungkan node di Canvas'), t('Add a node, drag between compatible ports, then review the run and its compute target.', 'Tambah node, tarik di antara port yang cocok, lalu tinjau eksekusi dan target komputasi.')],
     [NotebookText, t('Keep a Labbook','Catat di Labbook'), t('Record questions and decisions alongside your projects. Reopen this tour from the graduation cap in the sidebar.', 'Catat pertanyaan dan keputusan untuk proyek Anda. Ulangi tur lewat ikon topi wisuda di sidebar.')],
   ] as const;

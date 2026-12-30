@@ -51,7 +51,7 @@ export function crystalDatabaseInput(material: CrystalDatabaseMaterial): Crystal
 
 /** Replacing an input retains its module and connections, but invalidates old saved input refs. */
 export function replaceWorkflowCrystalInput(node: WorkflowNode, structure: ParsedStructure): WorkflowNode {
-  if (node.kind !== 'structure') throw new Error('Choose a Crystal structure module before importing a crystal.');
+  if (node.kind !== 'structure') throw new Error('Choose a Crystal structure node before importing a crystal.');
   const input = structure as ParsedStructure & Partial<CrystalDatabaseInput>;
   const configuration: Record<string, unknown> = { ...node.configuration, structure, formula: structureFormula(structure.atoms) };
   delete configuration.savedStructureSignature;

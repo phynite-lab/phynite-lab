@@ -132,14 +132,16 @@ test('generated guides match their downloads, retain anchors, and include source
 
 test('both guides separate solver setup, hardware limits, cloud transfers and Materials Project access', () => {
   for (const [index, sections] of guides.entries()) {
-    const [modules, hardware, materials, compute, pseudopotentials] = index === 0
-      ? ['Modules', 'Settings → Compute', 'Materials', 'Compute', 'DFT pseudopotentials']
-      : ['Modul', 'Pengaturan → Komputasi', 'Material', 'Komputasi', 'Pseudopotential DFT'];
+    const [tools, hardware, materials, compute, pseudopotentials] = index === 0
+      ? ['Tools', 'Settings → Compute', 'Materials', 'Compute', 'DFT pseudopotentials']
+      : ['Alat', 'Pengaturan → Komputasi', 'Material', 'Komputasi', 'Pseudopotential DFT'];
     const text = JSON.stringify(sections);
-    for (const destination of [hardware, modules + ' → Quantum ESPRESSO → ' + pseudopotentials, modules + ' → LAMMPS',
-      modules + ' → OVITO', modules + ' → Runtimes', materials + ' → Materials Project', compute + ' → Phynite Cloud']) {
+    for (const destination of [hardware, tools + ' → Quantum ESPRESSO → ' + pseudopotentials, tools + ' → LAMMPS',
+      tools + ' → OVITO', tools + ' → Runtimes', materials + ' → Materials Project', compute + ' → Phynite Cloud']) {
       assert.ok(text.includes(destination), 'Missing guide destination ' + destination);
     }
+    assert.ok(text.includes(index === 0 ? 'Settings → Tools' : 'Pengaturan → Alat'));
+    assert.doesNotMatch(text, /(?:Modules|Modul) → /);
     assert.doesNotMatch(text, /Crystallography Open Database|crystallography\.net|compute-runtime-setup|(?:Settings → Compute|Pengaturan → Komputasi) → Materials Project/i);
     const links = sections.flatMap(section => section.blocks.flatMap(block => block.links?.map(link => link.href) ?? []));
     assert.ok(links.includes('/workspace?view=materials&tab=materials-project'));
@@ -147,10 +149,16 @@ test('both guides separate solver setup, hardware limits, cloud transfers and Ma
   }
 });
 
-test('both guides link to AI agents for optional text skills and describe per-agent controls', () => {
+test('both guides separate the agent setup from shared skill switches', () => {
   for (const [index, sections] of guides.entries()) {
     const skills = sections.find(section => section.id === 'ai-providers');
     assert.ok(skills?.blocks.some(block => block.links?.some(link => link.href === '/account/ai-agents#external-skills')));
+    const catalog = skills?.blocks.find(block => block.links?.some(link => link.href === '/account/skills'));
+    assert.ok(catalog);
+    assert.match(JSON.stringify(catalog), index === 0 ? /Settings → Skills/ : /Pengaturan → Skill/);
+    assert.match(JSON.stringify(catalog), index === 0 ? /one switch per skill/i : /satu sakelar/i);
+    assert.match(JSON.stringify(catalog), index === 0 ? /disable.*delete/i : /nonaktifkan.*hapus/i);
+    assert.doesNotMatch(JSON.stringify(catalog), /selected agent|agen yang dipilih/i);
     const text = JSON.stringify(skills);
     const controls = index === 0 ? ['Settings → AI agents', 'disable', 'enable it again'] : ['Pengaturan → Agen AI', 'menonaktifkan', 'mengaktifkan'];
     for (const term of ['SKILL.md', 'MCP', 'Codex', 'Antigravity', 'Claude Code', ...controls]) assert.ok(text.includes(term));

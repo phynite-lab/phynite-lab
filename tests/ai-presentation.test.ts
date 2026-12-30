@@ -44,7 +44,7 @@ test('approval module labels use saved names and scientific functions for edits 
   assert.deepEqual(aiModuleDescription({ nodeId: before.id, before, after: { ...before, name: 'Si SCF' } }, 'id'), { name: 'Si SCF', kind: 'SCF / Energi total' });
   assert.equal(aiModuleDescription({ before, after: null }, 'en').name, before.name);
   assert.equal(aiModuleDescription({ after: { name: before.id, kind: 'relax' } }, 'id').name, 'Relaksasi');
-  assert.equal(aiModuleDescription({ nodeId: before.id }, 'id').name, 'Modul Kanvas');
+  assert.equal(aiModuleDescription({ nodeId: before.id }, 'id').name, 'Node Kanvas');
 });
 
 test('legacy automatic audit spam does not leak IDs or remove scientific content', () => {
@@ -66,7 +66,7 @@ test('legacy audit presentation preserves explicit unmet requests and failed act
 
 test('activity describes real phases and approval instead of a zero-task counter', () => {
   assert.equal(aiActivityText(null, '', false, false, 'id'), 'Sedang berpikir…');
-  assert.equal(aiActivityText(null, 'read canvas', false, false, 'id'), 'Membaca modul Kanvas…');
+  assert.equal(aiActivityText(null, 'read canvas', false, false, 'id'), 'Membaca node Kanvas…');
   assert.equal(aiActivityText(null, '', true, false, 'id'), 'Menulis jawaban…');
   assert.equal(aiActivityText(null, '', true, true, 'id'), 'Menunggu persetujuan Anda');
   const state = { parent: { strategy: 'team', status: 'running', planReady: true }, tasks: [{ status: 'running' }, { status: 'running' }] } as AiOrchestrationState;

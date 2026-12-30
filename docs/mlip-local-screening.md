@@ -1,6 +1,6 @@
 # Local MACE screening
 
-Open **Modules → Quantum ESPRESSO → Machine learning potential** after installing
+Open **Tools → Quantum ESPRESSO → Machine learning potential** after installing
 the DFT runtime. If your platform is eligible, review the model MIT license
 and free disk space, then choose **Install and qualify MACE**. This starts a
 separate isolated setup. Installation alone does not establish readiness.

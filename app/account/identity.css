@@ -2,21 +2,12 @@
 /* waive 39b: The desktop buttons follow the 24px Research controls and use 44px touch targets. */
 /* waive 72: The instructions are inside a native disclosure that sizes to its contents when open. */
 /* Keep each setting in one place. Show file paths and editing controls only on demand. */
-.research-v6 .settings-page--identity .settings-page-heading { margin-bottom:20px; align-items:center; gap:12px; }
-.research-v6 .settings-page--identity .settings-section { margin-bottom:20px; }
-.research-v6 .settings-page--identity .settings-section-heading { min-height:26px; align-items:center; margin-bottom:8px; }
-.research-v6 .settings-page--identity .settings-section-heading h2 { text-wrap:balance; font-size:calc(13px * var(--ui-text-scale,1)); }
-.settings-page--identity .settings-section, .identity-photo { font:400 var(--research-text-base, 12px)/18px var(--font-ui); }
-.settings-page--identity .settings-row, .settings-page--identity .settings-group-content { padding:8px 16px; min-height:50px; gap:12px; }
 .settings-page--identity .settings-group-content { display:flex; align-items:center; color:var(--v6-muted); }
-.settings-page--identity .settings-row-copy :is(h3,p) { margin:0; overflow-wrap:anywhere; line-height:18px; }
 .settings-page--identity .settings-row-copy a { display:inline-flex; align-items:center; gap:4px; }
 .settings-page--identity .settings-row-control { flex:0 0 auto; max-width:46%; }
 .settings-page--identity .settings-row-control .ui-select { width:180px; max-width:100%; }
-.settings-page--identity .settings-source-link { margin-top:24px; }
-.research-v6 .settings-page .settings-source-link a { color:var(--v6-mid); }
 .settings-page--identity .settings-group :is(.settings-row + .settings-row, .settings-row + .settings-group-content, .monitor-projects, .agent-entry + .agent-entry) {
-  border-top:1px solid color-mix(in srgb,var(--v6-line) 56%,transparent);
+  border-top:1px solid var(--settings-rule);
 }
 .identity-photo, .identity-facts > div, .monitor-projects summary, .agent-guide summary, .agent-detail > div {
   display:flex; align-items:center; justify-content:space-between; gap:12px; min-width:0; padding:8px 16px; min-height:50px;
@@ -28,18 +19,14 @@
 .identity-photo strong, .agent-summary span, .agent-guide summary { font-weight:500; }
 .identity-photo small, .agent-list small, .agent-guide small { display:block; margin-top:2px; color:var(--v6-muted); font:400 calc(11.5px * var(--ui-text-scale,1))/17px var(--font-ui); }
 .identity-facts, .identity-facts dd { margin:0; }
-.identity-facts > div + div { border-top:1px solid color-mix(in srgb,var(--v6-line) 56%,transparent); }
+.identity-facts > div + div { border-top:1px solid var(--settings-rule); }
 .identity-facts dt { flex:none; }
 .identity-facts dd { text-align:right; color:var(--v6-muted); overflow-wrap:anywhere; }
 .settings-page--identity fieldset.settings-profile-fields { padding:16px; gap:12px; }
 .settings-page--identity .settings-profile-fields .lab-field, .settings-page--identity .settings-profile-fields .ui-select { display:grid; gap:8px; align-content:start; }
-.settings-page--identity .settings-profile-fields .ui-select-label { margin:0; font-size:var(--research-text-base); }
-.settings-page--identity .settings-profile-fields input, .settings-page--identity .ui-select-trigger {
-  min-height:32px; height:auto; padding:4px 12px; font:400 var(--research-text-base)/18px var(--font-ui); color:var(--v6-ink);
-  border-radius:6px; border:1px solid var(--v6-line); background:var(--v6-bg); box-shadow:none;
-}
+.settings-page--identity .settings-profile-fields .ui-select-label { margin:0; line-height:1.5; font-weight:400; }
 .settings-page--identity .settings-save-actions { margin:-4px 0 20px; }
-.settings-page--identity :is(summary,input,.ui-select-trigger,pre):focus-visible { outline:2px solid var(--v6-focus); outline-offset:1px; }
+.settings-page--identity :is(summary,pre):focus-visible { outline:2px solid var(--v6-focus); outline-offset:1px; }
 .settings-page--identity summary { list-style:none; cursor:pointer; border-radius:9px; }
 .settings-page--identity summary::-webkit-details-marker { display:none; }
 .monitor-projects summary span { display:inline-flex; align-items:center; gap:8px; color:var(--v6-muted); }
@@ -69,7 +56,6 @@
 @container settings (max-width:590px) {
   .settings-page--identity .settings-row-control { max-width:100%; }
   .settings-page--identity .settings-row-control .ui-select { width:100%; }
-  .settings-page--identity .settings-profile-fields input, .settings-page--identity .ui-select-trigger, .settings-page--identity .v6-button { min-height:44px; }
   .agent-detail { padding-left:16px; }
   .identity-photo .lab-actions { margin:0; }
   .agent-summary { gap:8px; padding-inline:8px; }

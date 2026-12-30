@@ -32,6 +32,36 @@ the proposed connections from Crystal structure to SCF and DOS using only
 the node names. Verify exact inputs, units and provenance in the editor
 before starting a run.
 
+## Skills
+
+Open **Settings → Skills** to search and filter the local library. Read a
+built-in materials science skill before enabling it. To keep your own lab
+checklist, create a personal skill. You can edit and delete personal skills
+from the same page. The original Phynite Lab guide stays in **Settings → AI
+agents**.
+
+For a band structure review, you could write “Identify the structure source,
+pseudopotential checksums, sampling path and energy reference. List missing
+evidence before comparing two calculations.” Keep private results, local
+paths and credentials out of the instructions.
+
+Use a name of up to 80 characters, a single-line description of up to 300
+characters and up to 16,000 characters of instructions. The personal library
+holds up to 64 skills.
+
+Saving a skill keeps it in your local library. One switch per skill controls
+Codex, Claude Code and Antigravity together. Turning it on writes the same
+`SKILL.md` to a dedicated subfolder in each of the three skill directories,
+independently of your tour choices. Turn it off before editing or deleting a
+personal skill. After an edit, turn it back on to install the new version.
+
+Disabled copies remain on disk as
+`.phynite-disabled`, including after deleting an entry from the library.
+Phynite Lab leaves modified files untouched.
+
+Skills are local text instructions. Managing them starts no chat, upload or
+simulation. Review the agent’s permissions before using it with research data.
+
 ## Compatibility backend for maintainers
 
 The following sections document the older provider bridge and saved chat

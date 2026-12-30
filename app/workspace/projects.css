@@ -56,7 +56,13 @@
 .p6-table tbody tr:is(:hover,:focus-within,[data-selected=true]) td { background-color:var(--v6-panel); }
 .p6-table td:first-child { border-radius:7px 0 0 7px; overflow:visible; }
 .p6-table td:last-child { border-radius:0 7px 7px 0; padding:0; overflow:visible; }
-.p6-table a { color:var(--v6-ink); font-weight:500; text-decoration:none; display:block; overflow:hidden; text-overflow:ellipsis; line-height:42px; }
+.p6-table[data-directory=true] tr > :nth-last-child(2) { display:table-cell; width:112px; }
+.p6-table[data-directory=true] tr > :last-child { display:table-cell; width:24px; }
+.p6-table .p6-guest { position:relative; }
+.p6-guest td:first-child svg { margin:0 5px; }
+.p6-guest .p6-open { background:none; border:0; padding:0; font:inherit; text-align:left; white-space:nowrap; width:100%; }
+.p6-guest .p6-open::after { content:""; position:absolute; inset:0; }
+.p6-table :is(a,.p6-open) { color:var(--v6-ink); font-weight:500; text-decoration:none; display:block; overflow:hidden; text-overflow:ellipsis; line-height:42px; }
 .p6-table :is(td,a) > svg { display:inline; vertical-align:-2px; margin-right:6px; }
 .p6-color { display:grid; place-items:center; width:14px; height:14px; border-radius:4px; color:#1c1c1e; }
 .p6-table td[data-state=RUNNING] svg { color:var(--v6-focus); }
@@ -125,7 +131,12 @@
   .p6-table td:nth-child(7) { grid-area:updated; text-align:right; }
   .p6-table td:nth-child(8) { grid-area:actions; }
   .p6-table td:nth-child(n+4) { font-size:.92em; }
-  .p6-table a { line-height:23px; }
+  .p6-table :is(a,.p6-open) { line-height:23px; }
+  .p6-table tbody tr.p6-guest { grid-template-rows:44px; grid-template-areas:"choose name updated actions"; }
+  .p6-table .p6-guest td:first-child { align-self:center; text-align:center; }
+  .p6-table .p6-guest td:nth-child(n+3):nth-last-child(n+3) { display:none; }
+  .p6-table .p6-guest td:nth-last-child(2) { grid-area:updated; text-align:right; width:auto; font-size:.92em; }
+  .p6-table .p6-guest td:last-child { grid-area:actions; justify-self:center; }
   .p6-table a::after { content:""; position:absolute; inset:0 38px 0 44px; }
   .p6-table .p6-icon { width:100%; height:44px; border-radius:7px; }
   .p6-table td:first-child .p6-icon { align-items:flex-start; padding-top:5px; }

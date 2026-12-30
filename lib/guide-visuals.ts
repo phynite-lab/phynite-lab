@@ -50,7 +50,7 @@ const placements: Record<string, Placement[]> = {
   structure: [shot('structure-editor', 1, ['Structure editor and cell inspection', 'Editor struktur dan pemeriksaan sel'], ['Inspect species, coordinates, and the simulation cell before running.', 'Periksa spesies, koordinat, dan sel simulasi sebelum run.'])],
   edit: [shot('structure-editor', 0, ['Atom editing tools in the structure editor', 'Alat edit atom pada editor struktur'], ['Tool icons act on the selected structure; visual repeats do not change the simulation cell.', 'Ikon alat bekerja pada struktur terpilih; pengulangan visual tidak mengubah sel simulasi.'])],
   periodicity: [workflow], 'slab-workflow': [workflow],
-  calculation: [shot('workflow-canvas', 1, ['Scientific modules connected on Canvas', 'Modul ilmiah terhubung pada Canvas'], ['Connections describe dependencies. A draft module is not a completed run.', 'Koneksi menjelaskan dependensi. Modul draft bukan run selesai.'])],
+  calculation: [shot('workflow-canvas', 1, ['Scientific nodes connected on Canvas', 'Node ilmiah terhubung di Canvas'], ['Connections describe dependencies. A draft node still needs to run.', 'Koneksi menjelaskan dependensi. Node draf masih perlu dijalankan.'])],
   configure: [shot('dft-configuration', 0, ['DFT configuration and input controls', 'Konfigurasi DFT dan kontrol input'], ['This demo configuration illustrates the controls; converge settings for your own material.', 'Konfigurasi demo menunjukkan kontrol; konvergensikan pengaturan untuk material Anda sendiri.'])],
   convergence: [workflow], execution: [failure],
   'quickstart-md': [shot('md-guided', 1, ['Simple guided MD stage configuration', 'Konfigurasi tahap MD Simple'], ['Review the physical model, stage duration, and output intervals.', 'Periksa model fisik, durasi tahap, dan interval output.'])],
@@ -69,7 +69,7 @@ const placements: Record<string, Placement[]> = {
   results: [workflow], figures: [workflow], alignment: [workflow], studies: [workflow], reuse: [storage], advanced: [workflow], export: [storage], publication: [workflow],
   'research-history': [shot('run-history', 0, ['Project run history and recorded attempts', 'Histori run project dan percobaan tercatat'], ['Inspect the selected project and first recorded cause; no solver output is invented.', 'Periksa project terpilih dan penyebab pertama yang tercatat; tidak ada output solver yang dibuat-buat.'])],
   troubleshooting: [failure], 'local-troubleshooting': [failure], diagnostics: [failure],
-  'tools-reference': [shot('workflow-canvas', 0, ['Module tools and Canvas navigation', 'Alat modul dan navigasi Canvas'], ['Use tooltips and the tool reference to identify controls.', 'Gunakan tooltip dan referensi alat untuk mengenali kontrol.'])],
+  'tools-reference': [shot('workflow-canvas', 0, ['Node controls and Canvas navigation', 'Kontrol node dan navigasi Canvas'], ['Use tooltips and the tool reference to identify controls.', 'Gunakan tooltip dan referensi alat untuk mengenali kontrol.'])],
   'field-reference': [workflow], roadmap: [cloud], reference: [workflow],
 };
 

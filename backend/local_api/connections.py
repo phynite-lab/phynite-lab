@@ -5,11 +5,12 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from .cloud_client import CloudClient, CloudError
 from .cloud_compute import CloudCompute
@@ -19,8 +20,17 @@ from .research_monitor import ResearchMonitor, profile_id
 from .sync import SyncEngine, SyncStore
 from .vault import CredentialVault
 
-from backend.local_api.domain.phynite_core import ApiError, response
+from backend.local_api.domain.phynite_core import ApiError, public_item, response
 from backend.local_api.domain.project_sync import canonical
+
+
+_CANVAS_DIRECTORY = "000000000000"
+_CANVAS_URL = "https://research.phynitelab.com/api/research/canvas"
+
+
+def _canvas_team(value: Any) -> bool:
+    return (isinstance(value, str) and value not in {"personal", "all"} and 3 <= len(value) <= 48
+            and bool(re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", value)))
 
 
 def _dashboard_only(status: dict[str, Any]) -> bool:
@@ -137,6 +147,183 @@ class DesktopConnections:
         if self.monitor and not self._research_user():
             raise ApiError(401, "Connect this computer to Phynite Lab to open this workspace.", "RESEARCH_LOGIN_REQUIRED")
 
+    def _canvas_key(self, account: str) -> dict[str, str]:
+        # Outside the owner partition scanned by exports, sync and monitoring.
+        return {"PK": "LOCAL#CANVAS#" + self.services.owner, "SK": account}
+
+    def _canvas_project(self, project_id: str) -> bool:
+        owner = self.services.owner
+        item = self.services.get_item(owner, "PROJECT", project_id)
+        return bool(item and item.get("ownerId") == owner and item.get("id") == project_id
+                    and not any(item.get(key) for key in ("trashed", "deleting", "executionOnly"))
+                    and item.get("status") != "DELETING")
+
+    def _canvas_workspaces(self) -> dict[str, list[dict[str, str]]]:
+        cloud, account = self.cloud, self._research_owner
+        if not cloud or not account or not self._research_user():
+            raise CloudError(403, "RESEARCH_REQUIRED", "Connect this computer to Research first.")
+        user = cloud.current_research_user(account)
+        if not user or self._stopping(account):
+            raise CloudError(403, "CANVAS_DENIED", "The Research session ended.")
+        memberships = {space["id"]: space["membership"] for space in user["spaces"] if _canvas_team(space["id"])}
+        table = self.services.table
+        with table.atomic():
+            rows = table.get_item(Key=self._canvas_key(account)).get("Item", {}).get("projects", {})
+            return {"projects": [
+                {"id": project, "workspace": row["workspace"], "code": row["code"]}
+                for project, row in rows.items()
+                if memberships.get(row["workspace"]) == row["membership"] and self._canvas_project(project)
+            ]}
+
+    def _canvas_record(self) -> dict[str, Any] | None:
+        if not self.monitor:
+            return None
+        # Re-check after acquiring the same lock as logout. An expired session
+        # must not turn a team rename or deletion into an unguarded local one.
+        self.require_research_login()
+        key = self._canvas_key(self._research_owner)
+        return self.services.table.get_item(Key=key).get("Item", {**key, "projects": {}})
+
+    def _canvas_authorize(self, row: dict[str, str]) -> str:
+        """Refresh membership before entering the SQLite write transaction."""
+        cloud, account = self.cloud, self._research_owner
+        if not cloud or not account:
+            raise ApiError(403, "Connect this computer to Research first.", "RESEARCH_REQUIRED")
+        try:
+            cloud.refresh_access(account)
+            session = cloud._session(account)
+        except CloudError as exc:
+            raise ApiError(exc.status, "Could not verify your team access.", "CANVAS_DENIED") from None
+        membership = next((space["membership"] for space in session["user"]["spaces"]
+                           if space["id"] == row["workspace"]), None)
+        if not membership or row.get("membership", membership) != membership or not self._research_user():
+            raise ApiError(403, "This team workspace is unavailable.", "CANVAS_DENIED")
+        row["membership"] = membership
+        return session["accessToken"]
+
+    def _canvas_publish(self, row: dict[str, str], token: str, action: str, name: str | None = None) -> None:
+        payload = {"workspace": row["workspace"], "code": row["code"], "action": action}
+        if name is not None:
+            payload["name"] = name
+        # An ambiguous timeout may follow a successful remote create. Retry
+        # exactly once with the same code and keep the total wait bounded.
+        for attempt in range(2):
+            if not self._research_owner or self._stopping(self._research_owner):
+                raise ApiError(403, "The Research session ended.", "CANVAS_DENIED")
+            try:
+                result = self.cloud._json(_CANVAS_URL, "POST", payload,
+                                          {"Authorization": "Bearer " + token}, timeout=3 if action == "create" else 4)
+            except CloudError as exc:
+                if action == "create" and not attempt and exc.status in (502, 503, 504):
+                    continue
+                status = exc.status if exc.status in (403, 404, 409, 429) else 502
+                raise ApiError(status, "Could not confirm the team project change.", "CANVAS_UNAVAILABLE") from None
+            if result.get("ok") is not True:
+                raise ApiError(502, "Could not confirm the team project change.", "CANVAS_UNAVAILABLE")
+            return
+
+    def _canvas_creation(self, record: dict[str, Any], workspace: str, create_id: str | None,
+                         draft: dict[str, Any]) -> tuple[dict[str, str], dict[str, Any]]:
+        """Reserve a relay code independently from the local project transaction.
+
+        Keep at most 128 recent receipts for a day, scoped to this local account.
+        They contain no draft content. A retry can finish an interrupted create
+        or recover the result of a committed one, even after an app restart.
+        """
+        if create_id is not None and (not isinstance(create_id, str) or not re.fullmatch(
+                r"[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}", create_id)):
+            raise ApiError(400, "Invalid team project request.", "CANVAS_INVALID")
+        now = int(time.time())
+        recent = {key: item for key, item in record.get("recent", {}).items() if item["at"] > now - 86400}
+        record["recent"] = recent
+        fingerprint = hashlib.sha256(canonical([workspace, draft])).hexdigest()
+        if create_id in recent:
+            receipt = recent[create_id]
+            if receipt["fingerprint"] != fingerprint:
+                raise ApiError(409, "The project details changed. Start a new request.", "CANVAS_CONFLICT")
+            return receipt["row"], receipt
+        used = {item["code"] for item in record["projects"].values()} | {_CANVAS_DIRECTORY}
+        used.update(item["row"]["code"] for item in recent.values())
+        code = secrets.token_hex(6).upper()
+        while code in used:
+            code = secrets.token_hex(6).upper()
+        row = {"workspace": workspace, "code": code}
+        receipt = {"at": now, "row": row, "fingerprint": fingerprint}
+        if create_id:
+            if len(recent) >= 128:
+                del recent[min(recent, key=lambda key: recent[key]["at"])]
+            recent[create_id] = receipt
+        return row, receipt
+
+    def project_write(self, operation: Callable[[], dict[str, Any]], *, workspace: str | None = None,
+                      project_id: str | None = None, create_id: str | None = None,
+                      draft: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Only creation can bind a project. Never publish its description, tags or local ID."""
+        with self.lock:
+            record = self._canvas_record()
+            if project_id is None:
+                if not _canvas_team(workspace):
+                    raise ApiError(400, "Choose a team workspace.", "CANVAS_INVALID")
+                if not record:
+                    raise ApiError(403, "Connect this computer to Research first.", "RESEARCH_REQUIRED")
+                row, receipt = self._canvas_creation(record, workspace, create_id, draft or {})
+            else:
+                row = record and record["projects"].get(project_id)
+                if not row:
+                    return operation()
+                if not self._canvas_project(project_id):
+                    raise ApiError(404, "Choose an active local project.", "PROJECT_NOT_FOUND")
+            token = self._canvas_authorize(row)
+            if project_id is None and create_id:
+                if "id" in receipt:
+                    saved = receipt["id"]
+                    if record["projects"].get(saved) != row or not self._canvas_project(saved):
+                        raise ApiError(409, "The team project is no longer available.", "CANVAS_CONFLICT")
+                    item = self.services.get_item(self.services.owner, "PROJECT", saved)
+                    return response(200, {"project": public_item(item)})
+                self.services.table.put_item(Item=record)
+            with self.services.table.atomic():
+                result = operation()
+                project = json.loads(result["body"])["project"]
+                if project_id is None:
+                    record["projects"][project["id"]] = row
+                    receipt["id"] = project["id"]
+                    self.services.table.put_item(Item=record)
+                self._canvas_publish(row, token, "create" if project_id is None else "rename", project["name"])
+                return result
+
+    def _canvas_grant(self, payload: dict[str, Any]) -> dict[str, str]:
+        """Exchange a bound Research session for a single use by the local BFF."""
+        cloud, account = self.cloud, self._research_owner
+        if not cloud or not self.monitor or not account or not self._research_user():
+            raise CloudError(403, "RESEARCH_REQUIRED", "Connect this computer to Research first.")
+        if (not isinstance(payload, dict) or set(payload) != {"workspace", "code", "host"}
+                or not _canvas_team(payload["workspace"])
+                or not isinstance(payload["code"], str) or not re.fullmatch(r"[A-F0-9]{12}", payload["code"])
+                or type(payload["host"]) is not bool or payload["host"] and payload["code"] == _CANVAS_DIRECTORY):
+            raise CloudError(400, "CANVAS_INVALID", "Check the team workspace and project.")
+        cloud.refresh_access(account)
+        session = cloud._session(account)
+        if not self._research_user() or not any(space["id"] == payload["workspace"] for space in session["user"]["spaces"]):
+            raise CloudError(403, "CANVAS_DENIED", "This team workspace is unavailable.")
+        if payload["host"] and not any(project["workspace"] == payload["workspace"] and project["code"] == payload["code"]
+                                       for project in self._canvas_workspaces()["projects"]):
+            raise CloudError(403, "CANVAS_DENIED", "This project is not assigned to this team.")
+        # Use a fixed endpoint and no redirects. Never relay arbitrary upstream
+        # error messages, headers, credentials or response fields to the BFF.
+        try:
+            grant = cloud._json(_CANVAS_URL, "POST", payload,
+                                {"Authorization": "Bearer " + session["accessToken"]})
+        except CloudError as exc:
+            status = exc.status if exc.status in (401, 403, 404, 409, 429) else 502
+            raise CloudError(status, "CANVAS_DENIED", "Could not join the live canvas.") from None
+        ticket = grant.get("ticket")
+        if not isinstance(ticket, str) or not re.fullmatch(r"[0-9a-f]{32}", ticket):
+            raise CloudError(502, "CANVAS_UNAVAILABLE", "Could not join the live canvas.")
+        if not self._research_user():
+            raise CloudError(403, "CANVAS_DENIED", "The Research session ended.")
+        return {"ticket": ticket}
+
     def gateway_status(self) -> dict[str, Any]:
         state = self.gateway.status()
         capabilities = state["capabilities"]["models"]
@@ -183,9 +370,21 @@ class DesktopConnections:
     @contextmanager
     def project_deletion(self, project_id: str):
         with self.lock:
+            record = self._canvas_record()
+            row = record and record["projects"].get(project_id)
+            token = self._canvas_authorize(row) if row else None
             checkpoint = self.before_project_delete(project_id)
+
+            def confirm_delete() -> None:
+                # Invoked inside the domain transaction, after admission
+                # checks and before deleting any local objects or metadata.
+                if row:
+                    self._canvas_publish(row, token, "delete")
+                    del record["projects"][project_id]
+                    self.services.table.put_item(Item=record)
+
             try:
-                yield
+                yield confirm_delete
             except BaseException:
                 self.store.restore_checkpoint(checkpoint)
                 raise
@@ -410,12 +609,18 @@ class DesktopConnections:
 
     def handle(self, method: str, path: str, payload: dict[str, Any], query: dict[str, str] | None = None, *, internal: bool = False) -> dict[str, Any]:
         try:
+            # Read only the current, owner-bound cache on the live heartbeat.
+            # A slow monitoring request must not block this local check.
+            if path == "/__local/canvas-workspaces" and method == "GET" and payload == {} and not query:
+                return response(200, self._canvas_workspaces())
             with self._serialized(method, path, payload):
                 return response(200, self._handle(method, path, payload, query or {}, internal))
         except CloudError as exc:
             raise ApiError(exc.status, str(exc), exc.code) from None
 
     def _handle(self, method: str, path: str, payload: dict[str, Any], query: dict[str, str], internal: bool) -> dict[str, Any]:
+        if path == "/__local/canvas-grant" and method == "POST" and internal and not query:
+            return self._canvas_grant(payload)
         if path == "/__local/cloud" and method == "GET":
             return self.cloud_status()
         if path.startswith("/__local/cloud/monitor"):

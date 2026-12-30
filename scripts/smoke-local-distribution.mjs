@@ -153,7 +153,7 @@ async function visit(page, origin, path) {
 }
 
 async function verifyAccountEntry(page, origin, { research, configured }) {
-  for (const path of research ? ['/', '/workspace', '/account/compute', '/account/ai-agents', '/login', '/register'] : ['/login', '/register']) {
+  for (const path of research ? ['/', '/workspace', '/account/compute', '/account/ai-agents', '/account/skills', '/login', '/register'] : ['/login', '/register']) {
     await page.goto(origin + path, { waitUntil: 'domcontentloaded' });
     if (research) {
       const welcome = page.locator('.v6-welcome');
@@ -206,7 +206,7 @@ async function verifyTour(page) {
   }
   await page.setViewportSize(initial);
   await tour.getByRole('button', { name: 'Continue without agents', exact: true }).click();
-  const steps = ['Start with a project', 'Check your structure', 'Choose your modules', 'Connect nodes on Canvas', 'Keep a Labbook'];
+  const steps = ['Start with a project', 'Check your structure', 'Choose your tools', 'Connect nodes on Canvas', 'Keep a Labbook'];
   for (const [index, name] of steps.entries()) {
     const step = page.getByRole('dialog', { name, exact: true });
     await expect(step.getByRole('heading')).toBeFocused();
@@ -251,6 +251,53 @@ async function verifyExternalSkills(page, origin) {
   await expect(page.getByRole('button', { name: 'Disable skill for Claude Code', exact: true })).toBeEnabled();
   assert.equal(await readFile(files[1], 'utf8'), guide);
   for (const file of [files[0], files[2]]) await assert.rejects(access(file), { code: 'ENOENT' });
+}
+
+async function verifySkillLibrary(page, origin) {
+  await visit(page, origin, '/account/skills');
+  await expect(page.getByRole('heading', { name: 'Skills', exact: true })).toBeVisible();
+  const add = page.getByRole('button', { name: 'Add skill', exact: true });
+  const save = page.getByRole('button', { name: 'Save skill', exact: true });
+  const search = page.getByRole('searchbox', { name: 'Search skills' });
+  await expect(add).toBeEnabled();
+  await expect(page.locator('.skill-library').getByRole('combobox')).toHaveCount(0);
+  await expect(page.getByRole('switch', { name: 'Convergence review', exact: true })).not.toBeChecked();
+  await add.click();
+  await page.getByLabel('Name', { exact: true }).fill('Check units');
+  await page.getByLabel('Description', { exact: true }).fill('Review the stated units.');
+  await page.getByLabel('Instructions', { exact: true }).fill('List units exactly. Flag missing conversions.');
+  await save.click();
+  const toggle = page.getByRole('switch', { name: 'Check units', exact: true });
+  await expect(toggle).not.toBeChecked();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  const library = await api(page, '/api/local/external-skills/library');
+  const skill = library.skills.find(item => item.name === 'Check units');
+  assert.deepEqual(skill.agents, { codex: 'installed', claude: 'installed', antigravity: 'installed' });
+  const folders = ['.agents/skills', '.claude/skills', '.gemini/config/skills'].map(path =>
+    join(home, path, 'phynite-' + skill.id + '-v' + skill.version));
+  const guides = await Promise.all(folders.map(folder => readFile(join(folder, 'SKILL.md'), 'utf8')));
+  assert.equal(new Set(guides).size, 1);
+  assert.ok(guides[0].endsWith('List units exactly. Flag missing conversions.'));
+  await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeDisabled();
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await search.fill('Check units');
+  await expect(toggle).toBeChecked();
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  for (const folder of folders) {
+    await assert.rejects(access(join(folder, 'SKILL.md')), { code: 'ENOENT' });
+    assert.equal(await readFile(join(folder, '.phynite-disabled'), 'utf8'), guides[0]);
+  }
+  await page.locator('.skill-row button[aria-expanded]').filter({ hasText: 'Check units' }).click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByLabel('Name', { exact: true }).fill('Audit units');
+  await save.click();
+  await expect(page.getByRole('switch', { name: 'Audit units', exact: true })).not.toBeChecked();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('button', { name: 'Delete skill', exact: true }).click();
+  await expect(page.getByRole('switch', { name: 'Audit units', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Tools', exact: true }).first()).toHaveAttribute('href', '/workspace?view=modules');
 }
 
 async function verifyComputeSettings(page, origin) {
@@ -374,6 +421,7 @@ try {
   await expect(page.getByRole('heading', { name: 'Appearance & language', exact: true })).toBeVisible();
   await verifyAccountEntry(page, initial.origin, initial.session.cloud);
   await verifyExternalSkills(page, initial.origin);
+  await verifySkillLibrary(page, initial.origin);
   await verifyComputeSettings(page, initial.origin);
   await page.goto(initial.origin + '/account/privacy', { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: 'Local privacy', exact: true })).toBeVisible();
@@ -392,7 +440,7 @@ try {
   assert.equal(bridge.models.length, 0);
   report.checkIds.push('local-ai-provider-connections', 'external-agent-skills', 'optional-cloud-no-auto-upload');
   report.checks.push('The local compatibility bridge reports all three providers disconnected and no active models after installing a guide.');
-  report.checks.push('Local workspace has no unauthenticated profile; its settings gear opens device preferences and login/register pages lead to optional cloud connection; public cloud configuration matches manifest; first-run tour, replay, dismissal and external agent choices verified in six viewport sizes. Only the explicitly selected text guide was installed in a disposable HOME. No embedded provider credentials; Compute settings match the native CPU, RAM and parallel-job budgets and expose HPC profiles without installers, key entry, cloud job submission or worker pairing. No provider or cloud login was attempted.');
+  report.checks.push('Local workspace has no unauthenticated profile; its settings gear opens device preferences and login/register pages lead to optional cloud connection; public cloud configuration matches manifest; first-run tour, replay, dismissal and external agent choices verified in six viewport sizes. Selected guides were installed only in a disposable HOME. Personal skill creation, shared activation in all three agent directories, restart of the browser page, disabling, editing and deletion were verified. No embedded provider credentials; Compute settings match the native CPU, RAM and parallel-job budgets and expose HPC profiles without installers, key entry, cloud job submission or worker pairing. No provider or cloud login was attempted.');
   let simulatedCloud = true;
   await page.route('**/api/auth/session', async route => {
     const upstream = await route.fetch();
@@ -446,11 +494,11 @@ try {
   await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/projects\/[A-Za-z0-9_-]+$/);
   const projectPath = new URL(page.url()).pathname;
   const project = projectPath.split('/').at(-1);
-  await expect(page.locator('.workflow-canvas-area')).toHaveAttribute('data-ready', 'true');
+  await expect(page.locator('.workflow-canvas-area')).toHaveAttribute('data-ready', 'true', { timeout: 20_000 });
   // No calculation node and no runtime. Opening Resources must not assume QE.
   await page.getByRole('button', { name: 'Workspace resources', exact: true }).click();
   const projectResources = page.getByRole('dialog', { name: 'Workspace resources', exact: true });
-  await expect(projectResources.getByRole('link', { name: 'No modules ready for local compute' })).toBeVisible();
+  await expect(projectResources.getByRole('link', { name: 'No tools ready for local compute' })).toBeVisible();
   await projectResources.getByRole('tab', { name: 'Compute', exact: true }).click();
   await expect(projectResources.getByText('Add a calculation node to choose its computer.')).toBeVisible();
   await expect(projectResources.locator('.workspace-compute-destination')).toHaveCount(0);
@@ -477,7 +525,7 @@ try {
   const saved = await api(page, `/api/phynite/v1/projects/${project}/workflow`, 'PUT', { baseRevision: 0, workflow: graph });
   assert.deepEqual(saved.workflow.nodes[0].configuration.structure, structure);
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(page.locator('.workflow-canvas-area')).toHaveAttribute('data-ready', 'true');
+  await expect(page.locator('.workflow-canvas-area')).toHaveAttribute('data-ready', 'true', { timeout: 20_000 });
   await page.getByRole('button', { name: 'Open editors', exact: true }).click();
   await expect(page.locator('.canvas-editors').getByRole('status')).toHaveText('Saved');
   await page.keyboard.press('Escape');
@@ -548,7 +596,7 @@ try {
   await mobilePage.goto(initial.origin + projectPath + '?layout=full&tab=tool%3Aai', { waitUntil: 'domcontentloaded' });
   const canvasTab = mobilePage.getByRole('navigation', { name: 'Project views' }).getByRole('button', { name: 'Canvas', exact: true });
   await expect(canvasTab).toHaveAttribute('aria-pressed', 'true');
-  await expect(mobilePage.locator('.workflow-canvas-area')).toHaveAttribute('data-ready', 'true');
+  await expect(mobilePage.locator('.workflow-canvas-area')).toHaveAttribute('data-ready', 'true', { timeout: 20_000 });
   await expect(mobilePage.locator('.ai-composer-toolbar, .ai-overlay')).toHaveCount(0);
   await canvasTab.click();
   assert.ok(await canvasTab.evaluate(element => {

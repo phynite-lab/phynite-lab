@@ -82,7 +82,7 @@ phynite-lab
 Contoh ini menampilkan profil --local. Di Research, setujui komputer ini di phynitelab.com sebelum membuka tur pengenalan dan workspace.
 
 1. Buka Workspace lalu pilih New project. Namai studi berdasarkan pertanyaan atau material, misalnya Silicon ground state.
-2. Buka project. Canvas menghubungkan modul ilmiah; membuka modul menampilkan editornya. Simpan satu studi yang koheren dalam satu project dan beri nama jelas pada varian material.
+2. Buka project. Di Canvas, hubungkan node lalu klik dua kali pada node untuk membuka editornya. Simpan satu studi yang koheren dalam satu project dan beri nama jelas pada varian material.
 3. Login tidak mengunggah proyek, mengaktifkan Cloud Sync, atau memulai pemantauan. Buka Pengaturan → Akun untuk meninjau pilihan pemantauan. Saat Anda keluar, Research terkunci dan pekerjaan tetap tersimpan.
 
 - [Kenali alat dan ikon](<#tools-reference>)
@@ -92,10 +92,10 @@ Contoh ini menampilkan profil --local. Di Research, setujui komputer ini di phyn
 
 ### 3. Siapkan komputer untuk komputasi ilmiah
 
-1. Di Modul, buka Quantum ESPRESSO untuk DFT, LAMMPS untuk dinamika molekuler, atau OVITO untuk analisis trajectory. Periksa paket, platform, dan ruang disk sebelum memasang.
-2. Pilih Pasang runtime. Tunggu verifikasi dan aktivasi, lalu periksa Modul → Runtimes. Pilihan node mengikuti modul yang aktif dan siap. Alur kerja yang sudah ada tetap menyimpan semua node.
-3. Periksa Isolasi LAMMPS manual di Modul → LAMMPS. Jika probe gagal, ikuti petunjuk diagnosis sistem operasi. Biarkan isolasi tetap aktif.
-4. Untuk DFT, instal pustaka SSSP Precision atau Efficiency yang dipilih secara eksplisit di Modul → Quantum ESPRESSO → Pseudopotential DFT, atau sediakan file UPF eksak yang diperlukan input. Untuk MD, pilih force field yang kompatibel dan verifikasi pemetaan elemen, lisensi, serta sumber model.
+1. Di Alat, buka Quantum ESPRESSO untuk DFT, LAMMPS untuk dinamika molekuler, atau OVITO untuk analisis trajectory. Periksa paket, platform, dan ruang disk sebelum memasang.
+2. Pilih Pasang runtime. Tunggu verifikasi dan aktivasi, lalu periksa Alat → Runtimes. Pilihan node mengikuti alat yang aktif dan siap. Alur kerja yang sudah ada tetap menyimpan semua node.
+3. Periksa Isolasi LAMMPS manual di Alat → LAMMPS. Jika probe gagal, ikuti petunjuk diagnosis sistem operasi. Biarkan isolasi tetap aktif.
+4. Untuk DFT, instal pustaka SSSP Precision atau Efficiency yang dipilih secara eksplisit di Alat → Quantum ESPRESSO → Pseudopotential DFT, atau sediakan file UPF eksak yang diperlukan input. Untuk MD, pilih force field yang kompatibel dan verifikasi pemetaan elemen, lisensi, serta sumber model.
 5. Di Pengaturan → Komputasi, tetapkan alokasi CPU, RAM, dan jumlah job paralel yang kecil untuk latihan pertama. Di sini Anda juga bisa mengelola profil kluster HPC. Sisakan ruang bagi sistem operasi dan file sementara. Core lebih banyak tidak menjamin eksekusi lebih cepat.
 
 > Setiap profil dan folder khusus --data-dir memiliki runtime sendiri. Periksa folder aktif sebelum memasang solver. Buka kembali profil yang sesuai tanpa menyalin lingkungan native.
@@ -105,10 +105,10 @@ Contoh ini menampilkan profil --local. Di Research, setujui komputer ini di phyn
 ### 4. Jalankan satu kalkulasi kecil yang dapat diperiksa
 
 1. Impor struktur kecil yang diketahui, periksa spesies, jumlah atom, vektor sel, koordinat, dan satuan, lalu simpan file aslinya. Gunakan tutorial silikon untuk DFT atau argon untuk MD.
-2. Tambahkan modul yang diperlukan dan hubungkan sumbernya. Untuk latihan DFT pertama, gunakan SCF / Total energy; untuk MD, periksa satu tahap Simple pendek sebelum menambahkan rangkaian lebih besar.
+2. Tambahkan node yang diperlukan dan hubungkan sumbernya. Untuk latihan DFT pertama, gunakan SCF / Total energy; untuk MD, periksa satu tahap Simple pendek sebelum menambahkan rangkaian lebih besar.
 3. Periksa input eksak yang dihasilkan, metode, pseudopotensial atau force field, sampling, dan pengaturan output. Preset adalah titik awal, bukan bukti konvergensi ilmiah.
 4. Pilih Your computer lalu Run. Pada Review run, periksa Compute plan dan daftar prasyarat. Selesaikan pemeriksaan runtime, potential, isolasi, input, atau resource yang terblokir sebelum Start run.
-5. Ikuti Run history lalu buka Execution result pada modul. Queued berarti menunggu; Running berarti pekerjaan dimulai; Completed berarti hasil tersimpan tersedia. Buka Execution log dan periksa hasil numerik sebelum menerimanya.
+5. Ikuti Run history lalu buka Execution result pada node. Queued berarti menunggu; Running berarti pekerjaan dimulai; Completed berarti hasil tersimpan tersedia. Buka Execution log dan periksa hasil numerik sebelum menerimanya.
 
 - [Tutorial DFT silikon](<#quickstart-silicon>)
 - [Tutorial MD argon](<#quickstart-md>)
@@ -156,7 +156,7 @@ Diagram konsep: simpan setiap tahap; proses selesai tetap memerlukan pemeriksaan
 3. Impor struktur, bangun sel, atau ambil dari Materials Project. Periksa satuan, vektor kisi, spesies, dan jumlah atom.
 4. Periksa geometri ruang nyata. Tentukan arah periodik untuk tampilan dan tambahkan vakum secara eksplisit bila model slab, kawat, atau molekul membutuhkannya.
 5. Buka Calculate dan tambahkan Total energy atau Structural relaxation. Periksa input, okupansi, pseudopotensial, cutoff, dan mesh k.
-6. Pilih tujuan komputasi. Untuk menjalankan job di Komputer Anda pada aplikasi npm, pasang solver dari Modul. Website hosted memakai worker pribadi terhubung. Phynite Cloud opsional memakai Quanta atau grant pilot serta profil CPU/RAM yang tersedia.
+6. Pilih tujuan komputasi. Untuk menjalankan job di Komputer Anda pada aplikasi npm, pasang solver dari Alat. Website hosted memakai worker pribadi terhubung. Phynite Cloud opsional memakai Quanta atau grant pilot serta profil CPU/RAM yang tersedia.
 7. Jalankan dan ikuti Log. Status Completed tidak otomatis berarti hasil konvergen secara fisik; periksa energi, gaya, konvergensi, dan pesan solver.
 8. Tambahkan kalkulasi band, DOS, fonon, atau transport sesuai kebutuhan. Pilih hasil relaksasi yang kompatibel sebagai sumber struktur bila diperlukan.
 9. Pada hasil yang memiliki data plot, pilih Open in Figure Lab. Figur aktif yang sudah memakai hasil tersebut dibuka kembali, atau data numeriknya diimpor untuk membuat figur.
@@ -267,7 +267,7 @@ Aplikasi lokal dapat menampilkan notifikasi update setelah memeriksa https://reg
 
 1. Selesaikan atau batalkan job aktif lalu hentikan instance.
 2. Jalankan perintah update npm dari instalasi Node yang sama dengan pemilik paket global.
-3. Buka kembali aplikasi dan periksa kesiapan solver di Modul → Runtimes.
+3. Buka kembali aplikasi dan periksa kesiapan solver di Alat → Runtimes.
 4. Jika aplikasi gagal dibuka, jalankan phynite-lab doctor untuk Research atau phynite-lab doctor --local untuk profil offline. Periksa log di folder data yang dipilih. Instalasi ulang mempertahankan kedua profil.
 
 ```text
@@ -301,7 +301,7 @@ phynite-lab --version
 
 ## Compute npm lokal dan worker hosted
 
-Aplikasi npm menjalankan DFT, MD, dan analisis melalui runtime native. Hubungkan komputer ini ke akun Phynite Lab Anda untuk membuka Research atau jalankan phynite-lab --local untuk bekerja offline. Pasang solver di Modul dan atur batas sumber daya di Pengaturan → Komputasi. Worker hosted memiliki alur penyiapan tersendiri.
+Aplikasi npm menjalankan DFT, MD, dan analisis melalui runtime native. Hubungkan komputer ini ke akun Phynite Lab Anda untuk membuka Research atau jalankan phynite-lab --local untuk bekerja offline. Pasang solver di Alat dan atur batas sumber daya di Pengaturan → Komputasi. Pintasan Pengaturan → Alat membuka katalog yang sama di workspace. Worker hosted memiliki alur penyiapan tersendiri.
 
 <a id="docs-local-compute-1"></a>
 
@@ -325,7 +325,7 @@ Gunakan Node.js 22.13 atau lebih baru. Paket menyertakan core native dan tidak m
 
 Untuk profil offline, gunakan phynite-lab --local di port 3000. Ikuti URL yang ditampilkan jika port bawaan terpakai. Profil ini menyimpan proyek lama dan instalasi solver terpisah dari Research.
 
-Periksa platform dan solver yang terpasang di Modul → Runtimes. Buka modul untuk melihat ukuran unduhan dan kebutuhan ruang disk. Unduhan awal memerlukan internet. Setelah runtime dan potensial terpasang, profil --local bisa berjalan offline.
+Periksa platform dan solver yang terpasang di Alat → Runtimes. Buka alat untuk melihat ukuran unduhan dan kebutuhan ruang disk. Unduhan awal memerlukan internet. Setelah runtime dan potensial terpasang, profil --local bisa berjalan offline.
 
 Unduhan memakai versi serta checksum terkunci, staging, dan aktivasi atomik. Pembaruan gagal mempertahankan runtime sebelumnya. Pilih file potensial sesuai lisensi, identitas eksak, checksum, dan pemetaan unsur.
 
@@ -334,7 +334,7 @@ npm install -g phynite-lab
 phynite-lab
 ```
 
-- [Buka Modul](<https://phynitelab.com/workspace?view=modules>)
+- [Buka Alat](<https://phynitelab.com/workspace?view=modules>)
 
 <a id="docs-local-compute-3"></a>
 
@@ -357,9 +357,9 @@ phynite-lab stop
 
 ### Kalkulasi lokal pertama: alur aman paling singkat
 
-1. Jalankan aplikasi. Buka Modul → Quantum ESPRESSO untuk DFT, Modul → LAMMPS untuk dinamika molekuler, atau Modul → OVITO untuk analisis trajectory.
+1. Jalankan aplikasi. Buka Alat → Quantum ESPRESSO untuk DFT, Alat → LAMMPS untuk dinamika molekuler, atau Alat → OVITO untuk analisis trajectory.
 2. Tinjau paket yang dipilih dan kebutuhan ruang disk. Tekan Pasang runtime dan tunggu verifikasi checksum serta aktivasi selesai.
-3. Periksa kesiapan solver di Modul → Runtimes. Periksa hasil probe isolasi di Modul → LAMMPS. LAMMPS manual tetap tidak tersedia bila probe gagal.
+3. Periksa kesiapan solver di Alat → Runtimes. Periksa hasil probe isolasi di Alat → LAMMPS. LAMMPS manual tetap tidak tersedia bila probe gagal.
 4. Instal file pseudopotensial atau potential yang diperlukan unsur terpilih dan catat identitas serta checksum eksaknya.
 5. Pada tinjauan run pilih Komputer Anda, kirim kalkulasi referensi kecil, dan tunggu status akhir.
 6. Baca status antrean dan eksekusi, error solver pertama bila ada, penanda konvergensi, provenance, checksum, dan hasil numerik sebelum memperbesar kalkulasi.
@@ -859,7 +859,7 @@ Selesaikan kalkulasi keadaan dasar kecil sebelum menjalankan studi besar. Tutori
 Diagram konsep: simpan setiap tahap; proses selesai tetap memerlukan pemeriksaan ilmiah.
 
 - Untuk membuka Research, hubungkan komputer ini ke akun Phynite Lab Anda. Untuk proyek offline lama, jalankan phynite-lab --local.
-- Pada aplikasi npm, pasang runtime DFT dari Modul → Quantum ESPRESSO dan pertahankan CLI berjalan. Pada website hosted, hubungkan Komputer Anda melalui worker berpasangan dan pertahankan Docker aktif.
+- Pada aplikasi npm, pasang runtime DFT dari Alat → Quantum ESPRESSO dan pertahankan CLI berjalan. Pada website hosted, hubungkan Komputer Anda melalui worker berpasangan dan pertahankan Docker aktif.
 - Siapkan struktur silikon diamond-cubic dalam CIF, POSCAR, atau format lain yang didukung. Simpan sumber serta parameter kisinya.
 - Gunakan sel primitif dua atom untuk latihan. Sel konvensional delapan atom juga valid secara fisik, tetapi energi total, vektor resiprok, dan biayanya berbeda.
 
@@ -946,9 +946,9 @@ Panel Calculate memisahkan pengaturan DFT, Log eksekusi, dan konfigurasi yang da
 
 ### Menyusun kalkulasi
 
-![Modul ilmiah terhubung pada Canvas](<https://phynitelab.com/docs/guide/workflow-canvas-desktop-light.png>)
+![Node ilmiah terhubung di Canvas](<https://phynitelab.com/docs/guide/workflow-canvas-desktop-light.png>)
 
-Koneksi menjelaskan dependensi. Modul draft bukan run selesai.
+Koneksi menjelaskan dependensi. Node draf masih perlu dijalankan.
 
 1. Pilih struktur lalu buka Calculate / DFT.
 2. Pilih Add calculation dan tugas yang dibutuhkan.
@@ -1155,7 +1155,7 @@ Gunakan sistem argon kecil untuk mempelajari alur struktur, pengaturan, eksekusi
 
 ### Siapkan komputer dan struktur
 
-1. Pada aplikasi npm, buka Modul → LAMMPS untuk MD dan Modul → OVITO untuk analisis. Biarkan CLI berjalan. Research terbuka setelah Anda menyetujui komputer ini di phynitelab.com. Gunakan phynite-lab --local untuk bekerja offline. Website hosted memakai akun yang masuk serta worker pribadi terhubung.
+1. Pada aplikasi npm, buka Alat → LAMMPS untuk MD dan Alat → OVITO untuk analisis. Biarkan CLI berjalan. Research terbuka setelah Anda menyetujui komputer ini di phynitelab.com. Gunakan phynite-lab --local untuk bekerja offline. Website hosted memakai akun yang masuk serta worker pribadi terhubung.
 2. Buka MD Lab dan buat project bernama Ekuilibrasi argon.
 3. Impor atau bangun struktur argon kecil dengan kotak periodik yang sesuai secara fisik. Periksa jumlah atom, identitas unsur, koordinat, ukuran kotak, satuan, dan massa atom. XYZ dengan spesies Ar atau berkas data LAMMPS yang memuat Masses dapat dipakai; dump yang hanya berisi nomor tipe tidak punya massa untuk dinamika.
 4. Simpan berkas struktur asli serta sumbernya. Pengulangan tampilan tidak menambah atom dalam simulasi.
@@ -1207,7 +1207,7 @@ Simulasi LAMMPS mengubah sistem fisik; inspeksi dan analisis trajectory mengukur
 
 ### Prasyarat dan pemetaan sumber
 
-- Buka Modul → LAMMPS untuk simulasi dan Modul → OVITO untuk analisis. Periksa ketersediaan runtime dan isolasi native sebelum mengirim job. MD memakai Your computer pada workflow saat ini.
+- Buka Alat → LAMMPS untuk simulasi dan Alat → OVITO untuk analisis. Periksa ketersediaan runtime dan isolasi native sebelum mengirim job. MD memakai Your computer pada workflow saat ini.
 - Gunakan struktur atau trajectory dengan sel simulasi valid, koordinat diketahui, identitas partikel, dan massa. Dump yang hanya memiliki nomor tipe tidak cukup untuk menyimpulkan elemen atau massa.
 - Petakan setiap tipe partikel sebelum memilih force field. Periksa bahwa aset potential yang diunggah mendukung seluruh elemen, atom style terpilih, dan sistem satuan yang diperlukan.
 - Jeda playback trajectory dan selesaikan analisis frame sebelum mengirim simulasi. Simpan trajectory asli dan sitasi model; pemeriksaan integritas/runtime yang berhasil tidak membuktikan akurasi fisik.
@@ -1220,7 +1220,7 @@ Simulasi LAMMPS mengubah sistem fisik; inspeksi dan analisis trajectory mengukur
 
 Simple adalah workflow Guided pada antarmuka saat ini.
 
-1. Tambahkan modul MD simulation ke project dan hubungkan strukturnya, atau buka Simulation di MD Lab. Add stage memilih resep; buat latihan awal tetap pendek.
+1. Tambahkan node MD simulation ke project dan hubungkan strukturnya, atau buka Simulation di MD Lab. Add stage memilih resep; buat latihan awal tetap pendek.
 2. Buka konfigurasi tahap lalu pilih Simple. Periksa resep, potential, periodic boundary condition, ensemble, timestep, total steps, temperatur, kontrol tekanan bila relevan, dan random seed.
 3. Periksa Output & Trajectory. Thermo interval dan Trajectory interval adalah jumlah langkah; pilih interval yang menghasilkan data berguna selama durasi rencana tanpa penggunaan disk berlebihan.
 4. Pilih Inspect in.lammps. Verifikasi input lengkap yang dihasilkan, pemetaan sumber dan potential, timestep tetap, urutan tahap, dan perintah output. Save to library menyimpan setup yang dapat dipakai ulang; aksi ini tidak menjalankan solver.
@@ -1260,7 +1260,7 @@ Advanced adalah workflow LAMMPS terkelola, bukan shell tanpa batas atau file inp
 Tinjau frame sumber dan parameter analisis sebelum menjalankan.
 
 1. Buka Execution result simulasi selesai dan pilih Inspect trajectory bila trajectory tersimpan tersedia. Alternatifnya, impor trajectory yang diketahui dan pertahankan file aslinya.
-2. Dalam workflow project, hubungkan trajectory ke modul MD analysis. Pilih Analysis: Radial distribution function, Common neighbor analysis, Polyhedral template matching, atau Coordination number.
+2. Dalam workflow project, hubungkan trajectory ke node MD analysis. Pilih Analysis: Radial distribution function, Common neighbor analysis, Polyhedral template matching, atau Coordination number.
 3. Tetapkan cutoff dalam Å bila berlaku, lalu pilih Start frame dan Frame stride. Review run menyertakan sumber serta pengaturan analisis aktual. MD Lab juga menyediakan pipeline modifier; pertahankan urutannya saat membandingkan hasil.
 4. Periksa tabel output, distribusi, klasifikasi struktur, atau artefak analisis tersimpan. Waktu sumber tetap tidak diketahui bila tidak dideklarasikan; nomor frame saja bukan waktu fisik yang berlalu.
 5. Ekspor data numerik asli dan konfigurasi bersama figur. Simpan satuan, pemilihan frame, cutoff, dan identitas potential dalam catatan metode.
@@ -1309,7 +1309,7 @@ Skill phynite-lab berisi panduan teks opsional untuk Codex, Claude Code, atau An
 
 ### Tinjau rencana kalkulasi
 
-Di agen eksternal, tanyakan kepada skill phynite-lab node Canvas apa saja yang dibutuhkan untuk menghitung density of states. Sebutkan modul yang tersedia dan uji konvergensi yang sudah dilakukan.
+Di agen eksternal, tanyakan kepada skill phynite-lab node Canvas apa saja yang dibutuhkan untuk menghitung density of states. Sebutkan alat yang tersedia dan uji konvergensi yang sudah dilakukan.
 
 Bandingkan saran tersebut dengan struktur, satuan input, dan pengaturan solver yang sebenarnya. Periksa target komputasi sebelum menjalankan kalkulasi di Phynite Lab.
 
@@ -1326,6 +1326,17 @@ Pemasangan skill tidak mengonfigurasi MCP, memberi akses ke proyek atau eksekusi
 - Tak tersedia berarti pemasang tidak dapat menggunakan lokasi ini dengan aman. Anda dapat melewati langkah ini dan tetap bekerja secara lokal.
 
 <a id="docs-ai-providers-4"></a>
+
+### Kelola skill ilmu material
+
+1. Buka Pengaturan → Skill. Gunakan pencarian dan filter di pustaka lokal untuk menemukan skill bawaan seperti pemeriksaan konvergensi. Baca petunjuknya sebelum mengaktifkan skill.
+2. Untuk membuat skill pribadi, masukkan nama, deskripsi singkat, dan instruksi. Misalnya, minta agen memeriksa lintasan pengambilan sampel, acuan energi, dan checksum pseudopotensial untuk struktur pita. Jangan sertakan kredensial atau data pribadi.
+3. Skill yang Anda simpan tetap di pustaka lokal. Tiap skill memiliki satu sakelar untuk Codex, Claude Code, dan Antigravity sekaligus. Nyalakan sakelar untuk memasang instruksi yang sama di ketiga folder agen. Langkah ini tidak mengunggah proyek, membuka obrolan, atau menjalankan solver.
+4. Nonaktifkan skill pribadi untuk semua agen dengan sakelar yang sama sebelum mengedit atau menghapusnya. Nyalakan kembali sakelar untuk memasang versi baru. Salinan nonaktif tetap tersimpan di disk setelah penghapusan. Phynite Lab membiarkan berkas yang diubah di luar aplikasi tetap utuh.
+
+- [Skill](<https://phynitelab.com/account/skills>)
+
+<a id="docs-ai-providers-5"></a>
 
 ### Topik terkait
 
@@ -1409,7 +1420,9 @@ Profil baru muncul setelah autentikasi Cloud.
 | Notifikasi | Alert job/runtime lokal dan izin desktop; preferensi pengiriman hosted pada website. |
 | Komputasi | Batas CPU, RAM, job paralel lokal, dan profil kluster HPC. Website hosted mengelola worker dan pengaturan komputasi akun. |
 | Akun | Koneksi komputer, pemantauan, tagihan di web dan keluar dari akun, atau sinkronisasi per proyek pada koneksi Cloud yang mendukungnya. |
-| Agen AI | Pasang, nonaktifkan, atau aktifkan kembali panduan teks untuk setiap agen eksternal. |
+| Alat | Buka katalog di workspace untuk memasang solver dan memeriksa status runtime. |
+| Agen AI | Pasang, nonaktifkan, atau aktifkan kembali panduan Phynite Lab untuk setiap agen eksternal. |
+| Skill | Cari atau buat skill ilmu material, lalu aktifkan atau nonaktifkan tiap skill untuk semua agen sekaligus. |
 | Pemakaian / Penyimpanan | Pengukuran job / arsip project dan inventaris penyimpanan. |
 | Profil / Privasi & sesi | Foto dan identitas riset lokal / pengaturan privasi dan sesi sesuai mode. |
 
@@ -1447,7 +1460,7 @@ Profil offline --local memiliki pengaturan perangkat. Di Research, hubungkan kom
 
 ### Mengatur compute sesuai lokasi eksekusi
 
-Di aplikasi npm lokal, buka Pengaturan → Komputasi untuk mengatur batas CPU, RAM, dan job paralel bagi job baru serta mengelola profil kluster HPC. Pasang solver dari Modul dan periksa Modul → Runtimes sebelum menjalankan job. Komputasi lokal berjalan tanpa Docker atau worker cloud yang dipasangkan.
+Di aplikasi npm lokal, buka Pengaturan → Komputasi untuk mengatur batas CPU, RAM, dan job paralel bagi job baru serta mengelola profil kluster HPC. Pasang solver dari Alat dan periksa Alat → Runtimes sebelum menjalankan job. Komputasi lokal berjalan tanpa Docker atau worker cloud yang dipasangkan.
 
 Kelola API key di Material → Materials Project. Untuk komputasi jarak jauh, buka Komputasi → Phynite Cloud di workspace. Periksa ketersediaan, input job, dan biaya sebelum mengirim job.
 
@@ -1459,7 +1472,7 @@ Pada website hosted, Komputasi mempertahankan default akun per workload, profil 
 
 Di tur pengenalan, pilih Codex, Claude Code, atau Antigravity lalu tekan Pasang pilihan. Panduan teks phynite-lab juga bisa dipasang dari Pengaturan → Agen AI.
 
-Gunakan skill di agen eksternal. Panduan ini tidak memberikan akses ke proyek atau menyiapkan MCP.
+Di Pengaturan → Skill, pilih skill ilmu material tambahan atau buat sendiri. Gunakan skill di agen eksternal. Panduan ini tidak memberikan akses ke proyek atau menyiapkan MCP.
 
 <a id="docs-account-7"></a>
 
@@ -1731,10 +1744,11 @@ Preferensi perangkat terpisah dari pengaturan akun Cloud.
 | Pintasan keyboard | Binding aplikasi yang didukung. | Browser/perangkat ini. |
 | Notifikasi | Alert job/runtime dan izin desktop. | Browser/perangkat ini; delivery hosted mengikuti akun. |
 | Pengaturan → Komputasi | Batas CPU, RAM, dan job paralel serta profil kluster HPC. | Workspace lokal. |
-| Modul | Pasang solver, periksa ketersediaan runtime, dan kelola pseudopotensial. | Workspace lokal. |
+| Alat | Pasang solver, periksa ketersediaan runtime, dan kelola pseudopotensial. | Workspace lokal. |
 | Material → Materials Project | Atur atau uji API key Materials Project. | Penyimpanan kredensial sistem operasi bila tersedia, atau sesi saat ini. |
 | Komputasi → Phynite Cloud | Periksa ketersediaan komputasi jarak jauh dan tinjau transfer job. | Akun Cloud bila tersedia. |
-| Agen AI | Pasang, nonaktifkan, atau aktifkan kembali panduan agen eksternal. | Folder skill lokal yang dipilih. |
+| Agen AI | Pasang, nonaktifkan, atau aktifkan kembali panduan Phynite Lab. | Folder skill lokal yang dipilih. |
+| Skill | Telusuri atau buat skill, lalu aktifkan atau nonaktifkan tiap skill untuk semua agen sekaligus. | Pustaka lokal dan ketiga folder agen. |
 | Akun | Koneksi komputer, pemantauan, tagihan di web, serta sinkronisasi pada koneksi Cloud yang mendukungnya. | Koneksi di komputer ini. |
 | Profil | Foto dan identitas riset. | Workspace lokal di aplikasi npm. |
 | Pemakaian | Job ilmiah yang tercatat. | Catatan eksekusi. |
@@ -1886,9 +1900,9 @@ Gunakan Run history untuk percobaan eksekusi dan pembatalan. Gunakan Research co
 
 Periksa project terpilih dan penyebab pertama yang tercatat; tidak ada output solver yang dibuat-buat.
 
-1. Buka Canvas project. Pilih ikon jam/histori berlabel Run history untuk melihat run, waktu pembuatannya, status percobaan tiap modul, dan error tercatat.
-2. Periksa Execution result pada modul tertentu untuk ringkasan numerik, Execution log, unduhan artefak, dan pratinjau trajectory bila tersedia.
-3. Gunakan Cancel branch untuk cabang modul aktif atau Cancel run untuk workflow aktif. Tunggu status akhir sebelum mengirim ulang; permintaan pembatalan belum berarti proses selesai berhenti.
+1. Buka Canvas project. Pilih ikon jam/histori berlabel Run history untuk melihat run, waktu pembuatannya, status percobaan tiap node, dan error tercatat.
+2. Periksa Execution result pada node tertentu untuk ringkasan numerik, Execution log, unduhan artefak, dan pratinjau trajectory bila tersedia.
+3. Gunakan Cancel branch untuk cabang alur kerja aktif atau Cancel run untuk workflow aktif. Tunggu status akhir sebelum mengirim ulang; permintaan pembatalan belum berarti proses selesai berhenti.
 4. Pilih ikon garis aktivitas berlabel Research context. Refresh research context memuat ulang bukti tercatat untuk project ini.
 
 <a id="docs-research-history-2"></a>
@@ -2377,7 +2391,7 @@ Status Completed berarti proses dan persistence yang diwajibkan selesai; itu bel
 
 | Tahap | Makna | Tempat memeriksa |
 | --- | --- | --- |
-| Sebelum solver dimulai | Setup, runtime, potential, validasi input, isolasi, atau kesiapan worker menolak job. Tidak ada output solver. | Run review, Modul → Runtimes, Pengaturan → Komputasi, phynite-lab doctor, dan log data directory terpilih. |
+| Sebelum solver dimulai | Setup, runtime, potential, validasi input, isolasi, atau kesiapan worker menolak job. Tidak ada output solver. | Run review, Alat → Runtimes, Pengaturan → Komputasi, phynite-lab doctor, dan log data directory terpilih. |
 | Queued | Job menunggu dependency atau worker lokal yang tersedia. | Status job, record dependency, status worker, dan histori notifikasi. |
 | Setelah solver dimulai | Solver atau analisis mengembalikan error atau terinterupsi. | Execution log, error solver pertama yang bermakna, input tersimpan, provenance, dan artefak. |
 | Persistence/upload | Kalkulasi mungkin selesai tetapi penyimpanan atau transfer gagal. | Status hasil, checksum/provenance, inventaris storage, jaringan, dan status transfer Cloud. |
@@ -2390,7 +2404,7 @@ Status Completed berarti proses dan persistence yang diwajibkan selesai; itu bel
 2. Jalankan doctor untuk profil dan folder yang sama. Catat informasi distribusi, port, runtime, dan lokasi data.
 3. Baca log service serta worker terbaru di data directory terpilih.
 4. Jika instance sehat, buka origin loopback yang dicetak dan jangan membuat workspace baru.
-5. Jika aktivasi update atau runtime gagal, pertahankan runtime aktif sebelumnya, perbaiki penyebabnya, lalu coba lagi dari halaman Modul yang sesuai.
+5. Jika aktivasi update atau runtime gagal, pertahankan runtime aktif sebelumnya, perbaiki penyebabnya, lalu coba lagi dari halaman Alat yang sesuai.
 6. Setelah restart, periksa job yang terinterupsi; job lokal tidak dijalankan ulang otomatis.
 
 <a id="docs-troubleshooting-3"></a>
@@ -2469,7 +2483,7 @@ phynite-lab --no-open
 
 ### Runtime dan isolasi
 
-1. Buka Modul → Runtimes dan verifikasi runtime DFT atau MD/analysis yang diminta sudah terinstal, berjalan, dan diperiksa kemampuannya untuk workspace ini.
+1. Buka Alat → Runtimes dan verifikasi runtime DFT atau MD/analysis yang diminta sudah terinstal, berjalan, dan diperiksa kemampuannya untuk workspace ini.
 2. Jika probe sandbox tidak tersedia, ikuti perbaikan sistem operasi yang ditampilkan aplikasi. Jangan mematikan user namespace, melewati bubblewrap, atau mengganti ke runtime yang belum diverifikasi.
 3. Untuk DFT, verifikasi pustaka pseudopotential yang dipilih atau aset UPF eksak beserta checksum. Untuk MD, verifikasi pemetaan elemen, integritas potential, validasi runtime, dan sistem satuan yang dipilih.
 4. Jalankan job referensi kecil setelah Compute plan siap. Pertahankan percobaan gagal dan penyebab pertamanya bila masih gagal.
@@ -2592,7 +2606,7 @@ Ikon mengenali aksi atau workspace, bukan validitas ilmiah. Arahkan pointer ke i
 
 ### Workspace riset
 
-![Alat modul dan navigasi Canvas](<https://phynitelab.com/docs/guide/workflow-canvas-desktop-light.png>)
+![Kontrol node dan navigasi Canvas](<https://phynitelab.com/docs/guide/workflow-canvas-desktop-light.png>)
 
 Gunakan tooltip dan referensi alat untuk mengenali kontrol.
 
@@ -2608,13 +2622,13 @@ Gunakan tooltip dan referensi alat untuk mengenali kontrol.
 
 | Kontrol | Fungsinya |
 | --- | --- |
-| Plus — Tambah node | Cari node berdasarkan nama atau kode dua huruf. Hubungkan port yang kompatibel. Kelola ketersediaan solver di Modul. |
+| Plus — Tambah node | Cari node berdasarkan nama atau kode dua huruf. Hubungkan port yang kompatibel. Kelola ketersediaan solver di Alat. |
 | Panah melengkung — Undo / Redo | Berpindah dalam histori penyuntingan yang didukung; tidak membatalkan job solver yang sudah dijalankan. |
 | Play — Run / Run selected / Run all | Menyiapkan Review run, menyertakan prasyarat sekali, dan memakai ulang hasil tersimpan yang kompatibel. Start run mengonfirmasi rencana yang ditinjau. |
-| Jam — Run history | Menampilkan percobaan workflow, status per modul, error, dan aksi pembatalan yang tersedia. |
+| Jam — Run history | Menampilkan percobaan workflow, status per node, error, dan aksi pembatalan yang tersedia. |
 | Garis aktivitas — Research context | Membuka ledger run project, timeline, dan perbandingan terbaru. |
 
-> Tombol Run nonaktif memerlukan penyelesaian masalah validasi atau setup yang ditampilkan. Menambahkan modul tidak menginstal solver atau menghasilkan hasil ilmiah.
+> Tombol Run nonaktif memerlukan penyelesaian masalah validasi atau setup yang ditampilkan. Menambahkan node tidak menginstal solver atau menghasilkan hasil ilmiah.
 
 <a id="docs-tools-reference-3"></a>
 

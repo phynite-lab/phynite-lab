@@ -11,7 +11,7 @@ export { modifyAiStructure } from './ai-structure-tools.ts';
 /** Same compiler and defaults in the browser and the Python control plane. */
 export function validateDraft(graph: ProjectWorkflow, nodeId: string): string | null {
   const node = graph.nodes.find(node => node.id === nodeId);
-  if (!node || !workflowCalculationTypes[node.kind]) throw new Error('Select a DFT module.');
+  if (!node || !workflowCalculationTypes[node.kind]) throw new Error('Select a DFT node.');
   if (String((node.configuration.draft as { rawInput?: string } | undefined)?.rawInput ?? '').trim() && graph.edges.some(edge => edge.target === node.id && ['extract-frame', 'relax'].includes(graph.nodes.find(item => item.id === edge.source)?.kind ?? ''))) return 'Manual structure cards cannot override a connected frame or relaxation. Use an explicit structure variant.';
   return qeMethodIssue(workflowQeDraft(graph, node), workflowCalculationTypes[node.kind]!);
 }

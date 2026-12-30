@@ -2,7 +2,7 @@
 
 import { SidebarExpand } from './ResearchDestinations';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Blocks, Check, ChevronDown, ChevronRight, CircleCheck, Cpu, Ellipsis, Funnel, Plus, RefreshCw, Search, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, ChevronRight, CircleCheck, Cpu, Ellipsis, FlaskConical, Funnel, Plus, RefreshCw, Search, ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useLocale } from '@/app/locale-provider';
 import { useResearchModules } from '@/app/use-research-modules';
@@ -101,7 +101,7 @@ export function ResearchModules() {
     { title: t('Built in', 'Bawaan'), keys: ['phynite'] },
   ] as const;
   const tabs = [
-    ['browse', t('Browse', 'Jelajahi'), Blocks],
+    ['browse', t('Browse', 'Jelajahi'), FlaskConical],
     ['installed', t('Installed', 'Terpasang'), CircleCheck],
     ['runtimes', 'Runtimes', Cpu],
   ] as const;
@@ -206,7 +206,7 @@ export function ResearchModules() {
       ? <button className="v6-button" onClick={() => open('qe')}>{t('Open QE', 'Buka QE')}</button>
       : <span className="rm-status">{status(id)}</span>;
   };
-  const title = t('Modules', 'Modul');
+  const title = t('Tools', 'Alat');
   const installLabel = t('Available to install', 'Tersedia untuk dipasang');
   const checkLabel = t('Recheck host', 'Periksa ulang komputer');
   const visible = moduleIds.filter(matches);
@@ -225,7 +225,7 @@ export function ResearchModules() {
           <SidebarExpand />
           <h1>{title}</h1>
           {tab !== 'runtimes' && <label className="rm-search"><Search size={14}/><input type="search" ref={search} value={query}
-            aria-label={t('Search modules', 'Cari modul')} placeholder={t('Search modules', 'Cari modul')} onChange={e => setQuery(e.target.value)}
+            aria-label={t('Search tools', 'Cari alat')} placeholder={t('Search tools', 'Cari alat')} onChange={e => setQuery(e.target.value)}
             onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setQuery(''); } }} /></label>}
           <button className="rm-icon" title={checkLabel} aria-label={checkLabel} onClick={refresh}><RefreshCw size={14}/></button>
           <details className="rm-add" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}
@@ -284,8 +284,8 @@ export function ResearchModules() {
         </li>)}</ul>
         <div className="rm-row rm-info"><h2>{t('Information', 'Informasi')}</h2>
           {detail !== 'phynite' && installedModule(detail, state) && <button className="v6-button" onClick={() => {
-            setProblem(setEnabled(detail, disabled.has(detail)) ? '' : t('Could not save the module preference.', 'Preferensi modul gagal disimpan.'));
-          }}>{disabled.has(detail) ? t('Enable module', 'Aktifkan modul') : t('Disable module', 'Nonaktifkan modul')}</button>}
+            setProblem(setEnabled(detail, disabled.has(detail)) ? '' : t('Could not save the tool preference.', 'Preferensi alat gagal disimpan.'));
+          }}>{disabled.has(detail) ? t('Enable tool', 'Aktifkan alat') : t('Disable tool', 'Nonaktifkan alat')}</button>}
         </div>
         <dl>
           <dt>{t('Publisher', 'Penerbit')}</dt><dd>Phynite Lab</dd>
@@ -302,7 +302,7 @@ export function ResearchModules() {
         {runtime && !runtime.error && !installed.length && !installing && !failed && !message &&
           <div className="rm-empty">
             <p role="status">{t('No scientific runtimes installed on this computer.', 'Belum ada runtime ilmiah terpasang di komputer ini.')}</p>
-            <button className="v6-button" onClick={() => selectTab('browse')}>{t('Browse modules', 'Jelajahi modul')}</button>
+            <button className="v6-button" onClick={() => selectTab('browse')}>{t('Browse tools', 'Jelajahi alat')}</button>
           </div>}
         {!!installed.length && <div className="rm-runtime-list">{installed.map(id => <button key={id} id={'rm-' + id} className="rm-row" onClick={() => open(id)}>
           <Mark id={id}/><strong>{titles[id]}</strong><span data-enabled={enabled(id)}>{status(id)}</span><ChevronRight size={14}/>
@@ -325,7 +325,7 @@ export function ResearchModules() {
             })}</div>
           </section>;
         })}
-        {!visible.length && <p role="status">{t('No matching modules.', 'Tidak ada modul yang cocok.')}</p>}
+        {!visible.length && <p role="status">{t('No matching tools.', 'Tidak ada alat yang cocok.')}</p>}
       </>}
     </div>
     <dialog ref={modal} className="rm-review" aria-labelledby="rm-review-title" onCancel={event => { if (posting) event.preventDefault(); }} onClose={() => { setRequest(null); setProblem(''); }}>

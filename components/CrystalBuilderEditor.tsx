@@ -153,8 +153,8 @@ function CrystalBuilderSurface({ structure, onChange, onSave, saveStatus, viewKe
     <LabInspectorSection title={t('Atom colors','Warna atom')} defaultOpen={false}><UiSelect ariaLabel="Atom color property" value={view.color} options={['element','x','y','z','force'].map(value=>({value,label:value}))} onChange={color=>patch({color:color as CrystalColorProperty})}/><UiSelect ariaLabel="Color map" value={view.palette} options={[{value:'viridis',label:'Viridis'},{value:'coolwarm',label:'Cool/warm'}]} onChange={palette=>patch({palette:palette as CrystalColorMap})}/></LabInspectorSection>
   </aside></div>
   {database && <MaterialsProjectBrowser open={databaseOpen} target="structure" databaseName={structure.name} onClose={()=>setDatabaseOpen(false)} onImport={materials=>{
-    if(materials.length!==1)throw new Error(t('Choose one structure for this module.','Pilih satu struktur untuk modul ini.'));
-    if(!apply(crystalDatabaseInput(materials[0])))throw new Error(t('The structure could not be applied to this module. Resolve the Canvas save error first.','Struktur belum dapat diterapkan ke modul ini. Selesaikan kesalahan penyimpanan Kanvas dahulu.'));
+    if(materials.length!==1)throw new Error(t('Choose one structure for this node.','Pilih satu struktur untuk node ini.'));
+    if(!apply(crystalDatabaseInput(materials[0])))throw new Error(t('The structure could not be applied to this node. Resolve the Canvas save error first.','Struktur belum dapat diterapkan ke node ini. Selesaikan kesalahan penyimpanan Kanvas dahulu.'));
     setSelected(null);setPoints([]);patch({modifiers:[]});fitCrystal();
   }}/>}
   </div>;

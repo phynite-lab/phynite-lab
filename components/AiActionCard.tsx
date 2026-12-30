@@ -68,7 +68,7 @@ export function AiActionCard({ action, conversationId, locked, onDecision, onCan
     <div className="ai-action-heading"><strong>{action.title}</strong><p>{action.kind === 'mcp_call' ? t('Tool on this computer · exact arguments below', 'Tool di komputer ini · argumen lengkap di bawah') : action.kind.startsWith('run_') ? t('Compute: Your computer', 'Komputasi: Komputer Anda') : t('Changes in this project', 'Perubahan dalam project ini')}</p></div>
     {!!changes.length && <div className="ai-action-modules">{changes.map((change, index) => {
       const description = aiModuleDescription(change, locale);
-      return <div key={`${change.nodeId}:${index}`}><Layers size={14} /><span>{description.name}{description.kind && description.kind !== description.name && <small>{description.kind}</small>}</span><small>{change.operation === 'add' || change.before == null ? t('Add module', 'Tambah modul') : change.operation === 'remove' || change.after == null ? t('Remove module', 'Hapus modul') : t('Update module', 'Ubah modul')}</small></div>;
+      return <div key={`${change.nodeId}:${index}`}><Layers size={14} /><span>{description.name}{description.kind && description.kind !== description.name && <small>{description.kind}</small>}</span><small>{change.operation === 'add' || change.before == null ? t('Add node', 'Tambah node') : change.operation === 'remove' || change.after == null ? t('Remove node', 'Hapus node') : t('Update node', 'Ubah node')}</small></div>;
     })}</div>}
     <div className="ai-action-sections">
       <Disclosure title={t('Before and after', 'Sebelum dan sesudah')} icon={<GitCompareArrows size={15} />}>

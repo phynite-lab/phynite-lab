@@ -36,7 +36,7 @@ export const guideSections: GuideSection[] = [
         'Add a structure by importing a file, building a cell, or using Materials Project. Check units, lattice vectors, species, and atom count before calculating.',
         'Inspect the real-space structure. Choose periodic directions for the physical model; add vacuum explicitly where an isolated slab, wire, or molecule needs it.',
         'Open Calculate and add a Total energy or Structural relaxation setup. Review the generated inputs, occupation policy, pseudopotentials, cutoffs, and k-point mesh.',
-        'Choose the compute destination. For Your computer in the npm app, install the solver from Modules. The hosted website uses a paired personal worker. Optional Phynite Cloud uses available paid Quanta or pilot grants and a supported CPU/RAM profile.',
+        'Choose the compute destination. For Your computer in the npm app, install the solver from Tools. The hosted website uses a paired personal worker. Optional Phynite Cloud uses available paid Quanta or pilot grants and a supported CPU/RAM profile.',
         'Run the setup and follow its execution log. A completed process is not automatically a converged or scientifically adequate result: inspect energy, convergence, forces, and messages.',
         'Add band structure, DOS, phonon, or transport calculations as required. Use a completed compatible relaxation as a structure source when appropriate.',
         'Choose Open in Figure Lab on a completed plottable run. Its existing figure reopens, or its numerical data creates a new figure automatically.',
@@ -302,8 +302,16 @@ export const guideSections: GuideSection[] = [
               "Computer connection, monitoring, web billing and sign-out, or per-project sync for eligible Cloud connections."
             ],
             [
+              "Tools",
+              "Open the workspace catalog for solver setup and runtime status."
+            ],
+            [
               "AI agents",
-              "Install, disable or re-enable the text guide for each external agent."
+              "Install, disable or re-enable the Phynite Lab guide for each external agent."
+            ],
+            [
+              "Skills",
+              "Find or create materials science skills and turn each one on or off for all agents at once."
             ],
             [
               "Usage / Storage",
@@ -347,7 +355,7 @@ export const guideSections: GuideSection[] = [
       {
         "title": "Configure compute where it runs",
         "paragraphs": [
-          "In the local npm app, Settings → Compute sets CPU, RAM and parallel job limits for new jobs and manages HPC cluster profiles. Install solvers from Modules and check Modules → Runtimes before starting a job. Native local compute works without Docker or a paired cloud worker.",
+          "In the local npm app, Settings → Compute sets CPU, RAM and parallel job limits for new jobs and manages HPC cluster profiles. Install solvers from Tools and check Tools → Runtimes before starting a job. Native local compute works without Docker or a paired cloud worker.",
           "Manage the API key under Materials → Materials Project. For remote compute, open Compute → Phynite Cloud in the workspace and review availability, job inputs and costs before submission.",
           "On the hosted website, Compute retains account defaults for each workload, supported Cloud profiles and estimates, and personal-worker pairing. Save defaults is explicit; Cancel restores saved values. MD stays on personal compute until its Cloud service is available. More cores are not necessarily faster; compare short controlled runs."
         ]
@@ -356,7 +364,7 @@ export const guideSections: GuideSection[] = [
         "title": "Optional skills for external agents",
         "paragraphs": [
           "In the tour, select Codex, Claude Code, or Antigravity and choose Install selected. You can also install the phynite-lab text guide from Settings → AI agents.",
-          "Use the skill in the external agent. The guide grants no project access and does not set up MCP."
+          "In Settings → Skills, choose additional materials science skills or create your own. Use them in the external agent. These guides grant no project access and do not set up MCP."
         ]
       },
       {
@@ -443,12 +451,12 @@ export const guideSections: GuideSection[] = [
     intro: 'Start with the exact state and the most recent message. Repeatedly rerunning a failing input often wastes time without fixing its cause.',
     blocks: [
       { title: 'Local npm run diagnosis', table: { headings: ['Stage', 'What it means', 'Where to look'], rows: [
-        ['Before solver start', 'Setup, runtime, potential, input validation, isolation, or worker readiness rejected the job. No solver output exists.', 'Run review, Modules → Runtimes, Settings → Compute, phynite-lab doctor, and the selected data directory logs.'],
+        ['Before solver start', 'Setup, runtime, potential, input validation, isolation, or worker readiness rejected the job. No solver output exists.', 'Run review, Tools → Runtimes, Settings → Compute, phynite-lab doctor, and the selected data directory logs.'],
         ['Queued', 'The job is waiting for a dependency or available local worker.', 'Job status, dependency record, worker status, and notification history.'],
         ['After solver start', 'The solver or analysis process returned an error or was interrupted.', 'Execution log, first meaningful solver error, saved input, provenance, and retained artifacts.'],
         ['Persistence/upload', 'The calculation may have finished but saving or transfer failed.', 'Result state, checksum/provenance, storage inventory, network, and Cloud transfer status.'],
       ] }, paragraphs: ['A Completed status means the process and required persistence steps finished; it does not establish convergence or scientific validity. Preserve the exact input and failed log before retrying. A new attempt should use an explicit, reviewed change.'] },
-      { title: 'Launcher recovery sequence', steps: ['Run phynite-lab status for Research or phynite-lab status --local for the offline profile. Repeat any custom --data-dir for all commands.', 'Use doctor with the same profile and path. Record the distribution, port, runtime and data-path diagnostics.', 'Read the latest service and worker log in the selected data directory.', 'If the instance is healthy, open the printed loopback origin rather than starting another workspace.', 'If an update or runtime activation failed, keep the previous active runtime, fix the reported cause, and retry from the relevant page in Modules.', 'After a restart, inspect interrupted jobs; local jobs are not automatically rerun.'] },
+      { title: 'Launcher recovery sequence', steps: ['Run phynite-lab status for Research or phynite-lab status --local for the offline profile. Repeat any custom --data-dir for all commands.', 'Use doctor with the same profile and path. Record the distribution, port, runtime and data-path diagnostics.', 'Read the latest service and worker log in the selected data directory.', 'If the instance is healthy, open the printed loopback origin rather than starting another workspace.', 'If an update or runtime activation failed, keep the previous active runtime, fix the reported cause, and retry from the relevant page in Tools.', 'After a restart, inspect interrupted jobs; local jobs are not automatically rerun.'] },
       { title: 'Common problems', table: { headings: ['Problem', 'What to do'], rows: [
         ['Figure opens empty', 'Check that the project has completed plottable data. Open a specific run, retry source loading, or import an original numerical file.'],
         ['Band + DOS is not verified', 'Check geometry/electronic source identity and energy metadata. Do not force unrelated calculations into a verified pair.'],
