@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ExternalLink, ChevronRight } from 'lucide-react';
+import { ArrowUpRight, ExternalLink, ChevronRight } from 'lucide-react';
 import { SettingsRow } from '@/components/SettingsPage';
 import { UiSelect } from '@/components/UiSelect';
 import { localRequest } from '@/lib/local-api';
@@ -116,7 +116,7 @@ export function ResearchMonitor({ accountId, spaces, projects, busy, refreshSpac
   }
   return <>
     <SettingsRow title={state?.machineName ?? t('This computer', 'Komputer ini')} description={
-      <a href="https://research.phynitelab.com/" target="_blank" rel="noopener noreferrer">{t('Open Research', 'Buka Research')} <ExternalLink size={12} aria-hidden="true" /></a>
+      <a href="https://research.phynitelab.com/" target="_blank" rel="noopener noreferrer">{t('Open Research', 'Buka Research')} <ArrowUpRight size={13} aria-hidden="true" /></a>
     }>
       <UiSelect compact ariaLabel={t('Workspace', 'Workspace')} value={selectedSpace}
           options={spaces.map(space => ({ value: space.id, label: space.name }))}

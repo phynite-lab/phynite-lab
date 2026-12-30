@@ -148,7 +148,7 @@ async function visit(page, origin, path) {
   await expect(page.locator('body')).toBeVisible();
   await expect.poll(() => new URL(page.url()).pathname).toBe(path);
   if (path === '/account/compute') await expect(page.getByRole('heading', { name: 'Compute', exact: true })).toBeVisible();
-  if (path === '/account/account') await expect(page.getByRole('heading', { name: 'Phynite Cloud', exact: true })).toBeVisible();
+  if (path === '/account') await expect(page.getByRole('heading', { name: 'Phynite Cloud', exact: true })).toBeVisible();
   if (path === '/workspace') await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeVisible();
 }
 
@@ -172,7 +172,7 @@ async function verifyAccountEntry(page, origin, { research, configured }) {
         await expect(welcome.getByRole('link', { name: link, exact: true })).toHaveAttribute('href', 'https://phynitelab.com/' + link.toLowerCase());
       }
     } else {
-      await expect(page).toHaveURL(origin + '/account/account#cloud');
+      await expect(page).toHaveURL(origin + '/account#cloud');
       await expect(page.getByRole('heading', { name: 'Phynite Cloud', exact: true })).toBeInViewport();
       await expect(page.getByRole('button', { name: 'Open Research workspace', exact: true })).toBeEnabled();
       await expect(page.locator('.local-cloud-login-form')).toHaveCount(0);
@@ -455,7 +455,10 @@ try {
       await page.evaluate(() => window.dispatchEvent(new Event('phynite:session-change')));
     }
     await page.locator('.lab-account-toggle:visible').first().click();
-    await expect(page.getByRole('menuitem', { name: 'AI agents', exact: true })).toHaveAttribute('href', '/account/ai-agents');
+    await expect(page.getByRole('menuitem', { name: 'Settings', exact: true })).toHaveAttribute('href', '/account');
+    await expect(page.locator('.lab-account-popover [role=menuitem]')).toHaveText([
+      'Settings', 'Theme', 'Talk to us', 'Sign out of Phynite Cloud',
+    ]);
     const themes = page.getByRole('menuitem', { name: 'Theme', exact: true });
     await themes.focus();
     await themes.press('ArrowRight');
@@ -480,7 +483,7 @@ try {
   await expect(page.locator('.research-app-shell[data-settings="true"]')).toBeVisible();
   await expect(page.locator('.studio-mobile-header')).toHaveCount(0);
   await page.screenshot({ path: join(output, 'desktop-local.png'), fullPage: true });
-  await visit(page, initial.origin, '/account/account');
+  await visit(page, initial.origin, '/account');
   await page.locator('section.settings-section').filter({ has: page.getByRole('heading', { name: 'Phynite Cloud', exact: true }) }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: join(output, 'desktop-connections.png') });
   await visit(page, initial.origin, '/workspace');
@@ -586,7 +589,7 @@ try {
       await expect(mobilePage.getByRole('link', { name: 'Compute', exact: true })).toBeVisible();
       await mobilePage.keyboard.press('Escape');
       await expect(mobilePage.locator('.research-navigation')).toBeHidden();
-      await visit(mobilePage, initial.origin, '/account/account');
+      await visit(mobilePage, initial.origin, '/account');
       await mobilePage.locator('section.settings-section').filter({ has: mobilePage.getByRole('heading', { name: 'Phynite Cloud', exact: true }) }).scrollIntoViewIfNeeded();
       assert.ok(await mobilePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'Account settings must fit a mobile viewport.');
       await mobilePage.screenshot({ path: join(output, 'mobile-connections.png') });

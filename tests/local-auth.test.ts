@@ -166,6 +166,23 @@ test('Materials Project settings reject foreign origins, hidden endpoints and ho
   assert.equal(calls, 0);
 });
 
+test('the Research photo stays on the authenticated local proxy and cannot be cached', async t => {
+  fixture(t);
+  const photo = { userId: 'owner', photo: 'data:image/png;base64,iVBORw0KGgo=' };
+  t.mock.method(globalThis, 'fetch', async (input: string, init: RequestInit) => {
+    assert.equal(input, 'http://127.0.0.1:49125/__local/cloud/photo');
+    assert.equal(init.method, 'GET');
+    assert.equal(new Headers(init.headers).get('authorization'), 'Bearer fixture-local-service');
+    return Response.json(photo);
+  });
+  const response = await localRoute.GET(new NextRequest('http://127.0.0.1:3000/api/local/cloud/photo'), {
+    params: Promise.resolve({ path: ['cloud', 'photo'] }),
+  });
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal(response.headers.has('set-cookie'), false);
+  assert.deepEqual(await response.json(), photo);
+});
+
 test('Google handoff and reviewed sync mutations stay on the loopback transport without a hosted cookie', async t => {
   fixture(t);
   const attempts = [

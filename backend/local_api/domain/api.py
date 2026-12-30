@@ -31,6 +31,17 @@ CLOUD_BACKEND = 'CLOUD_EC2'
 PAID_BACKEND = 'CLOUD_PAID_EC2'
 PILOT_FLEET_BACKEND = 'CLOUD_PILOT_EC2'
 
+def _profile_name_source(payload: dict[str, Any], current: dict[str, Any] | None) -> dict[str, str]:
+    # Never promote the display name stored by an older client to an explicit
+    # Research nickname. Metadata-only edits leave the existing choice intact.
+    if 'displayNameSource' not in payload:
+        return {'displayNameSource': 'google'} if 'displayName' in payload and current and 'displayNameSource' in current else {}
+    source = payload['displayNameSource']
+    if 'displayName' not in payload or source not in ('google', 'custom'):
+        raise ApiError(400, 'Supply displayName and a valid displayNameSource together.', 'INVALID_PROFILE')
+    return {'displayNameSource': source}
+
+
 def normalize_execution_affinity(value: Any) -> dict[str, str] | None:
     """Bind scheduler work to the matching owner-paired allocation."""
     if value is None:
@@ -1822,6 +1833,7 @@ class PhyniteApi:
         timestamp = utc_now()
         values = {'version': 1, 'displayName': clean_text(payload.get('displayName', ''), 'Display name', minimum=1, maximum=100), 'institution': clean_text(payload.get('institution', ''), 'Institution', maximum=160), 'role': role, 'researchArea': clean_text(payload.get('researchArea', ''), 'Research area', maximum=240), 'workspaceTheme': workspace_theme, **({'avatarDataUrl': validate_avatar(payload['avatarDataUrl'])} if 'avatarDataUrl' in payload else {}), 'updatedAt': timestamp}
         current = self.services.get_item(user_id, 'PROFILE', 'primary')
+        values.update(_profile_name_source(payload, current))
         if current:
             item = self.services.update_item(user_id, 'PROFILE', 'primary', values)
         else:
@@ -1831,13 +1843,15 @@ class PhyniteApi:
 
     def patch_profile(self, user_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         text_fields = {'displayName': ('Display name', 1, 100), 'institution': ('Institution', 0, 160), 'role': ('Role', 1, 40), 'researchArea': ('Research area', 0, 240)}
-        allowed = {*text_fields, 'workspaceTheme', 'avatarDataUrl'}
+        allowed = {*text_fields, 'displayNameSource', 'workspaceTheme', 'avatarDataUrl'}
         if not payload or set(payload) - allowed:
-            raise ApiError(400, 'Supply only the profile fields you want to change: displayName, institution, role, researchArea, workspaceTheme, or avatarDataUrl.', 'INVALID_PROFILE')
+            raise ApiError(400, 'Supply only the profile fields you want to change: displayName, displayNameSource, institution, role, researchArea, workspaceTheme, or avatarDataUrl.', 'INVALID_PROFILE')
         current = self.services.get_item(user_id, 'PROFILE', 'primary')
+        name_source = _profile_name_source(payload, current)
         if not current and 'displayName' not in payload:
             raise ApiError(409, 'Create your research profile with a display name before saving these preferences.', 'PROFILE_INITIALIZATION_REQUIRED')
         values = {field: clean_text(payload[field], label, minimum=minimum, maximum=maximum) for field, (label, minimum, maximum) in text_fields.items() if field in payload}
+        values.update(name_source)
         if 'role' in values and values['role'] not in {'Researcher', 'Student', 'Industrial R&D', 'Educator', 'Other'}:
             raise ApiError(400, 'Role is not supported.', 'INVALID_PROFILE')
         if 'workspaceTheme' in payload:

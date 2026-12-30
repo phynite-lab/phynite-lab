@@ -211,7 +211,11 @@ canvas remains available when the creator is offline. Cursors and presence
 are temporary. Node labels, parameters, inputs, files and results stay on the
 originating computer. Team projects require the Research canvas service.
 
-### Workspace in 0.1.37
+### Workspace in 0.1.38
+
+Open **Settings → Account** to manage your profile and connection. Choose
+**Edit** beside **Research details** to change the name shown on this computer.
+Your Google name is the initial value. See the [release notes](docs/releases/0.1.38.md).
 
 Open a project on Canvas, inspect saved structures in **Materials**, check
 runtime readiness in **Tools** and follow jobs in **Runs** and **Compute**.

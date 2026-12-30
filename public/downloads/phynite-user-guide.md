@@ -20,11 +20,11 @@ This guide describes the implemented interface. Use it alongside solver document
 - [MD workflows: Simple, Advanced, and trajectory analysis](#md-workflows)
 - [Use Phynite Lab with an external AI agent](#ai-providers)
 - [Phynite Cloud, Cloud Sync, and online compute](#cloud-sync)
-- [Settings, accounts, profile, and usage](#account)
+- [Settings, account and usage](#account)
 - [Autosave, storage, and multiple devices](#saving)
 - [Manage plans, billing, and resource usage](#billing)
 - [Storage, export, backup, and large QE state](#storage-backup)
-- [Settings, preferences, profile, and usage](#settings-reference)
+- [Settings, preferences, account and usage](#settings-reference)
 - [Appearance, language, and accessibility](#language)
 - [Open and interpret calculation results](#results)
 - [Run history, research context, and evidence](#research-history)
@@ -174,7 +174,7 @@ Concept diagram: preserve each stage; a completed process still needs scientific
 | DFT Lab / Calculate | Configure calculations, select dependencies, run, and inspect execution. |
 | Figure Lab | Reuse numerical data, compare results, style and export publication figures. |
 | Settings | Separate appearance, notifications, keyboard, compute, Account, Usage, and Storage pages. |
-| Billing | Cloud purchases and invoices on the Phynite website; local mode opens the hosted site. |
+| Billing | Open Settings → Account → Billing to see your Quanta balance and storage in Research. |
 
 <a id="docs-workflow-3"></a>
 
@@ -210,7 +210,7 @@ This example shows the --local profile. In Research, approve this computer at ph
 
 The local launcher opens the workspace on your computer.
 
-This guide covers phynite-lab@0.1.37. Node.js version >=22.13.0 is required. npm installs the launcher and the matching optional native application package for the host OS and CPU.
+This guide covers phynite-lab@0.1.38. Node.js version >=22.13.0 is required. npm installs the launcher and the matching optional native application package for the host OS and CPU.
 
 Keep npm optional dependencies enabled. If a package manager was configured with --omit=optional or the selected platform package was removed, the launcher reports a missing runtime instead of silently using a development fixture.
 
@@ -250,7 +250,7 @@ status reports the healthy instance for that data directory. stop asks the insta
 
 For the offline profile, add --local to each command, for example phynite-lab status --local. Repeat the same --data-dir when using a custom path. Use an empty directory for a new Research profile. A Research directory cannot be opened with --local.
 
-To enable optional monitoring, open Settings → Account → Live monitoring in Research. Choose the destination and projects. Review the metadata and confirm your selection. Installing a skill does not start monitoring.
+To enable monitoring, open Settings → Account in the app. Choose the destination and projects. Review the metadata and confirm your selection. Installing a skill does not start monitoring.
 
 ```text
 phynite-lab status
@@ -1374,27 +1374,26 @@ Signing in to Research keeps project sync off.
 
 Sync queues and account mappings belong to the signed-in Cloud account. Switching accounts does not continue uploads created by another account.
 
-Cloud quota, artifact retention, Trash, and the hosted Free allowance are separate from local disk space. Billing and plan changes are available on the hosted website; a purchase does not start a job automatically.
+Open Settings → Account → Billing to review your Quanta balance and storage in Research. Cloud quotas and retention are separate from local disk space. A purchase does not start a job automatically.
 
 MD Cloud is unavailable until a supported service is shown in the current catalog. Do not infer availability from a local MD runtime.
 
-- [Cloud account settings](<https://phynitelab.com/account/account>)
+- [Account settings](<https://phynitelab.com/account>)
 - [Usage and quota](<https://phynitelab.com/account/usage>)
-- [Hosted billing](<https://phynitelab.com/billing>)
 
 <a id="docs-cloud-sync-4"></a>
 
 ### Related topics
 
 - [Autosave, storage, and multiple devices](<#saving>)
-- [Settings, accounts, profile, and usage](<#account>)
+- [Settings, account and usage](<#account>)
 - [Manage plans, billing, and resource usage](<#billing>)
 
 <a id="account"></a>
 
-## Settings, accounts, profile, and usage
+## Settings, account and usage
 
-Settings separates browser preferences, scientific compute and account controls. Usage is based on actual execution records; missing measurements are never invented.
+Manage your research details and connected computer under Account. Usage shows measurements from recorded jobs.
 
 <a id="docs-account-1"></a>
 
@@ -1410,12 +1409,12 @@ A profile appears only after Cloud authentication.
 | Keyboard shortcuts | Supported application bindings, stored in this browser. |
 | Notifications | Local job/runtime alerts and desktop permission; hosted delivery preferences on the website. |
 | Compute | Local CPU, RAM, parallel jobs and HPC cluster profiles. The hosted website manages worker and compute defaults. |
-| Account | Computer connection, monitoring, web billing and sign-out, or per-project sync for eligible Cloud connections. |
+| Account | Your name, photo and research details, plus monitoring, billing and sign-out on this computer. |
 | Tools | Open the workspace catalog for solver setup and runtime status. |
 | AI agents | Install, disable or re-enable the Phynite Lab guide for each external agent. |
 | Skills | Find or create materials science skills and turn each one on or off for all agents at once. |
 | Usage / Storage | Recorded job measurements / project archives and storage inventory. |
-| Profile / Privacy & session | Local photo and research identity / privacy and session controls for this mode. |
+| Privacy & session | Review local privacy and session information. |
 
 <a id="docs-account-2"></a>
 
@@ -1423,17 +1422,18 @@ A profile appears only after Cloud authentication.
 
 Settings has one category sidebar and search. On mobile, open the navigation drawer and press Escape or tap the backdrop to dismiss it. The account menu supports keyboard navigation. Legacy Local runtime & cloud bookmarks redirect to the appropriate category instead of opening another settings shell.
 
-The offline --local profile has device settings. In Research, connect this computer to your Phynite Lab account to open your workspace and edit your profile. Signing out locks Research while preserving projects.
+Choose Settings in the account menu to open Account. The separate --local workspace also has device settings when you work offline.
 
 <a id="docs-account-3"></a>
 
-### Edit a connected research profile
+### Manage your name, photo and research details
 
-1. Launch phynite-lab, connect to your Phynite Lab account and open Settings → Profile.
-2. Enter your display name, institution, role and research area.
-3. Choose a JPG, PNG, or WebP photo up to 20 MB. Crop, zoom, and rotate it; the browser saves a compressed 256-pixel image.
-4. Review the preview and choose Save profile. Removing a photo applies after saving. Unsaved account drafts require a decision before navigation.
-5. Use Appearance & language for device appearance. Those choices apply immediately and do not become cloud account defaults.
+1. Open Settings → Account and choose Edit next to Research details.
+2. Display name starts with your Google name. Type the name you want to use in the app.
+3. You can also edit your institution, role and research area. Choose Save changes. These edits stay on this computer and leave your Google and Research accounts unchanged.
+4. Your account menu and Personal workspace share the same photo. If you have not set a photo in Research, the app uses your Google photo or your initials.
+5. On desktop, choose Change photo to open Research in your browser. Update the photo there, then return to the app.
+6. On the same Account page, you can manage monitoring, open Billing or choose Sign out.
 
 <a id="docs-account-4"></a>
 
@@ -1442,7 +1442,7 @@ The offline --local profile has device settings. In Research, connect this compu
 1. Run phynite-lab and choose Connect to Phynite Lab. Keep the local tab open. If the browser does not open a new tab, choose Open verification page.
 2. On phynitelab.com, sign in with Google in the browser if prompted. Enter the code from the local app within five minutes and approve this computer with your Phynite Lab account. If you need to finish account setup, do so and start the connection again in the app.
 3. On first use, follow the tour or skip it. Signing in alone does not upload projects, enable Cloud Sync or share run status.
-4. For optional monitoring, choose the workspace and projects under Settings → Account → Live monitoring. Review and confirm the selection.
+4. To enable monitoring, open Settings → Account and select a workspace and projects. Review the shared information before confirming.
 5. Sign out to lock Research and pause reporting. To reopen it, choose Reconnect to Phynite Lab when prompted and approve this computer with the same Phynite Lab account.
 
 > Keep device codes private. Open previous offline projects with phynite-lab --local.
@@ -1496,9 +1496,9 @@ Storage contains native project archive export/import. Keep original structures,
 
 ### Optional Cloud and website billing
 
-Account connects or disconnects Phynite Cloud. Login preserves local identity and does not upload projects. Enable Cloud Sync per project only after reviewing transfer scope; cloud compute has a separate input-transfer review and does not enable sync. Logout keeps local data and stops sync.
+If your connection supports Cloud Sync, review the transfer details for each project before enabling it. Cloud compute has a separate review for job inputs. Signing out stops sync and keeps local data.
 
-Billing in local mode opens https://phynitelab.com/billing. Cloud access, price, quota, and capacity come from the current hosted catalog and account. A purchase never starts a job automatically. MD Cloud remains unavailable until its service is supported.
+In the app, open Settings → Account → Billing to review your balance and storage in Research. Check current prices and available capacity there. A purchase never starts a job automatically.
 
 > Local execution uses your hardware, electricity, and disk. Once runtimes and required potentials are installed, local science can run offline. Optional Cloud, external data lookup, and new downloads require their respective connections.
 
@@ -1597,7 +1597,7 @@ There is no required Save revision button. Ctrl/Cmd+S is an optional explicit hi
 
 ### Related topics
 
-- [Settings, accounts, profile, and usage](<#account>)
+- [Settings, account and usage](<#account>)
 - [Manage plans, billing, and resource usage](<#billing>)
 - [Phynite Cloud, Cloud Sync, and online compute](<#cloud-sync>)
 
@@ -1658,7 +1658,7 @@ Early-access accounts can use the Cloud workflows available in the current catal
 ### Related topics
 
 - [Autosave, storage, and multiple devices](<#saving>)
-- [Settings, accounts, profile, and usage](<#account>)
+- [Settings, account and usage](<#account>)
 - [Phynite Cloud, Cloud Sync, and online compute](<#cloud-sync>)
 
 <a id="storage-backup"></a>
@@ -1717,7 +1717,7 @@ Export important projects and verify a separate backup.
 
 <a id="settings-reference"></a>
 
-## Settings, preferences, profile, and usage
+## Settings, preferences, account and usage
 
 Settings separates device preferences, scientific compute, Cloud account state, usage, storage, and privacy.
 
@@ -1740,8 +1740,7 @@ Device preferences are separate from Cloud account settings.
 | Compute → Phynite Cloud | Check remote compute availability and review job transfers. | Cloud account, when available. |
 | AI agents | Install, disable or re-enable the Phynite Lab guide. | Selected local skill folders. |
 | Skills | Browse or create skills and turn each one on or off for all agents at once. | Local library and all three agent folders. |
-| Account | Computer connection, monitoring, web billing and sync on eligible Cloud connections. | Connection on this computer. |
-| Profile | Photo and research identity. | Local workspace in the npm app. |
+| Account | Name, photo, research details, monitoring, billing and sign-out. | Research manages the photo. Your display name and research details stay on this computer. |
 | Usage | Recorded scientific jobs. | Execution records. |
 | Storage / Privacy | Project inventory, archives, session, and local data boundaries. | Local workspace and browser. |
 
@@ -1757,9 +1756,15 @@ Keyboard changes apply only to supported application bindings in the current bro
 
 <a id="docs-settings-reference-3"></a>
 
-### Profile and login visibility
+### Your account on this computer
 
-Connecting this computer to your Phynite Lab account unlocks your Research workspace and profile. Signing out locks Research and keeps its projects. The separate --local workspace opens without an account.
+Open Settings → Account and choose Edit next to Research details. Display name starts with your Google name. Type the name you want to use in the app.
+
+You can also edit your institution, role and research area. Choose Save changes. These edits stay on this computer and leave your Google and Research accounts unchanged.
+
+On desktop, choose Change photo to open Research and update the photo shared by your account menu and Personal workspace.
+
+On the same page, manage monitoring, open Billing or choose Sign out. Signing out locks Research and keeps your projects. The separate --local workspace opens without an account.
 
 Manage any external agent account in the agent itself.
 
@@ -1828,7 +1833,7 @@ English documentation uses /guide/topic and Indonesian documentation /id/guide/t
 
 ### Related topics
 
-- [Settings, preferences, profile, and usage](<#settings-reference>)
+- [Settings, preferences, account and usage](<#settings-reference>)
 
 <a id="results"></a>
 
@@ -2491,7 +2496,7 @@ phynite-lab --no-open
 
 ### Release identity, license, and update verification
 
-The documentation release metadata currently resolves phynite-lab@0.1.37. The first command reports your installed launcher; the second reads npm registry metadata. A newer registry version does not update an already running process.
+The documentation release metadata currently resolves phynite-lab@0.1.38. The first command reports your installed launcher; the second reads npm registry metadata. A newer registry version does not update an already running process.
 
 Open Source code and license in the app for its corresponding source. A published distribution records its exact public source commit and source archive; release assets provide package checksums and qualification evidence. Phynite-owned local code is AGPL-3.0-only; third-party solvers and potential files retain their own licenses.
 

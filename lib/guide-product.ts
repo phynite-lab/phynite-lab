@@ -23,7 +23,7 @@ export const productGuideSections: GuideSection[] = [
         'The default command starts the service in the foreground. --no-open prints the loopback URL without opening a browser. --port requests a port; if it is already used, the launcher selects an available loopback port and reports the actual origin. --data-dir gives each workspace its own database, projects, runtimes, and logs.',
         'status reports the healthy instance for that data directory. stop asks the instance owned by that workspace to shut down cleanly. doctor checks distribution identity, service readiness, data paths, and startup diagnostics. Launching the same workspace again reuses its healthy instance instead of starting a duplicate.',
         'For the offline profile, add --local to each command, for example phynite-lab status --local. Repeat the same --data-dir when using a custom path. Use an empty directory for a new Research profile. A Research directory cannot be opened with --local.',
-        'To enable optional monitoring, open Settings → Account → Live monitoring in Research. Choose the destination and projects. Review the metadata and confirm your selection. Installing a skill does not start monitoring.',
+        'To enable monitoring, open Settings → Account in the app. Choose the destination and projects. Review the metadata and confirm your selection. Installing a skill does not start monitoring.',
       ] },
       { title: 'Update without losing projects', code: 'npm install -g phynite-lab@latest\nphynite-lab --version', steps: [
         'Finish or cancel active jobs and stop the current instance.',
@@ -91,9 +91,9 @@ export const productGuideSections: GuideSection[] = [
       ] },
       { title: 'Account boundaries and billing', paragraphs: [
         'Sync queues and account mappings belong to the signed-in Cloud account. Switching accounts does not continue uploads created by another account.',
-        'Cloud quota, artifact retention, Trash, and the hosted Free allowance are separate from local disk space. Billing and plan changes are available on the hosted website; a purchase does not start a job automatically.',
+        'Open Settings → Account → Billing to review your Quanta balance and storage in Research. Cloud quotas and retention are separate from local disk space. A purchase does not start a job automatically.',
         'MD Cloud is unavailable until a supported service is shown in the current catalog. Do not infer availability from a local MD runtime.',
-      ], links: [{ label: 'Cloud account settings', href: '/account/account' }, { label: 'Usage and quota', href: '/account/usage' }, { label: 'Hosted billing', href: '/billing' }] },
+      ], links: [{ label: 'Account settings', href: '/account' }, { label: 'Usage and quota', href: '/account/usage' }] },
     ],
   },
   {
@@ -119,7 +119,7 @@ export const productGuideSections: GuideSection[] = [
     ],
   },
   {
-    id: 'settings-reference', group: 'Settings & preferences', title: 'Settings, preferences, profile, and usage',
+    id: 'settings-reference', group: 'Settings & preferences', title: 'Settings, preferences, account and usage',
     intro: 'Settings separates device preferences, scientific compute, Cloud account state, usage, storage, and privacy.',
     blocks: [
       { title: 'Choose the right page', visuals: [{ kind: 'screenshot', src: '/docs/guide/appearance-settings-desktop-dark.png', alt: 'Appearance settings page', caption: 'Settings are separated into focused pages for device and account controls.' }], table: { headings: ['Page', 'Purpose', 'Where it is stored'], rows: [
@@ -132,8 +132,7 @@ export const productGuideSections: GuideSection[] = [
         ['Compute → Phynite Cloud', 'Check remote compute availability and review job transfers.', 'Cloud account, when available.'],
         ['AI agents', 'Install, disable or re-enable the Phynite Lab guide.', 'Selected local skill folders.'],
         ['Skills', 'Browse or create skills and turn each one on or off for all agents at once.', 'Local library and all three agent folders.'],
-        ['Account', 'Computer connection, monitoring, web billing and sync on eligible Cloud connections.', 'Connection on this computer.'],
-        ['Profile', 'Photo and research identity.', 'Local workspace in the npm app.'],
+        ['Account', 'Name, photo, research details, monitoring, billing and sign-out.', 'Research manages the photo. Your display name and research details stay on this computer.'],
         ['Usage', 'Recorded scientific jobs.', 'Execution records.'],
         ['Storage / Privacy', 'Project inventory, archives, session, and local data boundaries.', 'Local workspace and browser.'],
       ] } },
@@ -142,8 +141,11 @@ export const productGuideSections: GuideSection[] = [
         'Notification preferences control local job/runtime alerts and browser permission. They do not create a Cloud session or upload project data.',
         'Keyboard changes apply only to supported application bindings in the current browser. Native browser and operating-system shortcuts may still take precedence.',
       ] },
-      { title: 'Profile and login visibility', paragraphs: [
-        'Connecting this computer to your Phynite Lab account unlocks your Research workspace and profile. Signing out locks Research and keeps its projects. The separate --local workspace opens without an account.',
+      { title: 'Your account on this computer', paragraphs: [
+        'Open Settings → Account and choose Edit next to Research details. Display name starts with your Google name. Type the name you want to use in the app.',
+        'You can also edit your institution, role and research area. Choose Save changes. These edits stay on this computer and leave your Google and Research accounts unchanged.',
+        'On desktop, choose Change photo to open Research and update the photo shared by your account menu and Personal workspace.',
+        'On the same page, manage monitoring, open Billing or choose Sign out. Signing out locks Research and keeps your projects. The separate --local workspace opens without an account.',
         'Manage any external agent account in the agent itself.',
       ] },
     ],

@@ -13,7 +13,7 @@ import { useResearchShell } from './ResearchShellContext';
 
 export function WorkspaceSwitch() {
   const { session } = useSession();
-  const { settings } = useAccountSettings(session?.user.email ?? '', session?.user.id);
+  const { settings, photo } = useAccountSettings(session);
   const { t } = useLocale();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -44,14 +44,14 @@ export function WorkspaceSwitch() {
     if (open && event.key === 'Escape') { event.stopPropagation(); setOpen(false); trigger.current?.focus(); }
   }}>
     <button type="button" ref={trigger} aria-expanded={open} onClick={() => setOpen(!open)}>
-      {team ? <UsersRound size={15} /> : research ? <ProfileAvatar photo={settings.avatarDataUrl} name={settings.displayName || session?.cloud?.account || label} /> : <Monitor size={14} />}
+      {team ? <UsersRound size={15} /> : research ? <ProfileAvatar photo={photo} name={settings.displayName} /> : <Monitor size={14} />}
       <span>{team?.name ?? label}</span><ChevronDown size={14} />
     </button>
     {open && <div className="v6-switch-menu">
       {account ? <>
         {[{ id: 'personal', name: label }, ...spaces].map(space => <button key={space.id} type="button"
           aria-pressed={space.id === selected} onClick={() => choose(space.id)}>
-          {space.id === 'personal' ? <ProfileAvatar photo={settings.avatarDataUrl} name={settings.displayName || session?.cloud?.account || label} /> : <UsersRound size={15} />}
+          {space.id === 'personal' ? <ProfileAvatar photo={photo} name={settings.displayName} /> : <UsersRound size={15} />}
           <span>{space.name}</span>{space.id === selected && <Check size={14}/>}
         </button>)}
         <button type="button" aria-disabled={renewing} onClick={() => {
@@ -60,7 +60,7 @@ export function WorkspaceSwitch() {
           void refresh(true).finally(() => setRenewing(false));
         }}><RefreshCw size={14}/><span>{renewing ? t('Refreshing…', 'Memperbarui…') : failed ? t('Retry access', 'Coba lagi') : t('Refresh access', 'Perbarui akses')}</span></button>
       </> : <div>{label}<Check size={14}/></div>}
-      <Link href="/account/account#cloud" onClick={() => setOpen(false)}>{research ? t('Manage monitoring', 'Kelola pemantauan') : t('Open Research workspace', 'Buka workspace Research')}</Link>
+      <Link href={research ? '/account#monitoring' : '/account#cloud'} onClick={() => setOpen(false)}>{research ? t('Manage monitoring', 'Kelola pemantauan') : t('Open Research workspace', 'Buka workspace Research')}</Link>
       {research && <a href="https://research.phynitelab.com/" target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}>{t('Team workspaces', 'Workspace tim')}</a>}
     </div>}
   </div>;

@@ -1,8 +1,10 @@
-/* Hallmark · scope: app · genre: modern-minimal · theme: Phynite Lab · signature: Research profile row · v2.0.0 */
+/* Hallmark · scope: app · genre: modern-minimal · theme: Phynite Lab · signature: shared account identity · v2.0.0 */
+/* Keep the signed-in identity visible while the research fields open in place. */
 /* waive 39b: The desktop buttons follow the 24px Research controls and use 44px touch targets. */
 /* waive 72: The instructions are inside a native disclosure that sizes to its contents when open. */
 /* Keep each setting in one place. Show file paths and editing controls only on demand. */
 .settings-page--identity .settings-group-content { display:flex; align-items:center; color:var(--v6-muted); }
+.research-v6 .settings-page--identity .settings-row-copy p { color:var(--v6-muted); }
 .settings-page--identity .settings-row-copy a { display:inline-flex; align-items:center; gap:4px; }
 .settings-page--identity .settings-row-control { flex:0 0 auto; max-width:46%; }
 .settings-page--identity .settings-row-control .ui-select { width:180px; max-width:100%; }
@@ -13,7 +15,9 @@
   display:flex; align-items:center; justify-content:space-between; gap:12px; min-width:0; padding:8px 16px; min-height:50px;
 }
 .identity-photo { flex-wrap:wrap; padding-block:12px; }
-.identity-photo .lab-avatar { width:54px; height:54px; font-size:17px; flex:none; color:var(--v6-ink); background:var(--v6-hover); border:0; }
+.settings-page--identity .identity-photo + #research-identity { border-top:1px solid var(--settings-rule); }
+.settings-page--identity #profile-photo .settings-profile-fields { width:100%; }
+.identity-photo .lab-avatar { width:42px; height:42px; font-size:15px; flex:none; color:var(--v6-ink); background:var(--v6-hover); border:0; }
 .identity-photo > div:first-of-type { flex:1; min-width:min(140px,100%); overflow-wrap:anywhere; }
 .identity-photo .lab-actions { flex-wrap:wrap; gap:8px; margin-left:auto; }
 .identity-photo strong, .agent-summary span, .agent-guide summary { font-weight:500; }
@@ -58,7 +62,15 @@
   .settings-page--identity .settings-row-control .ui-select { width:100%; }
   .agent-detail { padding-left:16px; }
   .identity-photo .lab-actions { margin:0; }
+  .identity-photo { padding-inline:12px; }
+  .settings-page--identity :is(#research-identity,#account-billing).settings-row { flex-flow:row; align-items:center; }
+  .settings-page--identity #account-identity #cloud .settings-row { flex-flow:row; align-items:center; }
+  .settings-page--identity #account-identity #monitoring .settings-group-content { padding-inline:12px; }
   .agent-summary { gap:8px; padding-inline:8px; }
   .agent-entry .external-skill { gap:4px; padding-right:12px; }
+}
+/* Research offers the photo editor only above its mobile breakpoint. */
+@media (max-width:760px) {
+  .research-v6 .settings-page--identity .identity-photo > a.lab-button { display:none; }
 }
 .agent-summary:active, .settings-page--identity summary:active { background:color-mix(in srgb,var(--v6-ink) 6%,var(--v6-hover)); }

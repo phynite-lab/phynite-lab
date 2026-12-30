@@ -86,7 +86,7 @@ const captures = [
   { id: 'new-project', route: '/workspace', action: async p => { await p.getByRole('button', { name: 'New project', exact: true }).click(); const dialog = p.getByRole('dialog', { name: 'Create a project', exact: true }); await dialog.getByLabel('Project name', { exact: true }).fill('Silicon convergence study'); }, ready: p => p.getByRole('dialog', { name: 'Create a project', exact: true }), caption: 'Name a project for a material, comparison, or research question. This dialog is not submitted.' },
   { id: 'compute-runtime-setup', route: '/account/compute', ready: p => p.getByText('Scientific runtime', { exact: true }), caption: 'Install verified scientific runtimes, inspect isolation, and set local CPU/RAM budgets.' },
   { id: 'ai-provider-accounts', route: '/account/ai-providers', ready: p => p.getByRole('heading', { name: 'AI provider accounts', exact: true }), caption: 'Anonymous provider connection screen. Provider login is not simulated.' },
-  { id: 'cloud-account', route: '/account/account', ready: p => p.getByRole('heading', { name: 'Phynite Cloud', exact: true }), caption: 'Cloud sign-in is optional and separate from local work.' },
+  { id: 'cloud-account', route: '/account', ready: p => p.getByRole('heading', { name: 'Phynite Cloud', exact: true }), caption: 'Cloud sign-in is optional and separate from local work.' },
   { id: 'storage-archives', route: '/account/storage', ready: p => p.getByRole('heading', { name: 'Storage', exact: true }), caption: 'Local artifact accounting and project archive controls.' },
   { id: 'appearance-settings', route: '/account/appearance', ready: p => p.getByRole('heading', { name: 'Appearance & language', exact: true }), caption: 'Appearance and language preferences on this device.' },
   { id: 'notifications-settings', route: '/account/notifications', ready: p => p.getByRole('heading', { name: 'Notifications', exact: true }), caption: 'Local notification preferences.' },
@@ -115,7 +115,7 @@ const manifest = {
     { id: 'cloud-authenticated-sync', reason: 'Cloud authentication and project upload are not performed in the anonymous demo.' },
     { id: 'cloud-transfer-review', reason: 'Online compute requires a connected Cloud account. The disconnected state is shown in Compute.' },
     { id: 'ai-login-success', reason: 'Provider login, account usage, and reset values are not simulated in documentation captures.' },
-    { id: 'profile', reason: 'The anonymous local app has no Cloud profile; its profile route redirects to appearance.' },
+    { id: 'profile', reason: 'The anonymous local app has no profile to display on the Account page.' },
     { id: 'npm-terminal', reason: 'Install/update/doctor commands are documented as copyable text, not a fabricated terminal image.' },
   ],
 };

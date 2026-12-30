@@ -1,12 +1,13 @@
 'use client';
 /* eslint-disable @next/next/no-img-element -- validated local profile image preview. */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Check, Upload, RotateCcw, Camera, RotateCw, X } from 'lucide-react';
+import { ArrowUpRight, Check, Upload, RotateCcw, Camera, RotateCw, X } from 'lucide-react';
 import { useLocale } from '../locale-provider';
 import { useUnsavedSettings } from '../use-unsaved-settings';
 import { ProfileAvatar } from '@/components/AccountMenu';
 import { UiSelect } from '@/components/UiSelect';
-import { SettingsSection, SettingsSaveActions } from '@/components/SettingsPage';
+import { SettingsRow, SettingsSection, SettingsSaveActions } from '@/components/SettingsPage';
+import { refreshPhotoOnReturn } from '@/lib/account-photo';
 import { type AccountSettings } from '@/lib/account-settings';
 import { accountRequest, type AccountResponse } from '@/lib/account-api';
 
@@ -56,14 +57,14 @@ function PhotoCropEditor({ source, onCancel, onApply }: { source: PhotoCropSourc
 }
 
 async function saveProfilePatch(settings: AccountSettings, patch: Partial<AccountSettings>, exists: boolean) {
-  const initialProfile = { version: settings.version, displayName: settings.displayName, institution: settings.institution, role: settings.role, researchArea: settings.researchArea, avatarDataUrl: settings.avatarDataUrl };
+  const initialProfile = { version: settings.version, displayName: Array.from(settings.displayName).slice(0, 100).join(''), institution: settings.institution, role: settings.role, researchArea: settings.researchArea, avatarDataUrl: settings.avatarDataUrl };
   const response = await fetch('/api/phynite/v1/profile', { method: exists ? 'PATCH' : 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(exists ? patch : { ...initialProfile, ...patch }) });
   const data = await response.json() as { profile: AccountSettings; error?: string };
   if (!response.ok) throw new Error(data.error || 'Profile could not be saved.');
   return data.profile;
 }
 
-export function ProfileForm({ settings, exists, onSaved, onNotice, localMode = false, connectedAccount }: { settings: AccountSettings; exists: boolean; onSaved: (profile: AccountSettings) => void; onNotice: (value: string) => void; localMode?: boolean; connectedAccount?: string }) {
+export function ProfileForm({ settings, exists, onSaved, onNotice, localMode = false, connectedAccount, research }: { settings: AccountSettings; exists: boolean; onSaved: (profile: AccountSettings) => void; onNotice: (value: string) => void; localMode?: boolean; connectedAccount?: string; research?: { owner: string; photo?: string } }) {
   const { t } = useLocale();
   const [draft, setDraft] = useState(settings), [saved, setSaved] = useState(settings);
   const [busy, setBusy] = useState(false), [photoBusy, setPhotoBusy] = useState(false), [error, setError] = useState('');
@@ -74,7 +75,8 @@ export function ProfileForm({ settings, exists, onSaved, onNotice, localMode = f
     if (editing) requestAnimationFrame(() => editButton.current?.focus());
   };
   const [photoCrop, setPhotoCrop] = useState<PhotoCropSource | null>(null);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
+  const dirty = JSON.stringify({ ...draft, displayName: draft.displayName.trim() }) !== JSON.stringify(saved);
+  const validName = !!draft.displayName.trim();
   useUnsavedSettings(dirty);
   useEffect(() => { if (!dirty && JSON.stringify(settings) !== JSON.stringify(saved)) { let active = true; queueMicrotask(() => { if (active) { setDraft(settings); setSaved(settings); } }); return () => { active = false; }; } }, [settings, saved, dirty]);
   const photoUrl = photoCrop?.url;
@@ -93,53 +95,73 @@ export function ProfileForm({ settings, exists, onSaved, onNotice, localMode = f
     finally { setPhotoBusy(false); }
   };
   const save = async (event: FormEvent) => {
-    event.preventDefault(); if (!dirty || busy) return;
+    event.preventDefault(); if (!dirty || busy || !validName) return;
     setBusy(true); setError('');
     try {
-      const fields = ['displayName', 'institution', 'role', 'researchArea', 'avatarDataUrl'] as const;
+      const fields: (keyof AccountSettings)[] = research
+        ? ['institution', 'role', 'researchArea']
+        : ['displayName', 'institution', 'role', 'researchArea', 'avatarDataUrl'];
       const changes = Object.fromEntries(fields.filter(key => draft[key] !== saved[key]).map(key => [key, draft[key] ?? '']));
+      if (research && draft.displayName.trim() !== saved.displayName) {
+        changes.displayName = draft.displayName.trim();
+        changes.displayNameSource = 'custom';
+      }
       const profile = await saveProfilePatch(settings, changes, exists);
       setDraft(profile); setSaved(profile); closeEditor(); onSaved(profile); onNotice(t('Profile saved.', 'Profil tersimpan.'));
     } catch (failure) { setError(failure instanceof Error ? failure.message : t('Profile could not be saved. Your draft is still here.', 'Profil belum tersimpan. Draft Anda tetap tersedia.')); }
     finally { setBusy(false); }
   };
   const roles = ['Researcher', 'Student', 'Industrial R&D', 'Educator', 'Other'].map(value => ({ value, label: ({ Researcher: t('Researcher', 'Peneliti'), Student: t('Student', 'Mahasiswa'), 'Industrial R&D': t('Industrial R&D', 'Litbang industri'), Educator: t('Educator', 'Pengajar'), Other: t('Other', 'Lainnya') } as Record<string, string>)[value] }));
-  const fields = !localMode || editing;
+  const displayName = research ? settings.displayName : draft.displayName;
+  const role = roles.find(option => option.value === draft.role)?.label ?? draft.role;
+  const editButtonControl = <button ref={editButton} className="lab-button" type="button" onClick={() => setEditing(true)}>{t('Edit', 'Edit')}</button>;
+  const photo = <div className="identity-photo">
+    <ProfileAvatar large photo={research ? research.photo : draft.avatarDataUrl} name={displayName} />
+    <div>
+      <strong>{displayName}</strong>
+      <small>{connectedAccount || (research ? 'Phynite Lab' : t('JPG, PNG or WebP up to 20 MB', 'JPG, PNG atau WebP hingga 20 MB'))}</small>
+    </div>
+    {research ? <a className="lab-button" target="_blank" rel="noopener noreferrer"
+      href="https://research.phynitelab.com/#personal/preferences?detail=profile"
+      onClick={() => refreshPhotoOnReturn(research.owner)}>
+      {t('Change photo', 'Ganti foto')}<ArrowUpRight size={14} aria-hidden="true" />
+    </a> : <div className="lab-actions">
+      <label className="lab-button lab-upload" title={t('JPG, PNG or WebP up to 20 MB', 'JPG, PNG atau WebP hingga 20 MB')}>
+        {photoBusy ? t('Opening…', 'Membuka…') : t('Change photo', 'Ganti foto')}<Upload size={14} aria-hidden="true" />
+        <input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy || photoBusy} onChange={event => { void selectPhoto(event.target.files?.[0]); event.target.value = ''; }} />
+      </label>
+      {draft.avatarDataUrl && <button type="button" className="lab-button" disabled={busy || photoBusy} onClick={() => patch({ avatarDataUrl: '' })}>{t('Remove', 'Hapus')}</button>}
+    </div>}
+  </div>;
+  const editor = <fieldset className="settings-fields settings-profile-fields" disabled={busy || photoBusy}>
+    <label className="lab-field">{t('Display name', 'Nama tampilan')}<input autoFocus={editing} value={draft.displayName} maxLength={100} required autoComplete="name" onChange={event => patch({ displayName: event.target.value })} /></label>
+    <label className="lab-field">{t('Institution', 'Institusi')}<input value={draft.institution} maxLength={160} autoComplete="organization" placeholder={t('University or organization', 'Universitas atau organisasi')} onChange={event => patch({ institution: event.target.value })} /></label>
+    <UiSelect label={t('Role', 'Peran')} value={draft.role} options={roles} onChange={role => patch({ role })} />
+    <label className="lab-field">{t('Research area', 'Bidang riset')}<input value={draft.researchArea} maxLength={240} placeholder={t('Electronic structure, nanomaterials…', 'Struktur elektronik, nanomaterial…')} onChange={event => patch({ researchArea: event.target.value })} /></label>
+  </fieldset>;
   return <form id="profile" data-settings-dirty={dirty || undefined} onSubmit={save}>
-    <SettingsSection id="profile-photo" title={t('Profile photo', 'Foto profil')}>
-      <div className="identity-photo">
-        <ProfileAvatar large photo={draft.avatarDataUrl} name={draft.displayName} />
-        <div>
-          <strong>{draft.displayName}</strong>
-          <small>{connectedAccount || t('JPG, PNG or WebP up to 20 MB', 'JPG, PNG atau WebP hingga 20 MB')}</small>
-        </div>
-        <div className="lab-actions">
-          <label className="lab-button lab-upload" title={t('JPG, PNG or WebP up to 20 MB', 'JPG, PNG atau WebP hingga 20 MB')}>
-            {photoBusy ? t('Opening…', 'Membuka…') : t('Change photo', 'Ganti foto')}<Upload size={14} aria-hidden="true" />
-            <input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy || photoBusy} onChange={event => { void selectPhoto(event.target.files?.[0]); event.target.value = ''; }} />
-          </label>
-          {draft.avatarDataUrl && <button type="button" className="lab-button" disabled={busy || photoBusy} onClick={() => patch({ avatarDataUrl: '' })}>{t('Remove', 'Hapus')}</button>}
-        </div>
-      </div>
-    </SettingsSection>
-    <SettingsSection id="research-identity" title={localMode ? t('On this computer', 'Di komputer ini') : t('Research identity', 'Identitas riset')}
-      description={localMode ? undefined : t('Saved to your account and synchronized across devices.', 'Disimpan ke akun dan tersinkron antarperangkat.')}
-      actions={!fields && <button ref={editButton} className="lab-button" type="button" onClick={() => setEditing(true)}>{t('Edit', 'Edit')}</button>}>
-      {!fields ? <dl className="identity-facts">
-        <div><dt>{t('Role', 'Peran')}</dt><dd>{roles.find(option => option.value === draft.role)?.label ?? draft.role}</dd></div>
-        <div><dt>{t('Institution', 'Institusi')}</dt><dd>{draft.institution || '—'}</dd></div>
-        <div><dt>{t('Research area', 'Bidang riset')}</dt><dd>{draft.researchArea || '—'}</dd></div>
-      </dl> :
-      <fieldset className="settings-fields settings-profile-fields" disabled={busy || photoBusy}>
-        <label className="lab-field">{t('Display name', 'Nama tampilan')}<input autoFocus={editing} value={draft.displayName} maxLength={100} required autoComplete="name" onChange={event => patch({ displayName: event.target.value })} /></label>
-        <label className="lab-field">{t('Institution', 'Institusi')}<input value={draft.institution} maxLength={160} autoComplete="organization" placeholder={t('University or organization', 'Universitas atau organisasi')} onChange={event => patch({ institution: event.target.value })} /></label>
-        <UiSelect label={t('Role', 'Peran')} value={draft.role} options={roles} onChange={role => patch({ role })} />
-        <label className="lab-field">{t('Research area', 'Bidang riset')}<input value={draft.researchArea} maxLength={240} placeholder={t('Electronic structure, nanomaterials…', 'Struktur elektronik, nanomaterial…')} onChange={event => patch({ researchArea: event.target.value })} /></label>
-      </fieldset>}
-    </SettingsSection>
+    {research ? <SettingsSection id="profile-photo" title={t('Profile', 'Profil')}>
+      {photo}
+      {editing ? <div id="research-identity" tabIndex={-1}>{editor}</div>
+        : <SettingsRow id="research-identity" title={t('Research details', 'Detail riset')}
+          description={[role, draft.institution, draft.researchArea].filter(Boolean).join(', ')}>
+          {editButtonControl}
+        </SettingsRow>}
+    </SettingsSection> : <>
+      <SettingsSection id="profile-photo" title={t('Profile photo', 'Foto profil')}>{photo}</SettingsSection>
+      <SettingsSection id="research-identity" title={localMode ? t('On this computer', 'Di komputer ini') : t('Research identity', 'Identitas riset')}
+        description={localMode ? undefined : t('Saved to your account and synchronized across devices.', 'Disimpan ke akun dan tersinkron antarperangkat.')}
+        actions={localMode && !editing && editButtonControl}>
+        {localMode && !editing ? <dl className="identity-facts">
+          <div><dt>{t('Role', 'Peran')}</dt><dd>{role}</dd></div>
+          <div><dt>{t('Institution', 'Institusi')}</dt><dd>{draft.institution || '—'}</dd></div>
+          <div><dt>{t('Research area', 'Bidang riset')}</dt><dd>{draft.researchArea || '—'}</dd></div>
+        </dl> : editor}
+      </SettingsSection>
+    </>}
     {error && <p className="settings-notice" role="alert">{error}</p>}
-    {(!localMode || editing || dirty) && <SettingsSaveActions dirty={dirty} allowCancel={editing} busy={busy || photoBusy}
-      label={t('Save profile', 'Simpan profil')} onCancel={() => { setDraft(saved); setError(''); setPhotoCrop(null); closeEditor(); }} />}
+    {(!localMode || editing || dirty) && <SettingsSaveActions dirty={dirty} valid={validName} allowCancel={editing} busy={busy || photoBusy}
+      label={research ? undefined : t('Save profile', 'Simpan profil')} onCancel={() => { setDraft(saved); setError(''); setPhotoCrop(null); closeEditor(); }} />}
     {photoCrop && <PhotoCropEditor source={photoCrop} onCancel={() => setPhotoCrop(null)} onApply={photo => { patch({ avatarDataUrl: photo }); setPhotoCrop(null); }} />}
   </form>;
 }

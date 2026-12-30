@@ -32,18 +32,20 @@ import { LocalNotificationPreferences } from '@/components/LocalNotificationPref
 import { KeyboardPreferencesPanel } from '@/components/KeyboardPreferencesPanel';
 import { LocalComputeBudget } from '../local/compute-budget';
 
-export function AccountExperience({ section = 'profile' }: { section?: AccountSection }) {
+export function AccountExperience({ section: requested = 'profile' }: { section?: AccountSection }) {
   const { session, ready } = useSession();
-  const { settings } = useAccountSettings(session?.user.email ?? 'researcher', session?.user.id);
+  const local = session?.mode === 'local';
+  const section = local && requested === 'profile' ? 'account' : requested;
   const { account, profile, setAccount, setProfile, loading, error, refresh } = useLabAccount(session?.user.id);
+  const { settings, photo, email, photoOwner } = useAccountSettings(session, profile);
   const { t, intlLocale } = useLocale();
   const inventory = useAccountUsage(session?.user.id, section === 'storage');
   const compute = useAccountComputeUsage(session?.user.id, section === 'usage');
   const measurement = section === 'usage' ? compute : inventory;
-  const profileAvailable = hasUserProfile(session);
+  const showProfile = hasUserProfile(session) && (section === 'profile' || local && section === 'account');
   const [notice, setNotice] = useState(''), [busy, setBusy] = useState(false), [confirmation, setConfirmation] = useState(false);
   const [signOutBusy, setSignOutBusy] = useState(false), [signOutError, setSignOutError] = useState('');
-  useSettingsAnchor(Boolean(ready && session && (account || section !== 'profile')));
+  useSettingsAnchor(Boolean(ready && session && (account || !showProfile)));
   useEffect(() => {
     if (section === 'privacy' && session?.mode === 'local') {
       const followLegacyLink = () => {
@@ -54,14 +56,11 @@ export function AccountExperience({ section = 'profile' }: { section?: AccountSe
       window.addEventListener('hashchange', followLegacyLink);
       return () => window.removeEventListener('hashchange', followLegacyLink);
     }
-    if (section !== 'profile') return;
-    const legacy = window.location.hash.slice(1), alias = legacyAccountDestination(legacy);
+    if (requested !== 'profile' || !ready || !session) return;
+    const legacy = window.location.hash.slice(1), alias = legacyAccountDestination(legacy, '', local ? 'local' : 'hosted');
     const target = alias ? alias.pathname + alias.hash : accountLinks.find(item => item.id === legacy)?.href;
     if (target && target !== '/account') window.location.replace(target);
-  }, [section, session?.mode]);
-  useEffect(() => {
-    if (ready && session && section === 'profile' && !profileAvailable) window.location.replace('/account/appearance');
-  }, [profileAvailable, ready, section, session]);
+  }, [section, requested, local, ready, session]);
   useEffect(() => {
     if (section !== 'compute' || session?.mode !== 'local') return;
     const redirectSetup = () => {
@@ -106,26 +105,27 @@ export function AccountExperience({ section = 'profile' }: { section?: AccountSe
     privacy: ['Manage browser privacy and your current sign-in session.', 'Kelola privasi browser dan sesi login Anda saat ini.'],
   };
   const isUsage = section === 'usage' || section === 'storage';
-  if (section === 'profile' && !profileAvailable) return <WorkspaceLoading layout="page" label={t('Opening local settings…', 'Membuka pengaturan lokal…')} />;
-  const local = session.mode === 'local';
   const compact = local && ['profile', 'account', 'ai-agents', 'skills', 'privacy'].includes(section);
   const layout = compact ? 'settings-page--identity' : section === 'appearance' ? 'settings-page--appearance'
     : section === 'compute' && local ? 'settings-page--hardware' : undefined;
   return <SettingsPage className={layout} session={session}
-    title={section === 'profile' && local ? t('Profile', 'Profil') : t(sectionLink.en, sectionLink.idn)}
+    title={t(sectionLink.en, sectionLink.idn)}
     description={compact ? '' : t(...descriptions[section])}
     actions={section === 'profile' ? <Link className="lab-button" href="/profile">{t('View profile', 'Lihat profil')}</Link> : undefined}>
     {notice && <div className="settings-notice" role="status"><span>{notice}</span><button type="button" aria-label={t('Dismiss notification', 'Tutup pemberitahuan')} onClick={() => setNotice('')}>{t('Dismiss', 'Tutup')}</button></div>}
-    {error && (section === 'profile' || session.mode !== 'local' && section === 'compute') && <div className="settings-notice" role="alert"><span>{error}</span><button type="button" onClick={() => void refresh().catch(() => undefined)}>{t('Retry account', 'Muat ulang akun')}</button></div>}
-    {section === 'profile' && (account ? <>
-      <ProfileForm key={session.user.id} settings={profile ?? settings} exists={Boolean(profile)} localMode={local}
-        connectedAccount={session.cloud?.account} onSaved={setProfile} onNotice={setNotice} />
+    {error && (showProfile || session.mode !== 'local' && section === 'compute') && <div className="settings-notice" role="alert"><span>{error}</span><button type="button" onClick={() => void refresh().catch(() => undefined)}>{t('Retry account', 'Muat ulang akun')}</button></div>}
+    {showProfile && (account ? <>
+      <ProfileForm key={photoOwner || session.user.id} settings={settings} exists={Boolean(profile)} localMode={local}
+        connectedAccount={local ? email : undefined} research={session.cloud?.research ? { photo, owner: photoOwner } : undefined} onSaved={setProfile} onNotice={setNotice} />
       {!local && <SignInForm key={`login:${session.user.id}`} email={session.user.email} username={account.username ?? ''} onSaved={setAccount} />}
     </> : !error && <WorkspaceLoading label={t('Loading profile…', 'Memuat profil…')} />)}
     {section === 'appearance' && <AppearanceForm />}
     {section === 'notifications' && (session.mode === 'local' ? <LocalNotificationPreferences /> : <div id="notifications" tabIndex={-1} className="settings-panel-adapter settings-notifications"><NotificationPreferencesPanel /></div>)}
     {section === 'keyboard' && <KeyboardPreferencesPanel />}
-    {section === 'account' && <>{session.mode === 'local' && <LocalSettings section="account" />}<AccountOverview session={session} /></>}
+    {section === 'account' && <>
+      {local && <LocalSettings section="account" />}
+      {(!local || !session.cloud?.research) && <AccountOverview session={session} />}
+    </>}
     {isUsage && <div className="settings-section-tools"><span>{measurement.usage ? `${t('Measured', 'Diukur')} ${new Date(measurement.usage.measuredAt).toLocaleString(intlLocale)}${measurement.stale ? ` · ${t('May have changed', 'Mungkin telah berubah')}` : ''}` : t('Account-wide records', 'Catatan seluruh akun')}</span><div className="lab-actions">{section === 'usage' && <button type="button" className="lab-button" onClick={downloadUsage} disabled={!compute.usage}><ArrowDownToLine size={14} />{t('Export usage', 'Ekspor pemakaian')}</button>}<button type="button" className="lab-button" disabled={measurement.loading} onClick={() => void measurement.refresh().catch(() => undefined)}><RefreshCw size={14} />{measurement.loading ? t('Measuring…', 'Mengukur…') : t('Refresh', 'Perbarui')}</button></div></div>}
     {isUsage && measurement.error && <p className="settings-notice" role="alert">{measurement.usage ? t('Refresh failed. The last successful measurement remains visible.', 'Pembaruan gagal. Pengukuran terakhir masih ditampilkan.') : measurement.error}</p>}
     {isUsage && !measurement.usage && !measurement.error && <WorkspaceLoading label={t('Measuring usage…', 'Mengukur pemakaian…')} />}
@@ -153,7 +153,7 @@ export function AccountExperience({ section = 'profile' }: { section?: AccountSe
       {local ? <SettingsSection id="current-session" title={t('Session', 'Sesi')}>
         <SettingsRow title={session.cloud?.research ? t('Connected computer', 'Komputer terhubung') : t('Local workspace', 'Workspace lokal')}
           description={session.cloud?.research ? t('Signing out locks this workspace and pauses monitoring.', 'Keluar akan mengunci workspace dan menjeda pemantauan.') : t('Local work is available offline.', 'Anda dapat bekerja secara luring.')}>
-          <Link className="lab-button" href="/account/account">{t('Open account', 'Buka akun')}</Link>
+          <Link className="lab-button" href="/account">{t('Open account', 'Buka akun')}</Link>
         </SettingsRow>
       </SettingsSection> : <SettingsSection id="current-session" title={t('Current session', 'Sesi saat ini')} description={`${t('Signed in as', 'Masuk sebagai')} ${session.user.email}`}><SettingsRow title={t('Sign out of this browser', 'Keluar dari browser ini')} description={t('Saved projects and completed results remain in your account.', 'Project tersimpan dan hasil yang selesai tetap ada di akun Anda.')}><button type="button" className="lab-button" disabled={signOutBusy} onClick={() => void logout()}><LogOut size={14} />{signOutBusy ? t('Signing out…', 'Keluar…') : t('Sign out', 'Keluar')}</button></SettingsRow></SettingsSection>}
       {signOutError && session.mode !== 'local' && <p className="settings-notice" role="alert">{signOutError}</p>}
@@ -172,7 +172,7 @@ function AccountOverview({ session }: { session: NonNullable<ReturnType<typeof u
     </SettingsSection>}
     <SettingsSection id="account-billing" title={t('Billing', 'Tagihan')}>
       <SettingsRow title={t('Quanta and storage', 'Quanta dan penyimpanan')}>
-        <a className="lab-button" href={local ? session.cloud?.research ? 'https://research.phynitelab.com/#personal/billing' : 'https://phynitelab.com/billing' : '/billing'} target="_blank" rel="noreferrer">
+        <a className="lab-button" href={local ? 'https://phynitelab.com/billing' : '/billing'} target="_blank" rel="noreferrer">
           {t('Open billing', 'Buka tagihan')}
         </a>
       </SettingsRow>
