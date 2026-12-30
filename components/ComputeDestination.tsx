@@ -308,9 +308,6 @@ export function LabComputeDestination({
           {hpcSelection && <p className="lab-caption">
             {t('Total MPI ranks', 'Total MPI ranks')}: {((hpcSelection?.nodes ?? 1) * (hpcSelection?.ranksPerNode ?? 32)).toLocaleString(intlLocale)} · {((hpcSelection?.memoryMiBPerNode ?? selectedCluster?.defaults.memoryMiBPerNode ?? 16384) / 1024).toFixed(1)} GiB RAM · {selectedCluster?.scheduler.toUpperCase()}
           </p>}
-          {desktop && requiredCapability === 'qe' && (
-            <Link href="/workspace?view=modules&module=qe#pseudopotentials">{t('Set up DFT pseudopotentials', 'Siapkan pseudopotential DFT')} →</Link>
-          )}
         </div>
       )}
     </>}
@@ -343,7 +340,7 @@ export function LabComputeDestination({
       </dl><p>{grant?.available ? t('One global slot. No Quanta charge.', 'Satu slot global. Tanpa biaya Quanta.') : t('Ask an admin for a pilot grant.', 'Minta grant pilot kepada admin.')}</p></div>}
       </>}
     </>}
-    <dl className="compute-accelerator-status"><div><dt>GPU</dt><dd>{target === 'hpc' ? t('CPU-only HPC adapter', 'Adapter HPC CPU-only') : target === 'shared' ? t('CPU-only cloud profile', 'Profil cloud CPU-only') : t('CPU-only local runtime', 'Runtime lokal CPU-only')}</dd></div><div><dt>VRAM</dt><dd>{t('Not applicable to CPU allocation', 'Tidak berlaku untuk alokasi CPU')}</dd></div></dl>
+    <dl className="compute-accelerator-status"><div><dt>GPU</dt><dd>{target === 'hpc' ? t('CPU-only HPC adapter', 'Adapter HPC CPU-only') : target === 'shared' ? t('CPU-only cloud profile', 'Profil cloud CPU-only') : t('Local CPU only', 'Hanya CPU lokal')}</dd></div><div><dt>VRAM</dt><dd>{t('Not applicable to CPU allocation', 'Tidak berlaku untuk alokasi CPU')}</dd></div></dl>
     {run && !(desktop && target === 'shared') && <div className="compute-scope-actions"><p>{t('Changes apply to this run configuration.', 'Perubahan berlaku untuk konfigurasi run ini.')}</p><button type="button" className="lab-button" disabled={!account || busy || (target === 'personal' && (allocation.vcpus !== undefined || allocation.memoryMiB !== undefined) && !validPersonalAllocation(allocation, limit))} onClick={() => void persist(resolved)}>{t('Make default', 'Jadikan default')}</button></div>}
     {notice && <p role="status">{notice}</p>}
     {error && <p role="alert">{error}<button type="button" className="lab-button" onClick={() => void refresh().catch(() => {})}>{t('Refresh', 'Perbarui')}</button></p>}

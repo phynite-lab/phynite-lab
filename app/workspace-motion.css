@@ -3,7 +3,7 @@
   --workspace-motion-feedback: 100ms;
   --workspace-motion-menu: 140ms;
   --workspace-motion-view: 120ms;
-  --workspace-motion-panel: 180ms;
+  --workspace-motion-panel: 200ms;
   --workspace-motion-ease: cubic-bezier(.22, 1, .36, 1);
 }
 
@@ -69,8 +69,9 @@
 }
 
 @media (min-width: 961px) {
+  .research-app-shell[data-docked=false][data-preview=false] .research-context-sidebar { transform:translateX(-12px); }
   .research-app-shell[data-docked=false] .research-context-sidebar {
-    transition: opacity var(--workspace-motion-menu) ease-out, transform var(--workspace-motion-panel) var(--workspace-motion-ease), visibility 0s linear var(--workspace-motion-panel);
+    transition: opacity var(--workspace-motion-menu) ease-out, transform 220ms var(--workspace-motion-ease), visibility 0s linear 220ms;
   }
   .research-app-shell[data-docked=false][data-preview=true] .research-context-sidebar { transition-delay: 0s; }
 }
@@ -111,5 +112,17 @@
   .v6-welcome .local-device-code {
     animation: workspace-route-enter 200ms var(--workspace-motion-ease);
   }
-  @keyframes workspace-route-enter { from { opacity: .25; translate: 0 4px; } }
+  .v6-switch-menu, .p6-menu, .lab-account-popover, .ui-select-menu {
+    transform-origin:top left;
+    animation: workspace-menu-enter var(--workspace-motion-panel) var(--workspace-motion-ease);
+  }
+  .lab-account-popover { transform-origin:bottom left; }
+  .research-v6 :is(.v6-button, .v6-destinations a, .v6-switch-menu button, .lab-button):active:not(:disabled) {
+    transition-duration:80ms;
+    background-color:color-mix(in srgb, var(--v6-hover), var(--v6-ink) 12%);
+  }
+  .research-v6 :is(.v6-quick-search, .p6-search) { animation:workspace-surface-enter var(--workspace-motion-menu) var(--workspace-motion-ease); }
+  .research-v6 .p6-table td { transition:background-color var(--workspace-motion-feedback) ease-out; }
+  @keyframes workspace-route-enter { from { opacity: 0; translate: 0 5px; } }
+  @keyframes workspace-menu-enter { from { opacity:0; translate:0 3px; scale:.98; } }
 }

@@ -180,6 +180,10 @@ export function ResearchMonitor({ accountId, spaces, projects, busy, refreshSpac
       {review.projects.map(project => <strong key={project.id}>{project.name}</strong>)}
       <p>{t('Research shows project names, run types, status, progress, timing and computer connection.',
         'Research menampilkan nama proyek, jenis simulasi, status, progres, waktu dan koneksi komputer.')}</p>
+      {selectedSpace !== 'personal' && <p>{t(
+        'For projects in this team, Research Memory retains new final statuses and failure categories after monitoring stops. Share numbers separately in Scientific Compare.',
+        'Untuk proyek tim ini, Research Memory menyimpan status akhir baru dan kategori kegagalan meski pemantauan dihentikan. Bagikan angka secara terpisah di Scientific Compare.',
+      )}</p>}
       <p>{review.shareTargets
         ? t('Runs show their target computer or scheduler. Cluster names and SSH details stay private.',
           'Simulasi menampilkan komputer atau penjadwal tujuan. Nama klaster dan detail SSH tetap privat.')

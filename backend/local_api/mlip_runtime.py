@@ -56,7 +56,7 @@ class MlipRuntime:
             _, pointer = self.active()
             result.update(ready=True, qualificationSha256=pointer['qualificationSha256'], binding=pointer['binding'])
         except (ValueError, KeyError, OSError, RuntimeInstallError) as error:
-            result['reason'] = str(error) if not isinstance(error, FileNotFoundError) else 'Install and qualify the separate MACE runtime explicitly.'
+            result['reason'] = str(error) if not isinstance(error, FileNotFoundError) else 'MACE requires a separate installation and model license review.'
         return result
 
     def environment(self, job: Path) -> dict:
@@ -73,7 +73,7 @@ class MlipRuntime:
             binding = self.binding()
             if shutil.disk_usage(self.root).free < MIN_FREE: raise RuntimeInstallError('MLIP installation needs at least 4 GiB free; no packages were downloaded.')
             base_python = (self.base.environment() if self.base else {}).get('PHYNITE_RUNTIME_PYTHON_DFT')
-            if not base_python: raise RuntimeInstallError('Install the reviewed DFT Python runtime first; MLIP uses a separate isolated environment.')
+            if not base_python: raise RuntimeInstallError('Install Quantum ESPRESSO from Tools first. MACE uses a separate isolated environment.')
             # Bootstrap uses only an already approved bundled Python, never a global interpreter.
             base_python = str(Path(base_python).resolve())
             self.progress = {'state': 'installing'}

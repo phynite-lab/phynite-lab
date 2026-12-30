@@ -23,9 +23,9 @@ export const studyParameters = [
   { id: 'smearing', en: 'Electronic smearing width', idLabel: 'Lebar smearing elektronik', unit: 'Ry', geometry: false, values: '0.01, 0.02, 0.03' },
 ] as const;
 export type StudyParameter = typeof studyParameters[number]['id'];
-export type ParameterStudy = { name: string; templateId: string; parameter: StudyParameter; values: number[] };
+export type ParameterStudy = { question?: string; name: string; templateId: string; parameter: StudyParameter; values: number[] };
 export type StudyCase = { value: number; structure: ParsedStructure; draft: ReturnType<typeof workflowQeDraft>; volume: number; transforms: { latticeScale?: number[]; cartesianDeformation?: CellVectors } };
-export type StudyProvenance = { version: 1; studyId: string; name: string; parameter: StudyParameter; value: number; unit: string; caseIndex: number; sourceNodeId: string; sourceSha256: string; templateNodeId: string; templateSha256: string; createdAt: string; transforms: StudyCase['transforms'] };
+export type StudyProvenance = { question?: string; version: 1; studyId: string; name: string; parameter: StudyParameter; value: number; unit: string; caseIndex: number; sourceNodeId: string; sourceSha256: string; templateNodeId: string; templateSha256: string; createdAt: string; transforms: StudyCase['transforms'] };
 const analysisKinds = new Set(['bands', 'dos', 'phonon', 'btp2']);
 export const parameterDefinition = (id: StudyParameter) => {
   const definition = studyParameters.find(parameter => parameter.id === id);
@@ -48,6 +48,7 @@ export function studyRange(start: number, stop: number, step: number): number[] 
   return studyValues(Array.from({ length: count }, (_, index) => Number((start + index * step).toPrecision(14))).join(','));
 }
 function template(graph: ProjectWorkflow, study: ParameterStudy) {
+  if (study.question && study.question.length > 320) throw new Error('Use up to 320 characters for the research question.');
   if (!study.name.trim() || study.name.length > 100) throw new Error('Give the study a name up to 100 characters.');
   const scf = studyTemplates(graph).find(node => node.id === study.templateId);
   if (!scf) throw new Error('Connect a Crystal structure directly to an SCF, then choose that SCF as the template.');
@@ -137,7 +138,7 @@ export async function createParameterStudy(graph: ProjectWorkflow, study: Parame
   cases.forEach((variant, caseIndex) => {
     const groupId = createId(), sourceId = definition.geometry ? createId() : referenceId;
     const suffix = `${variant.value} ${definition.unit}`;
-    const provenance: StudyProvenance = { version: 1, studyId, name: study.name.trim(), parameter: study.parameter, value: variant.value, unit: definition.unit, caseIndex, sourceNodeId: source.id, sourceSha256, templateNodeId: scf.id, templateSha256, createdAt, transforms: variant.transforms };
+    const provenance: StudyProvenance = { version: 1, studyId, ...(study.question?.trim() && { question: study.question.trim() }), name: study.name.trim(), parameter: study.parameter, value: variant.value, unit: definition.unit, caseIndex, sourceNodeId: source.id, sourceSha256, templateNodeId: scf.id, templateSha256, createdAt, transforms: variant.transforms };
     const row = point.y + caseIndex * Math.max(280, analyses.length * 150 + 70);
     const memberIds: string[] = [];
     if (definition.geometry) {

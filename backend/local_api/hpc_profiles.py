@@ -34,6 +34,7 @@ SHA256_RE = re.compile(r"^[a-f0-9]{64}$")
 ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.@-]{0,95}$")
 HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,253}$")
 USER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.@-]{0,63}$")
+SSH_IDENTITY_RE = re.compile(r"~/\.ssh/(?:[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}/){0,6}[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}")
 MODULE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.+@:/-]{0,127}$")
 
 
@@ -79,6 +80,12 @@ def _safe_module(value: str) -> str | None:
     return value
 
 
+def _identity_reference(value: Any) -> str:
+    if not isinstance(value, str) or not SSH_IDENTITY_RE.fullmatch(value):
+        raise ApiError(400, "SSH identity reference is invalid.", "INVALID_HPC_PROFILE")
+    return value
+
+
 def validate_connection(connection_raw: Any) -> dict[str, Any]:
     """Validate an SSH cluster connection payload before storing or probing it."""
     raw = connection_raw if isinstance(connection_raw, dict) else {}
@@ -93,7 +100,9 @@ def validate_connection(connection_raw: Any) -> dict[str, Any]:
     if auth_kind not in {"key", "agent"}:
         raise ApiError(400, "SSH authentication must be key or agent.", "INVALID_HPC_PROFILE")
     connection: dict[str, Any] = {"host": host, "port": port, "username": username, "authKind": auth_kind}
-    if auth_kind == "key":
+    if auth_kind == "key" and "identityFile" in raw:
+        connection["identityFile"] = _identity_reference(raw["identityFile"])
+    elif auth_kind == "key":
         connection["privateKeyPath"] = _path(raw.get("privateKeyPath"), "Private key path")
     for host_key, user_key, port_key in (("bastionHost", "bastionUser", "bastionPort"),):
         if raw.get(host_key) is not None:
@@ -101,6 +110,8 @@ def validate_connection(connection_raw: Any) -> dict[str, Any]:
             if not HOST_RE.fullmatch(bastion):
                 raise ApiError(400, "Bastion host is invalid.", "INVALID_HPC_PROFILE")
             connection[host_key] = bastion
+            if "bastionIdentityFile" in raw:
+                connection["bastionIdentityFile"] = _identity_reference(raw["bastionIdentityFile"])
             connection[port_key] = _integer(raw.get(port_key, 22), "Bastion port", 1, 65535)
             if raw.get(user_key) is not None:
                 user = _text(raw.get(user_key), "Bastion username", 64)
@@ -110,7 +121,7 @@ def validate_connection(connection_raw: Any) -> dict[str, Any]:
     return connection
 
 
-def validate_profile(raw: Any, owner_id: str, *, profile_id: str | None = None, now: str | None = None, created_at: str | None = None) -> dict[str, Any]:
+def validate_profile(raw: Any, owner_id: str, *, profile_id: str | None = None, now: str | None = None, created_at: str | None = None, draft: bool = False) -> dict[str, Any]:
     if not isinstance(raw, dict):
         raise ApiError(400, "HPC profile must be an object.", "INVALID_HPC_PROFILE")
     scheduler = raw.get("scheduler")
@@ -125,7 +136,7 @@ def validate_profile(raw: Any, owner_id: str, *, profile_id: str | None = None, 
 
     storage_raw = raw.get("storage") if isinstance(raw.get("storage"), dict) else {}
     storage = {
-        "scratchRoot": _path(storage_raw.get("scratchRoot"), "Scratch root"),
+        "scratchRoot": "" if draft and storage_raw.get("scratchRoot") in ("", None) else _path(storage_raw.get("scratchRoot"), "Scratch root"),
         "purgeWavefunctions": bool(storage_raw.get("purgeWavefunctions", False)),
     }
     if storage_raw.get("pseudoRoot") is not None:
@@ -335,10 +346,11 @@ def _ssh_client(connection: dict[str, Any]):
         host=connection["host"],
         username=connection["username"],
         port=int(connection.get("port", 22)),
-        private_key_path=connection.get("privateKeyPath") if connection.get("authKind") == "key" else None,
+        private_key_path=(connection.get("identityFile") or connection.get("privateKeyPath")) if connection.get("authKind") == "key" else None,
         bastion_host=connection.get("bastionHost"),
         bastion_port=int(connection.get("bastionPort", 22)),
         bastion_user=connection.get("bastionUser"),
+        bastion_identity_file=connection.get("bastionIdentityFile"),
     )
 
 
@@ -351,20 +363,6 @@ def detect_scratch_root(connection_raw: Any) -> str:
         return _path(detected, "Scratch root")
     except (HpcSshError, OSError, ValueError) as exc:
         raise ApiError(422, f"Could not auto-detect Remote Scratch Root over SSH: {exc}", "HPC_SCRATCH_DETECT_FAILED") from exc
-
-
-def resolve_scratch_root(payload: dict[str, Any], existing: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Fill a blank Remote Scratch Root via SSH auto-detection without overriding explicit values."""
-    storage = payload.get("storage")
-    raw_scratch = storage.get("scratchRoot") if isinstance(storage, dict) else None
-    if isinstance(raw_scratch, str) and raw_scratch.strip():
-        return payload
-    if raw_scratch is not None and not isinstance(raw_scratch, str):
-        return payload
-    connection = payload.get("connection") if isinstance(payload.get("connection"), dict) else (existing or {}).get("connection")
-    detected = detect_scratch_root(connection)
-    next_storage = {**(storage if isinstance(storage, dict) else {}), "scratchRoot": detected}
-    return {**payload, "storage": next_storage}
 
 
 def _selected_mpi_plugin(launcher: list[str]) -> str | None:
@@ -421,6 +419,11 @@ def _runtime_probe_diagnostics(profile: dict[str, Any], probe: dict[str, Any]) -
     }
 
 
+def draft_probe_key(profile: dict[str, Any]) -> str:
+    """Reuse an explicit draft check only when its actual SSH/runtime inputs match."""
+    return "draft:" + canonical_digest({k: profile[k] for k in ("connection", "scheduler", "runtime", "storage")})
+
+
 def probe_profile(profile: dict[str, Any]) -> dict[str, Any]:
     from backend.local_worker.hpc_ssh import HpcSshError
     try:
@@ -438,6 +441,8 @@ def probe_profile(profile: dict[str, Any]) -> dict[str, Any]:
             result = client.probe_connection(modules=modules)
         if isinstance(result, dict) and result.get("ok") is True:
             scratch_root = (profile.get("storage") or {}).get("scratchRoot")
+            if not scratch_root:
+                scratch_root = result.get("suggestedScratchRoot")
             if isinstance(scratch_root, str) and scratch_root:
                 result = {**result, "scratchWritable": client.check_writable_path(scratch_root)}
             result = {**result, **_runtime_probe_diagnostics(profile, result)}

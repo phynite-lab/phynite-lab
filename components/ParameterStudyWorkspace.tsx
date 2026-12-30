@@ -2,8 +2,9 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, Box, ChevronRight, CircleAlert, Cpu, FlaskConical, GitBranch, Info, Layers3, MoveUpRight, Play, Plus, SlidersHorizontal } from 'lucide-react';
+import { ArrowRight, Box, ChevronRight, CircleAlert, Cpu, GitBranch, Info, Layers3, MoveUpRight, Play, Plus, SlidersHorizontal } from 'lucide-react';
 import { useLocale } from '@/app/locale-provider';
+import { ScientificCompare } from './ScientificCompare';
 import { UiSelect } from './UiSelect';
 import { createParameterStudy, parameterDefinition, previewParameterStudy, studyParameters, studyRange, studyTemplates, studyValues, type ParameterStudy, type StudyParameter, type StudyProvenance } from '@/lib/workflow-parameter-study';
 import type { ProjectWorkflow, WorkflowAttempt, WorkflowKind } from '@/lib/project-workflow';
@@ -17,6 +18,10 @@ export function ParameterStudyWorkspace({ graph, attempts, availableKinds, disab
   const { t } = useLocale();
   const templates = useMemo(() => studyTemplates(graph), [graph]);
   const [templateId, setTemplateId] = useState(''), [parameter, setParameter] = useState<StudyParameter>('biaxial-ab');
+  const hasQe = availableKinds.has('scf') || attempts.some(item => item.executedNode?.kind === 'scf');
+  const hasMd = availableKinds.has('md') || attempts.some(item => item.executedNode?.kind === 'md');
+  const [comparing, setComparing] = useState(!hasQe && hasMd);
+  const [question, setQuestion] = useState('');
   const [name, setName] = useState('Parameter study'), [valuesText, setValuesText] = useState('-2, -1, 0, 1, 2');
   const [range, setRange] = useState(false), [start, setStart] = useState('-2'), [stop, setStop] = useState('2'), [step, setStep] = useState('1');
   const [working, setWorking] = useState(false), [error, setError] = useState(''), [selectedStudy, setSelectedStudy] = useState('');
@@ -30,10 +35,10 @@ export function ParameterStudyWorkspace({ graph, attempts, availableKinds, disab
     try {
       if (range && [start, stop, step].some(value => !value.trim())) throw new Error(t('Complete the range.', 'Lengkapi rentang.'));
       const values = range ? studyRange(Number(start), Number(stop), Number(step)) : studyValues(valuesText);
-      const study: ParameterStudy = { name, parameter, templateId: selectedTemplate?.id ?? '', values };
+      const study: ParameterStudy = { name, question, parameter, templateId: selectedTemplate?.id ?? '', values };
       return { study, cases: previewParameterStudy(graph, study), error: '' };
     } catch (failure) { return { study: null, cases: [], error: (failure as Error).message }; }
-  }, [graph, name, parameter, range, start, stop, step, valuesText, selectedTemplate, t]);
+  }, [graph, name, question, parameter, range, start, stop, step, valuesText, selectedTemplate, t]);
   const studyNodes = graph.nodes.flatMap(node => {
     const raw = node.configuration.parameterStudy as Partial<StudyProvenance> | undefined;
     if (!raw || raw.version !== 1 || typeof raw.studyId !== 'string' || typeof raw.name !== 'string' || !Number.isFinite(raw.value) || !Number.isInteger(raw.caseIndex) || !studyParameters.some(parameter => parameter.id === raw.parameter)) return [];
@@ -57,13 +62,17 @@ export function ParameterStudyWorkspace({ graph, attempts, availableKinds, disab
   return <div className="parameter-study-workspace"><div className="study-content">
     <header className="study-page-header">
       <div>
-        <span className="study-eyebrow"><FlaskConical size={15} aria-hidden="true" />{t('Workflow tools', 'Alat workflow')}</span>
-        <h1>{t('Parameter study', 'Studi parameter')}</h1>
-        <p>{t('Vary your crystal or SCF settings. Repeat the same analyses for every case.', 'Variasikan kristal atau pengaturan SCF. Ulangi analisis yang sama untuk setiap kasus.')}</p>
+        <h1>{t('Studies', 'Studi')}</h1>
+        <p hidden={comparing}>{t('Vary your crystal or SCF settings. Repeat the same analyses for every case.', 'Variasikan kristal atau pengaturan SCF. Ulangi analisis yang sama untuk setiap kasus.')}</p>
       </div>
       <button className="study-secondary" onClick={onCanvas}>{t('Open Canvas', 'Buka Kanvas')}<ArrowRight size={15} aria-hidden="true" /></button>
     </header>
 
+    <div className="study-mode">
+      <button className="v6-button" aria-pressed={!comparing} onClick={() => setComparing(false)}>{t('Parameter study','Studi parameter')}</button>
+      <button className="v6-button" aria-pressed={comparing} onClick={() => setComparing(true)}>Scientific Compare</button>
+    </div>
+    {comparing ? <ScientificCompare graph={graph} attempts={attempts} initialMd={!hasQe && hasMd}/> : <>
     {!modulesReady && <p className="study-validation" role="status">
       {t('Enable Quantum ESPRESSO and all connected analysis tools to create a study.', 'Aktifkan Quantum ESPRESSO dan semua alat analisis yang terhubung untuk membuat studi.')} <Link href="/workspace?view=modules">{t('Manage tools', 'Kelola alat')} →</Link>
     </p>}
@@ -105,6 +114,7 @@ export function ParameterStudyWorkspace({ graph, attempts, availableKinds, disab
         <section className="study-form-section">
           <header className="study-section-heading"><span>1</span><div><h2>{t('Reference workflow', 'Workflow referensi')}</h2><p>{t('The settings to repeat for each case.', 'Pengaturan yang diulang untuk setiap kasus.')}</p></div></header>
           <label>{t('Study name', 'Nama studi')}<input value={name} maxLength={100} onChange={event => setName(event.target.value)} /></label>
+          <label>{t('Research question (optional)', 'Pertanyaan riset (opsional)')}<input value={question} maxLength={320} onChange={event => setQuestion(event.target.value)} /></label>
           <UiSelect label={t('Workflow template · SCF', 'Template workflow · SCF')} value={selectedTemplate?.id ?? ''} options={templates.map(node => ({ value: node.id, label: node.name }))} onChange={setTemplateId} />
           <div className="study-template-modules">
             {source && <button onClick={() => onOpen(source.id)}><Box size={14} aria-hidden="true" /><span>{source.name}</span><ArrowRight size={12} aria-hidden="true" /></button>}
@@ -151,6 +161,7 @@ export function ParameterStudyWorkspace({ graph, attempts, availableKinds, disab
           <div><span className="study-kicker">{t('Saved in this project', 'Tersimpan di project ini')}</span><h2>{t('Study cases', 'Kasus studi')} <span className="study-case-count">{caseIndices.length}</span></h2></div>
           <UiSelect ariaLabel={t('Saved study', 'Studi tersimpan')} value={currentId ?? ''} options={studies.map(study => ({ value: study.studyId, label: study.name }))} onChange={setSelectedStudy} />
         </header>
+        {currentNodes[0]?.provenance.question && <p>{currentNodes[0].provenance.question}</p>}
         <p>{t('Independent snapshots. Editing the template leaves these cases unchanged.', 'Snapshot independen. Mengedit template tidak mengubah kasus ini.')}</p>
         <div className="study-table-scroll"><table><thead><tr><th>{t('Case', 'Kasus')}</th><th>{t('Nodes and actual run states', 'Node dan status eksekusi aktual')}</th></tr></thead><tbody>{caseIndices.map(index => {
           const members = currentNodes.filter(item => item.provenance.caseIndex === index), provenance = members[0].provenance;
@@ -163,5 +174,6 @@ export function ParameterStudyWorkspace({ graph, attempts, availableKinds, disab
         {currentNodes[0] && <details className="study-provenance"><summary>{t('Source & provenance', 'Sumber & provenance')} <span>SHA-256</span></summary><dl><dt>{t('Source crystal', 'Kristal sumber')}</dt><dd>{currentNodes[0].provenance.sourceSha256}</dd><dt>{t('Workflow template', 'Template workflow')}</dt><dd>{currentNodes[0].provenance.templateSha256}</dd></dl></details>}
       </section>;
     })()}
+    </>}
   </div></div>;
 }

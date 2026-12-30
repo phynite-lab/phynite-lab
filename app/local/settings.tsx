@@ -129,6 +129,15 @@ export function LocalSettings({ section }: { section: 'cloud-compute' | 'account
     const timer = window.setInterval(() => setQuoteNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, [cloudPrepared]);
+  useEffect(() => {
+    const accountId = connection.accountId;
+    if (!accountId || section !== 'account' || connection.research || hasAccess) return;
+    const renew = () => {
+      void localRequest('cloud/google/access', 'POST', { accountId }).then(() => refresh()).catch(() => {});
+    };
+    window.addEventListener('focus', renew);
+    return () => window.removeEventListener('focus', renew);
+  }, [connection.accountId, connection.research, section, hasAccess, refresh]);
   const act = async (path: string, method = 'POST', body?: unknown) => {
     if (path === 'cloud/logout' && !confirmUnsavedSettings()) return;
     setBusy(true); setError(''); setMessage('');
@@ -272,7 +281,6 @@ export function LocalSettings({ section }: { section: 'cloud-compute' | 'account
         </SettingsRow>
         {!connection.persistent && storageWarning}
         {!connection.research && !hasAccess && <div className="settings-group-content local-settings-actions"><p>{t('Cloud sync and compute require pilot access. You can still open ', 'Sinkronisasi dan komputasi cloud memerlukan akses pilot. Anda tetap dapat membuka ')}<a href="https://research.phynitelab.com/" target="_blank" rel="noopener noreferrer">research.phynitelab.com</a>.</p>
-          <button className="lab-button" disabled={busy} onClick={() => void act('cloud/google/access', 'POST', { accountId: connection.accountId })}>{t('Refresh access', 'Perbarui akses')}</button>
         </div>}
         {hasAccess && connection.accountId && sync?.accountId === connection.accountId && <CloudSync key={connection.accountId} accountId={connection.accountId} account={connection.account ?? connection.accountId} projects={projects} sync={sync} busy={busy} act={act} refresh={refresh} />}
       </> : connection.research === undefined && connection.configured === undefined ? <div className="identity-loading" role="status" aria-label={t('Loading account…', 'Memuat akun…')} /> : connection.research === false ? <OpenResearch /> : <DeviceConnection configured={connection.configured === true} reconnect={connection.reconnectRequired} />}

@@ -394,9 +394,14 @@ async function startResearch(packageRoot) {
 }
 
 export async function runCli(args = process.argv.slice(2), { packageRoot = PACKAGE_ROOT } = {}) {
+  if (['access', 'projects', 'runs', 'studies', 'diagnostics', 'mcp'].includes(args[0])) {
+    const { runEvidenceCli } = await import('./evidence-cli.mjs');
+    return runEvidenceCli(args);
+  }
   const options = parseArguments(args);
   if (options.help) {
     console.log('Usage: phynite-lab [start|status|stop|doctor] [--no-open] [--port PORT] [--research | --local] [--data-dir PATH]\nApprove this computer in your browser on first launch (Research, port 3024). Use --local for the separate offline workspace (port 3000). Windows users run this command inside WSL2.');
+    console.log((await import('./evidence-cli.mjs')).evidenceUsage);
     return;
   }
   if (options.version) { console.log((await readJson(join(packageRoot, 'package.json'))).version); return; }

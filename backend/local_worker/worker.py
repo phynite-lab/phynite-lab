@@ -2072,7 +2072,8 @@ def main(argv: list[str] | None = None) -> int:
             profile = fetch_profile_snapshot(client, args.hpc_cluster_id, args.hpc_profile_sha256)
             connection = HpcSshConnection(
                 host=profile["connection"]["host"], username=profile["connection"]["username"], port=int(profile["connection"].get("port", 22)),
-                private_key_path=profile["connection"].get("privateKeyPath") if profile["connection"].get("authKind") == "key" else None,
+                private_key_path=(profile["connection"].get("identityFile") or profile["connection"].get("privateKeyPath")) if profile["connection"].get("authKind") == "key" else None,
+                bastion_identity_file=profile["connection"].get("bastionIdentityFile"),
                 bastion_host=profile["connection"].get("bastionHost"), bastion_port=int(profile["connection"].get("bastionPort", 22)), bastion_user=profile["connection"].get("bastionUser"),
             )
             remote = HpcRemoteWorker(client, worker_id(args.work_dir), args.hpc_cluster_id, args.hpc_profile_sha256,

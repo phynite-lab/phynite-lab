@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 from backend.local_api.runtime import RuntimeInstallError, RuntimeManager, runtime_platform
-from backend.local_api.conda_runtime import _download_record, _qualify, _wheel_record
+from backend.local_api.conda_runtime import _download_record, _qualify, _verified_download, _wheel_record
 
 
 class LockedRuntimeTests(unittest.TestCase):
@@ -93,6 +93,21 @@ class LockedRuntimeTests(unittest.TestCase):
             _qualify(manager, release, 'dft', {'python': 'env/bin/python'}, {})
         with mock.patch('backend.local_api.conda_runtime.subprocess.run', return_value=subprocess.CompletedProcess([], 0, stdout='not an acknowledgement')), self.assertRaisesRegex(RuntimeInstallError, 'valid acknowledgement'):
             _qualify(manager, release, 'dft', {'python': 'env/bin/python'}, {})
+
+    def test_streamed_progress_discards_failed_attempt_bytes_and_counts_verified_cache_once(self):
+        record = self.entry['packages'][0]
+        path = self.root / 'fixture.conda'
+        try_sizes = []
+        source = mock.Mock(side_effect=[io.BytesIO(self.package[:8]), io.BytesIO(self.package)])
+        manager = self.manager(download=source)
+        _verified_download(manager, record, path, try_sizes.append)
+        self.assertEqual(try_sizes, [8, -8, len(self.package)])
+        self.assertEqual(path.read_bytes(), self.package)
+        self.assertEqual(source.call_count, 2)
+        cached_sizes = []
+        _verified_download(manager, record, path, cached_sizes.append)
+        self.assertEqual(cached_sizes, [len(self.package)])
+        self.assertEqual(source.call_count, 2)
 
     def test_verified_lock_installs_offline_at_final_prefix_and_activates_after_qualification(self):
         manager = self.manager()

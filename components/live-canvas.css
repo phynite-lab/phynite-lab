@@ -34,3 +34,14 @@
   .live-dialog[open] { animation:v6-appear 140ms ease-out; }
   .live-pointers [data-peer] { transition:transform 32ms linear; }
 }
+
+.team-memory { font:400 var(--research-text-base,12px)/1.5 var(--font-ui); color:var(--v6-ink); }
+.team-memory summary { cursor:pointer; padding:5px 0; font-weight:500; }
+.team-memory > div { max-height:min(52vh,450px); overflow:auto; color:var(--v6-mid); }
+.team-memory p { margin:4px 0; }
+.team-memory article { padding:8px 0; display:grid; gap:3px; }
+.team-memory time { color:var(--v6-muted); font-size:11px; }
+.live-dialog .team-memory > div { position:absolute; z-index:9; top:46px; right:12px; width:min(318px,calc(100vw - 24px)); box-shadow:var(--v6-shadow); border-radius:10px; padding:14px; background:var(--v6-pop); }
+@media (prefers-reduced-motion:no-preference) {
+  .team-memory[open] > div { animation:workspace-menu-enter 200ms var(--workspace-motion-ease); }
+}

@@ -125,8 +125,8 @@ export function WorkflowNodeResult({
         )}
         {failed && session?.mode === 'local' && (
           <div>
-            <Link href="/workspace?view=modules&tab=runtimes" className="text-[11px] text-[var(--accent)] underline underline-offset-2">
-              {t('Check runtimes', 'Periksa runtime')} →
+            <Link href="/workspace?view=modules" className="text-[11px] text-[var(--accent)] underline underline-offset-2">
+              {t('Check tools', 'Periksa alat')} →
             </Link>
           </div>
         )}

@@ -22,11 +22,19 @@ import time
 import urllib.request
 from functools import lru_cache
 from pathlib import Path, PurePosixPath
-from typing import Any, BinaryIO, Callable
+from typing import TYPE_CHECKING, Any, BinaryIO, Callable
 from urllib.parse import urlsplit
 
 from .sandbox import NativeSandbox
 from .tls import verified_ssl_context as runtime_ssl_context
+
+
+if TYPE_CHECKING:
+    from .pseudopotentials import PseudopotentialManager
+
+# Only these user-visible tools have reviewed local installers. BoltzTraP2
+# availability is determined by an import check, never inferred from QE.
+TOOL_COMPONENTS = {"qe": ("dft", "qe"), "lammps": ("md", "md-simulation"), "ovito": ("md", "md-analysis")}
 
 
 class RuntimeInstallError(RuntimeError):
@@ -94,7 +102,7 @@ def _check_transport(python: str, path: str, _interval: int) -> bool:
 
 
 class RuntimeManager:
-    def __init__(self, data_dir: Path, manifest_path: Path | None = None, *, downloader: Callable[[str], BinaryIO] = _open):
+    def __init__(self, data_dir: Path, manifest_path: Path | None = None, *, downloader: Callable[[str], BinaryIO] = _open, installation_lock: threading.Lock | None = None):
         self.data_dir = Path(data_dir).expanduser().resolve()
         self.root = self.data_dir / "runtimes"
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -103,7 +111,7 @@ class RuntimeManager:
         self.manifest_path = Path(manifest_path) if manifest_path else None
         self.downloader = downloader
         self._progress: dict[str, Any] = {"state": "idle", "component": None, "downloadedBytes": 0}
-        self._mutex = threading.Lock()
+        self._mutex = installation_lock or threading.Lock()
         self.sandbox = NativeSandbox(self.data_dir, (self.root,))
 
     def _manifest(self) -> dict[str, Any]:
@@ -197,27 +205,83 @@ class RuntimeManager:
                 agent_contract = None
         return {"platform": target, "transportAvailable": bool(binaries["pw.x"]) and transport_available(environment), "installed": installed, "availableComponents": available, "qualification": qualification, "requirements": requirements, "executables": binaries, "isolation": isolation, "progress": dict(self._progress), "downloadAvailable": bool(available), "agentRuntime": agent, "agentRuntimeContract": agent_contract}
 
+    def begin_tool(self, tool: str, libraries: PseudopotentialManager, capabilities: list[str]) -> bool:
+        """Reserve before returning 202. A browser reload never owns or restarts the job."""
+        component, capability = TOOL_COMPONENTS[tool]
+        if not self._mutex.acquire(blocking=False):
+            return False
+        self._progress = {"state": "checking", "component": component, "tool": tool, "downloadedBytes": 0}
+
+        def run():
+            try:
+                self._install_reserved(component, libraries if tool == "qe" else None,
+                                       detected=capability in capabilities, analysis_only=tool == "ovito")
+            except Exception:
+                pass  # Status retains the failing step and native diagnostic.
+
+        try:
+            threading.Thread(target=run, daemon=True).start()
+        except Exception as error:
+            self._progress.update(state="failed", error=str(error)[:4096])
+            self._mutex.release()
+            raise
+        return True
+
     def install(self, component: str) -> dict[str, Any]:
+        """Component-only interface used by release qualification."""
         if component not in {"dft", "md", "analysis"}:
             raise RuntimeInstallError("Choose DFT, MD, or analysis from the approved runtime catalogue.")
         if not self._mutex.acquire(blocking=False):
-            raise RuntimeInstallError("A runtime installation is already in progress.")
+            raise RuntimeInstallError("A tool installation is already in progress.")
+        self._progress = {"state": "checking", "component": component, "downloadedBytes": 0}
+        return self._install_reserved(component)
+
+    def _install_reserved(self, component: str, libraries: PseudopotentialManager | None = None,
+                          *, detected: bool = False, analysis_only: bool = False) -> dict[str, Any]:
         try:
             with (self.root / ".install.lock").open("a+b") as lock:
                 try:
                     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError as error:
-                    raise RuntimeInstallError("Another process is installing a runtime.") from error
-                return self._install(component)
+                    raise RuntimeInstallError("Another process is installing a tool.") from error
+                pending = {}
+                if libraries:
+                    inventory = libraries.status()["libraries"]
+                    for name in ("precision", "efficiency"):
+                        item = inventory[name]
+                        if item.get("error") and not item.get("totalElements"):
+                            raise RuntimeInstallError(item["error"])
+                        if not item["installed"]:
+                            pending[name] = item["downloadBytes"]
+                self._progress["totalBytes"] = sum(pending.values())
+                if self._progress.get("tool"):
+                    # Never replace a detected system solver or silently change
+                    # an active version when finishing a partial installation.
+                    self.environment()
+                    active = self._active()
+                    detected = detected or component in active or (analysis_only and "analysis" in active)
+                result = {"component": component} if detected else self._install(component)
+                for name in pending:
+                    offset = self._progress["downloadedBytes"]
+                    self._progress.update(state="checking", library=name)
+
+                    def report(update, offset=offset):
+                        self._progress.update(state=update["state"], downloadedBytes=offset + update["downloadedBytes"])
+
+                    libraries.install_reserved(name, report)
+                self._progress["state"] = "complete"
+                return result
         except Exception as error:
-            # Keep a bounded native diagnostic in the same-origin status
-            # response. Runtime qualification failures often include the
-            # actual missing shared library or Python import traceback; the
-            # previous 500-byte cap could cut the message before that cause.
+            # Keep the native qualification diagnostic, including missing library/import details.
             self._progress = {**self._progress, "state": "failed", "error": str(error)[:4096]}
             raise
         finally:
             self._mutex.release()
+
+    def _start_download(self, size: int, **details) -> None:
+        # totalBytes already includes any missing SSSP archives. Each step
+        # updates the same byte count, independent of unpacking and activation.
+        self._progress.update(state="downloading", totalBytes=self._progress["totalBytes"] + size, **details)
 
     def _install(self, component: str) -> dict[str, Any]:
         target = runtime_platform()
@@ -249,7 +313,7 @@ class RuntimeManager:
         free = shutil.disk_usage(self.root).free
         if free < size + unpacked + 64 * 1024**2:
             raise RuntimeInstallError("Not enough free disk space to stage this runtime safely.")
-        self._progress = {"state": "downloading", "component": component, "downloadedBytes": 0, "totalBytes": size}
+        self._start_download(size)
         with tempfile.TemporaryDirectory(prefix=".staging-", dir=self.root) as temporary:
             staging = Path(temporary)
             archive = staging / "runtime.tar"
@@ -318,5 +382,4 @@ class RuntimeManager:
                 output.flush()
                 os.fsync(output.fileno())
             os.replace(pending, self.root / "active.json")
-        self._progress["state"] = "complete"
         return {"component": component, "installed": inventory[component]}

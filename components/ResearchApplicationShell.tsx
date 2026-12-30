@@ -1,5 +1,6 @@
 'use client';
-import { ProjectSearch, ResearchDestinations, SidebarHeading } from './ResearchDestinations';
+
+import { MobileWorkspaceName, ProjectSearch, ResearchDestinations, SidebarHeading } from './ResearchDestinations';
 import { ResearchWelcome, ResearchTour } from './ResearchWelcome';
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
@@ -357,7 +358,7 @@ function ResearchApplicationShell({ children }: { children: ReactNode }) {
       <div ref={setWorkspaceHeaderHost} className="research-workspace-header" hidden={!projectWorkspace} inert={mobileOpen} />
       <header className="research-mobile-header" inert={mobileOpen}>
         <button ref={mobileTrigger} type="button" aria-label={t('Open navigation', 'Buka navigasi')} aria-expanded={mobileOpen} aria-controls="research-navigation" onClick={() => { mobileOpener.current = mobileTrigger.current; setPreview(null); setMobileOpen(true); }}><Menu size={18} /></button>
-        <strong>{label(section)}</strong>
+        <strong>{mobileLayout && section === 'home' ? <MobileWorkspaceName /> : label(section)}</strong>
         {mobileLayout && !settingsSidebar && <div className="research-home-account-actions"><div ref={setWorkspaceResourcesHost} className="research-resources-host" /><AccountMenu session={session!} variant="mobile" /></div>}
       </header>
       {mobileLayout && path === '/workspace' && !mobileOpen &&

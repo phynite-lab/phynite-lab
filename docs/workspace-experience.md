@@ -1,6 +1,6 @@
 # Workspace controls
 
-These directions cover the 0.1.38 interface. Check `phynite-lab --version`
+These directions cover the source preview after 0.1.38. Check `phynite-lab --version`
 if your installed menus differ.
 
 | Profile | Command | Default port | Data directory |
@@ -35,15 +35,24 @@ Click the sidebar edge to collapse it or drag to resize. Move the pointer
 to the far left of the window to reveal it temporarily. Press `[` outside
 text fields to toggle the sidebar. Settings uses the same controls.
 
+- The workspace picker lists **All workspaces**, **Personal** and your teams.
+  Search by name and press Enter to select a match. From All workspaces,
+  choose a destination explicitly when creating a project.
 - **Projects** opens a project on Canvas. Sort by a column heading, including
   **Updated**. On a phone, **Filter and sort** also contains project creation,
   search and Trash. Each row shows the method and latest run when available.
+  Use **New category** to organize projects. You can rename or delete a
+  category without deleting any projects. Click the color beside a project
+  to choose a suggestion, use the color picker or enter a six-digit HEX
+  color. Categories and colors are personal browser preferences. Clearing
+  browser storage removes those preferences.
 - **Runs** shows active and recent jobs plus available latest project records.
   Select a run for its recorded timing and execution details.
 - **Compute** shows local solver readiness, saved HPC profiles and job status.
   Use **Settings → Compute** for local CPU, RAM and parallel jobs, or to
   configure and test Slurm and OpenPBS profiles. A saved profile alone does not
-  establish a connection. Where available, **Compute → Phynite Cloud** opens a
+  establish a connection. **Remote hosts** can import supported aliases from
+  [your SSH configuration](hpc-clusters.md). Where available, **Compute → Phynite Cloud** opens a
   separate review of inputs for a saved DFT calculation.
 - **Materials → Saved** lists project structures. Select one to inspect it in
   3D, review cell parameters and check the source file and SHA-256. Choose
@@ -53,22 +62,22 @@ text fields to toggle the sidebar. Settings uses the same controls.
 
 ## Choose tools
 
-Open **Tools → Browse**. The **Settings → Tools** shortcut opens the same
-catalog. Phynite Lab publishes all entries. Open a tool to inspect its Canvas
+Open **Tools → Browse**. Phynite Lab publishes all entries. Open a tool to inspect its Canvas
 nodes, inputs, outputs and dependencies. **Installed** lists available tools.
-**Runtimes** shows the host platform, installation progress and solver status.
+Each tool shows installation progress and solver status.
 
 | Tool | What it provides |
 | --- | --- |
 | Phynite Lab | Built-in structure, trajectory import and figure nodes |
-| Quantum ESPRESSO | DFT, relaxation, bands, DOS and phonons. Open **DFT pseudopotentials** to manage SSSP libraries. |
-| BoltzTraP2 | Transport from QE bands. Requires QE and the Python package in the DFT runtime. There is no standalone installer. |
+| Quantum ESPRESSO | DFT, relaxation, bands, DOS and phonons. Includes both SSSP PBE libraries. |
+| BoltzTraP2 | Transport from QE bands. Requires QE and a detected BoltzTraP2 installation. This preview has no standalone installer for it. |
 | LAMMPS | MD simulation. Check **Manual LAMMPS isolation** before running manual inputs. |
 | OVITO | MD analysis and frame extraction. Shares the LAMMPS runtime download. |
 
-Where offered, choose **Install**, check the platform, download size and
-disk budget, then choose **Install runtime**. Wait for **Ready**. **Disable
-tool** hides its entries in **Add node** without uninstalling the runtime.
+Choose **Install** to download the compatible build and its dependencies.
+The percentage measures download bytes. Unpacking and verification have
+separate status messages. **Finish setup** adds missing SSSP libraries to
+an existing QE installation. Wait for **Ready**. **Disable tool** hides its entries in **Add node** without uninstalling the runtime.
 Missing or unready runtimes also hide affected entries. Saved workflows keep
 their nodes. Run review checks the actual destination and required capabilities.
 
@@ -87,6 +96,28 @@ local board. Use **+** in **Open**, **In progress** or **Resolved** to record
 a question, issue, decision or observation. Linking an entry to a project keeps
 it on this board. Research monitoring does not publish the board.
 
+## Studies and Scientific Compare
+
+Open **Studies** in a project with QE or MD. For a QE parameter study,
+connect a crystal to SCF and record your question, axis and values. Review
+the generated cases before running them. MD comparisons use existing runs.
+
+In **Scientific Compare**, select 2–32 jobs, a baseline and a positive
+tolerance in the displayed units. The comparison checks executed artifacts
+and model identities. For SCF, it converts verified total energy to eV per
+executed atom. Only a common study's declared cutoff or k-grid change can be
+excluded from the input check. For MD, choose a time window in ps after
+equilibration. The app averages the recorded samples in that window. Check the
+sampling interval and stationarity yourself. At least three compatible runs
+with distinct generated seeds are required for a replica estimate.
+
+Inspect diagnostic messages before interpreting any differences. Export CSV
+for analysis or [authorize a JSON snapshot](local-evidence.md) for an
+external client. In **Replay preflight**, open a transferred study ZIP to
+check its contents and model requirements locally. To compare an independent
+QE total-energy rerun, choose its ZIP and enter your tolerance. The check
+does not submit jobs, establish authorship or establish physical validity.
+
 ## Live canvas
 
 Choose a workspace in the sidebar before creating a project. Access follows
@@ -103,13 +134,31 @@ changed by the team and saves them through the normal local workflow.
 Research checks active membership. The team workspace stores project titles,
 update times, numbered connections and node positions. The service uses opaque
 identifiers to match projects and graph revisions. Presence and cursor positions
-are transient. Node labels and types, parameters, files and results stay local.
+are transient. Canvas keeps node labels, parameters, files and raw results local.
 This does not turn on monitoring or project sync.
 
 Team creation, renaming and deletion require an online connection. Reconnecting
 can discard movements the team service did not receive. A workspace supports
 up to 96 shared projects. Each canvas supports up to 16 simultaneous participants,
 256 nodes and 1,024 connections.
+
+## Research Memory
+
+The preview requires a compatible Research service. For a team project,
+confirm **Settings → Account → Live monitoring** for the same team and project.
+New workflow completions, failures and cancellations can then appear under
+**Research context → Research Memory** and on the shared canvas. Each summary
+includes a calculation type, end time, final state and, for failures, a
+diagnostic category. Existing run history is never imported.
+
+**Compare** works locally. To send verified numerical measurements, expand
+**Share measurements** and select the named team. Review values, units and
+tolerance before sharing. Only new jobs completed during uninterrupted
+monitoring qualify. Local queueing does not confirm server delivery.
+Stopping monitoring invalidates pending records. Already delivered records
+remain available to current and future team members. Each project accepts
+up to 128 summaries, including measurements. At capacity the service rejects
+new records. Keep your own evidence independently.
 
 ## Optional external agents
 

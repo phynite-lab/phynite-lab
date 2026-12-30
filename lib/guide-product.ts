@@ -28,7 +28,7 @@ export const productGuideSections: GuideSection[] = [
       { title: 'Update without losing projects', code: 'npm install -g phynite-lab@latest\nphynite-lab --version', steps: [
         'Finish or cancel active jobs and stop the current instance.',
         'Run the npm update command from the same Node installation that owns the global package.',
-        'Reopen the app and check solver readiness under Tools → Runtimes.',
+        'Reopen the app and check solver readiness under Tools.',
         'If startup fails, run phynite-lab doctor for Research or phynite-lab doctor --local for offline work. Inspect the logs in the selected data directory. Reinstalling the package preserves both profiles.',
       ], paragraphs: [
         'The local app may show an update notice after checking https://registry.npmjs.org/phynite-lab/latest. A successful check is cached for up to six hours; an unavailable or invalid response is retried after about five minutes. The check sends no project data or credentials, does not install anything automatically, and never blocks local work while offline.',

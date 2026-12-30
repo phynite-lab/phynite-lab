@@ -21,7 +21,7 @@ export function WorkflowModulePicker({ placement, container, kinds, error, onAdd
   const code = kinds.find(kind => nodeCodes[kind] === query.toUpperCase());
   const sections = workflowModuleSections.map(section => ({ ...section, kinds: section.kinds.filter(kind => code ? kind === code : kinds.includes(kind) && `${workflowModules[kind].en} ${workflowModules[kind].id}`.toLocaleLowerCase().includes(search)) })).filter(section => section.kinds.length);
 
-  const showStudy = Boolean(onStudy && (!search || 'parameter study studi parameter strain sweep volume'.includes(search)));
+  const showStudy = Boolean(onStudy && (!search || 'parameter study studies scientific compare bandingkan studi parameter strain sweep volume'.includes(search)));
 
   useLayoutEffect(() => {
     const element = card.current;
@@ -74,7 +74,7 @@ export function WorkflowModulePicker({ placement, container, kinds, error, onAdd
     <header><h2 id="workflow-picker-title">{t('Add node', 'Tambah node')}</h2><button type="button" aria-label={t('Close', 'Tutup')} onClick={() => onClose(true)}><X size={16} /></button></header>
     <label className="workflow-palette-search"><Search size={16} aria-hidden="true" /><input ref={input} type="search" aria-label={t('Find node', 'Cari node')} placeholder={t('Search available nodes', 'Cari node yang tersedia')} value={query} onChange={event => setQuery(event.target.value)} /><kbd>Esc</kbd></label>
     {error && <p className="workflow-picker-error" role="alert">{error}</p>}
-    <div className="workflow-picker-list">{sections.map(section => <section key={section.en} aria-label={t(section.en, section.id)}><h3>{t(section.en, section.id)}</h3>{section.kinds.map(kind => <button type="button" data-picker-kind={kind} key={kind} onClick={() => onAdd(kind)}><WorkflowModuleIcon kind={kind} size={16} /><span>{t(workflowModules[kind].en, workflowModules[kind].id)}</span><kbd>{nodeCodes[kind]}</kbd></button>)}</section>)}{showStudy && <section aria-label={t('Studies', 'Studi')}><h3>{t('Studies', 'Studi')}</h3><button type="button" data-picker-kind="parameter-study" onClick={onStudy}><FlaskConical size={16} /><span>{t('Parameter study', 'Studi parameter')}</span><Plus size={14} /></button></section>}{!sections.length && !showStudy && <p className="workflow-picker-empty">{t('No compatible nodes found.', 'Tidak ada node yang cocok.')}</p>}</div>
+    <div className="workflow-picker-list">{sections.map(section => <section key={section.en} aria-label={t(section.en, section.id)}><h3>{t(section.en, section.id)}</h3>{section.kinds.map(kind => <button type="button" data-picker-kind={kind} key={kind} onClick={() => onAdd(kind)}><WorkflowModuleIcon kind={kind} size={16} /><span>{t(workflowModules[kind].en, workflowModules[kind].id)}</span><kbd>{nodeCodes[kind]}</kbd></button>)}</section>)}{showStudy && <section aria-label={t('Studies', 'Studi')}><h3>{t('Studies', 'Studi')}</h3><button type="button" data-picker-kind="parameter-study" onClick={onStudy}><FlaskConical size={16} /><span>{t('Studies & compare', 'Studi & perbandingan')}</span><Plus size={14} /></button></section>}{!sections.length && !showStudy && <p className="workflow-picker-empty">{t('No compatible nodes found.', 'Tidak ada node yang cocok.')}</p>}</div>
     <footer>{children}</footer>
   </div>, container);
 }

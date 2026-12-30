@@ -1,4 +1,7 @@
 import { localComputeReadiness, type LocalRuntimeState } from './local-compute-readiness.ts';
+import { hpcProfileSelection, type ComputeSelection } from './compute-selection.ts';
+import { hpcProbeHasQe, type HpcClusterProfile, type HpcProbeResult } from './hpc-profile.ts';
+import { installingTool } from './runtime-progress.ts';
 import type { WorkflowKind, WorkflowNode } from './project-workflow.ts';
 import { workflowComputeSelection } from './workflow-compute.ts';
 
@@ -30,7 +33,6 @@ export type ModuleRuntimeState = LocalRuntimeState & {
     qualification?: Record<string, string>;
     transportAvailable?: boolean;
     requirements?: Record<string, { downloadBytes?: number; maxInstalledBytes?: number }>;
-    progress?: { phase?: string };
   };
 };
 
@@ -59,11 +61,26 @@ export function readyModules(state: ModuleRuntimeState | null, disabled: Readonl
     && moduleReadiness(id, state).status === 'ready');
 }
 
-export function availableNodeKinds(state: ModuleRuntimeState | null, disabled: ReadonlySet<ResearchModule>): ReadonlySet<WorkflowKind> {
+export type ClusterInventory = { clusters: HpcClusterProfile[]; probes?: Record<string, HpcProbeResult> };
+
+/** Only the chosen profile's current, explicitly probed snapshot may supply remote QE. */
+export function verifiedQeSelection(inventory: ClusterInventory | null, selection: ComputeSelection) {
+  if (!inventory || (selection.computeTarget && selection.computeTarget !== 'hpc')) return;
+  const { clusters, probes } = inventory;
+  const saved = selection.hpc;
+  const profile = saved ? clusters.find(item => item.id === saved.clusterId)
+    : clusters.find(item => item.isDefault) ?? (clusters.length === 1 ? clusters[0] : undefined);
+  if (!profile?.profileSha256 || (saved && saved.profileSha256 !== profile.profileSha256)) return;
+  if (!hpcProbeHasQe(profile, probes?.[profile.profileSha256])) return;
+  return saved ?? hpcProfileSelection(profile);
+}
+
+export function availableNodeKinds(state: ModuleRuntimeState | null, disabled: ReadonlySet<ResearchModule>, remoteQe = false): ReadonlySet<WorkflowKind> {
   const kinds = new Set<WorkflowKind>(moduleNodes.phynite);
   for (const id of readyModules(state, disabled)) {
     for (const kind of moduleNodes[id]) kinds.add(kind);
   }
+  if (remoteQe && !disabled.has('qe')) for (const kind of moduleNodes.qe) kinds.add(kind);
   return kinds;
 }
 
@@ -94,14 +111,46 @@ export function runtimeComponent(id: ResearchModule) {
   return id === 'qe' ? 'dft' : id === 'ovito' || id === 'lammps' ? 'md' : null;
 }
 
+export const ssspLibraries = ['precision', 'efficiency'] as const;
+
+export function missingLibraries(state: ModuleRuntimeState | null) {
+  const libraries = state?.pseudopotentials?.libraries;
+  return libraries ? ssspLibraries.filter(name => !libraries[name].installed) : [];
+}
+
+/** The managed DFT interpreter is the only supported bootstrap for MACE. */
+export function macePrerequisite(state: ModuleRuntimeState | null) {
+  if (!state) return 'checking';
+  const dft = state.runtime.installed.dft;
+  if (!dft) return state.capabilities?.solver?.includes('qe') ? 'system-qe' : 'missing-qe';
+  const commands = typeof dft === 'object' && 'executables' in dft ? dft.executables : null;
+  const python = commands && typeof commands === 'object' &&
+    (('python' in commands && commands.python) || ('python3' in commands && commands.python3));
+  return typeof python === 'string' && python.length ? 'managed' : 'missing-python';
+}
+
+/** All published DFT and MD locks require a successful sandbox probe. */
+export function isolationBlocksSetup(id: ResearchModule, state: ModuleRuntimeState | null) {
+  const component = runtimeComponent(id);
+  const runtime = state?.runtime;
+  return !!component && runtime?.isolation?.available === false && !installedModule(id, state)
+    && runtime.downloadAvailable && !!runtime.availableComponents?.includes(component)
+    && runtime.requirements?.[component]?.compatible !== false;
+}
+
 /** Only the signed-off local manifest can advertise an installer. Re-evaluate before submitting. */
 export function installableComponent(id: ResearchModule, state: ModuleRuntimeState | null, action: 'install' | 'reinstall' = 'install') {
   const component = runtimeComponent(id);
   const runtime = state?.runtime;
-  if (!component || !runtime?.downloadAvailable || !runtime.availableComponents?.includes(component)
+  if (!component || !runtime || runtime.error || installingTool(runtime.progress)
+    || installingTool(state?.pseudopotentials?.progress)) return null;
+  if (id === 'qe' && action === 'install') {
+    const missing = missingLibraries(state);
+    if (missing.some(name => !state?.pseudopotentials?.libraries[name].totalElements)) return null;
+    if (missing.length && installedModule(id, state)) return component;
+  }
+  if (runtime.isolation?.available === false || !runtime.downloadAvailable || !runtime.availableComponents?.includes(component)
     || runtime.requirements?.[component]?.compatible === false) return null;
-  const phase = runtime.progress?.state;
-  if (phase && !['idle', 'failed', 'complete'].includes(phase)) return null;
   // Never label a detected system executable as a managed package to replace.
   if (action === 'reinstall') return runtime.installed[component] ? component : null;
   if (runtime.installed[component]) return null;

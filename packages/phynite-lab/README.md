@@ -96,14 +96,14 @@ English and Indonesian guides with translated captions.
 
 ## First calculation
 
-1. Open **Tools → Browse** or use the **Settings → Tools** shortcut.
-   Select **Quantum ESPRESSO** for DFT or
-   **LAMMPS** for MD. LAMMPS and **OVITO** share a runtime. Choose **Install**,
-   review the platform, download size and disk budget, then **Install runtime**.
-2. Verify solver readiness in **Tools → Runtimes**. For manual LAMMPS,
-   check **Tools → LAMMPS → Manual LAMMPS isolation**. For DFT, open
-   **Tools → Quantum ESPRESSO → DFT pseudopotentials** to install the selected
-   library or provide exact UPF inputs in your calculation.
+1. In **Tools**, select **Install** on **Quantum ESPRESSO** for DFT,
+   **LAMMPS** for molecular dynamics or **OVITO** for analysis. Follow the
+   download progress and wait for verification. Phynite Lab selects a build
+   for your computer. LAMMPS and OVITO share their download.
+2. Quantum ESPRESSO includes SSSP PBE Precision and Efficiency. Choose the
+   library for your calculation or provide exact UPF files. For manual MD,
+   check **Tools → LAMMPS → Manual LAMMPS isolation** and verify your chosen
+   force field, element mapping and license.
 3. Review CPU, RAM and parallel jobs in **Settings → Compute**. This page also
    manages Slurm and OpenPBS profiles. Choose **Your computer** in the run
    review for a small local reference calculation.
@@ -150,12 +150,15 @@ In Research, choose a team workspace before creating a project. All current
 members can open it by name and move numbered nodes together. The team
 service stores the title, update time, node positions and connections so the
 canvas remains available when the creator is offline. Cursors and presence
-are temporary. Node labels, parameters, inputs, files and results stay on the
+are temporary. Node labels, parameters, inputs, files and raw results stay on the
 originating computer. Team projects require the Research canvas service.
 
 To share run metadata, open **Settings → Account → Live monitoring** in
 Research. Choose a destination and projects, then review and confirm the
-selection. Files, inputs, results and logs stay on your computer.
+selection. Files, inputs, raw results and logs stay on your computer. Research
+Memory records new final states and diagnostic categories for a project monitored
+in its own team. Share measurements separately from Scientific Compare. Stopping
+monitoring stops new records and leaves previously shared summaries with the team.
 
 The tour and **Settings → AI agents** offer optional text guides for Codex,
 Claude Code and Antigravity. Each selected agent gets a `phynite-lab/SKILL.md`

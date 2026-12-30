@@ -12,3 +12,7 @@ test('download byte percentages never imply package extraction is complete', () 
   assert.equal(runtimeProgressDisplay({ state: 'failed', phase: 'unpacking', ...bytes }).stage, 'failed');
   assert.equal(runtimeProgressDisplay({ state: 'downloading', downloadedBytes: 10, totalBytes: 0 }).downloadPercent, undefined);
 });
+
+test('partial transfers never round up to a completed download', () => {
+  assert.equal(runtimeProgressDisplay({ state: 'downloading', downloadedBytes: 999, totalBytes: 1000 }).downloadPercent, '99');
+});

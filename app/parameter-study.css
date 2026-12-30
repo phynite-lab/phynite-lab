@@ -1,7 +1,6 @@
 .parameter-study-workspace { flex:1; min-width:0; min-height:0; overflow:auto; padding:40px 32px 56px; color:var(--ink); background:var(--canvas); }
 .study-content { width:100%; max-width:1120px; margin:0 auto; }
 .study-page-header { display:flex; align-items:center; justify-content:space-between; gap:24px; margin-bottom:32px; }
-.study-eyebrow { display:flex; align-items:center; gap:7px; color:var(--muted-ink); font-size:11px; line-height:1.5; margin-bottom:10px; }
 .parameter-study-workspace h1 { font-size:28px; line-height:1.2; font-weight:600; letter-spacing:-.8px; margin:0 0 10px; }
 .parameter-study-workspace h2 { font-size:16px; line-height:1.4; font-weight:550; letter-spacing:-.2px; margin:0; }
 .parameter-study-workspace h3 { font-size:13px; line-height:1.4; font-weight:550; margin:0; }
@@ -179,4 +178,41 @@
   .study-results-actions > button { width:100%; }
   .study-provenance dl { grid-template-columns:minmax(0,1fr); gap:6px; }
   .study-provenance dd + dt { margin-top:8px; }
+}
+
+/* Phynite Research · Studies. Leave chart coordinates and solver values unscaled. */
+.research-v6 .parameter-study-workspace { padding:22px clamp(14px,3vw,36px) 40px; font:400 var(--research-text-base)/1.5 var(--font-ui); }
+.research-v6 .study-page-header { margin-bottom:14px; }
+.research-v6 .parameter-study-workspace h1 { font-size:18px; letter-spacing:-.3px; margin-bottom:4px; }
+.research-v6 .parameter-study-workspace h2 { font-size:14px; letter-spacing:-.1px; }
+.research-v6 .study-page-header p { font-size:12px; }
+.research-v6 .parameter-study-workspace button:is(.study-primary,.study-secondary) { padding:4px 12px; min-height:26px; border:0; border-radius:999px; background:var(--v6-hover); color:var(--v6-ink); font:var(--v6-button-font); }
+.research-v6 .parameter-study-workspace button:is(.study-primary,.study-secondary):enabled:hover { background:color-mix(in srgb,var(--v6-hover),var(--v6-ink) 9%); }
+.study-mode,.compare-controls { display:flex; gap:7px; flex-wrap:wrap; align-items:end; margin:12px 0 18px; }
+.compare-controls label { display:grid; gap:4px; color:var(--v6-mid); }
+.compare-controls :is(input,select) { height:29px; max-width:220px; background:var(--v6-panel); color:var(--v6-ink); font:inherit; border:none; border-radius:7px; padding:4px 9px; }
+.compare-controls input { width:110px; }
+.scientific-compare :is(input,select):focus-visible { outline:2px solid var(--v6-focus); outline-offset:1px; }
+.scientific-compare .study-table-scroll { max-height:50vh; margin:14px 0; overflow:auto; }
+.scientific-compare table { width:100%; font-variant-numeric:tabular-nums; border-collapse:collapse; }
+.scientific-compare :is(th,td) { height:38px; padding:5px 10px; border-bottom:1px solid var(--v6-line); text-align:left; white-space:nowrap; }
+.scientific-compare th { position:sticky; top:0; background:var(--v6-bg); z-index:1; }
+.scientific-compare td label { display:flex; gap:8px; align-items:center; cursor:pointer; }
+.compare-bar { display:block; position:relative; width:88px; height:4px; border-radius:2px; background:var(--v6-panel); }
+.compare-bar i { position:absolute; height:100%; background:var(--v6-focus); }
+@media (prefers-reduced-motion:no-preference) {
+  .research-v6 :is(.scientific-compare,.study-builder,.study-empty) { animation: workspace-route-enter 200ms var(--workspace-motion-ease); }
+}
+
+.scientific-compare .compare-compact-status { display:none; }
+.scientific-compare .study-table-scroll input { accent-color:var(--v6-focus); }
+.scientific-compare summary { cursor:pointer; padding-block:5px; font:var(--v6-button-font); }
+.scientific-compare .compare-controls .v6-button { min-height:29px; }
+@container (max-width:660px) {
+  .scientific-compare tr > :is(:nth-child(3),:nth-child(6)) { display:none; }
+  .scientific-compare .compare-compact-status { display:block; margin-top:4px; color:var(--v6-mid); line-height:1.45; }
+  .scientific-compare :is(th,td) { padding:7px 4px; }
+  .scientific-compare td:first-child { white-space:normal; min-width:112px; max-width:200px; overflow-wrap:anywhere; }
+  .scientific-compare td:not(:first-child) { text-align:center; }
+  .scientific-compare .compare-bar { width:60px; margin-inline:auto; }
 }

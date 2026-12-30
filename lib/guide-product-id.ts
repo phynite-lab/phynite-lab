@@ -28,7 +28,7 @@ export const productGuideSectionsId: GuideSection[] = [
       { title: 'Perbarui tanpa menghapus project', code: 'npm install -g phynite-lab@latest\nphynite-lab --version', steps: [
         'Selesaikan atau batalkan job aktif lalu hentikan instance.',
         'Jalankan perintah update npm dari instalasi Node yang sama dengan pemilik paket global.',
-        'Buka kembali aplikasi dan periksa kesiapan solver di Alat → Runtimes.',
+        'Buka kembali aplikasi dan periksa kesiapan solver di Alat.',
         'Jika aplikasi gagal dibuka, jalankan phynite-lab doctor untuk Research atau phynite-lab doctor --local untuk profil offline. Periksa log di folder data yang dipilih. Instalasi ulang mempertahankan kedua profil.',
       ], paragraphs: [
         'Aplikasi lokal dapat menampilkan notifikasi update setelah memeriksa https://registry.npmjs.org/phynite-lab/latest. Pemeriksaan berhasil disimpan maksimal enam jam; response tidak tersedia atau tidak valid dicoba lagi sekitar lima menit. Pemeriksaan tidak mengirim data project atau kredensial, tidak memasang update otomatis, dan tidak memblokir pekerjaan lokal saat offline.',

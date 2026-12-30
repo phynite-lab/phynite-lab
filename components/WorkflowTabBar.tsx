@@ -25,7 +25,7 @@ export function WorkflowTabBar({ active, openTabs, nodes, projectName, color, st
     { id: 'context', label: t('Research context', 'Konteks riset'), Icon: History },
     { id: workflowNotesTab, label: 'Labbook', Icon: BookOpen },
     { id: workflowFilesTab, label: t('Files', 'Berkas'), Icon: Folder },
-    ...(study ? [{ id: workflowStudyTab, label: t('Study', 'Studi'), Icon: FlaskConical }] : []),
+    ...(study ? [{ id: workflowStudyTab, label: t('Studies', 'Studi'), Icon: FlaskConical }] : []),
   ];
   const tabs = openTabs.flatMap(id => nodes.filter(node => node.id === id));
   return <header className="canvas-header">

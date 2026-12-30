@@ -65,7 +65,7 @@ class LocalWorkflowReadinessTests(unittest.TestCase):
             plan = self.call('POST', '/plan', payload)['plan']
             self.assertEqual(len(plan['errors']), 1)
             self.assertEqual(plan['errors'][0]['nodeId'], 'scf')
-            self.assertIn('Install the DFT', plan['errors'][0]['message'])
+            self.assertIn('Install Quantum ESPRESSO', plan['errors'][0]['message'])
             self.assertIn('/workspace?view=modules&module=qe', plan['errors'][0]['message'])
             self.assertEqual(plan['nodes'][-1]['error'], plan['errors'][0]['message'])
             with self.assertRaises(ApiError) as rejected:
@@ -92,7 +92,7 @@ class LocalWorkflowReadinessTests(unittest.TestCase):
                     self.assertIn('/workspace?view=modules&module=qe', message)
                     self.assertIn('install it', message)
                 else:
-                    self.assertIn('/workspace?view=modules&tab=runtimes', message)
+                    self.assertIn('/workspace?view=modules&module=qe', message)
                     self.assertNotIn('install it', message)
 
     def test_runtime_readiness_checks_only_new_execution_not_retained_results_or_inputs(self):
@@ -214,6 +214,9 @@ class LocalWorkflowReadinessTests(unittest.TestCase):
 
         unhydrated_snapshot_wf = copy.deepcopy(minimal)
         unhydrated_snapshot_wf['nodes'][0]['configuration'] = {}
+        unhydrated_snapshot_wf['nodes'][1]['configuration']['parameterStudy'] = {
+            'version': 1, 'studyId': 'study_original', 'parameter': 'cutoff', 'question': 'private question',
+        }
         self.call('PUT', payload={'workflow': minimal, 'baseRevision': 0})
         snapshot = {
             'id': 'run_legacy',
@@ -257,6 +260,10 @@ class LocalWorkflowReadinessTests(unittest.TestCase):
         loaded_after = self.workflow.get_run('user-1', 'prj_1', 'run_legacy')['run']
         self.assertFalse(loaded_after['attempts'][0]['outdated'])
         self.assertFalse(loaded_after['attempts'][1]['outdated'])
+        self.assertEqual(loaded_after['attempts'][1]['executedNode'], {
+            'kind': 'scf', 'name': minimal['nodes'][1]['name'],
+            'study': {'id': 'study_original', 'parameter': 'cutoff'},
+        })
         edited_hashes = fingerprints(edited)
         self.assertFalse(self.workflow.attempt_matches_fingerprint('user-1', 'prj_1', scf_attempt, edited_hashes['scf']))
 

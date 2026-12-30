@@ -256,6 +256,17 @@ class ResearchMonitor:
         shares = self.saved["shares"]
         if any(share.get("promptGrants") and share.get("device") != device for share in shares.values()):
             self.pause()
+        elif any("memoryGrants" not in share for share in shares.values()):
+            # Existing monitored projects can emit future events. Never import
+            # history or authorize any pre-consent rows already in the outbox.
+            self.save(shares=shares)
+
+    def memory_grant(self, workspace: str, membership: str, project: str) -> str | None:
+        share = self.saved["shares"].get(workspace, {})
+        if (share.get("device") != self.device or share.get("membership") != membership
+                or share.get("paused") or share.get("revoked") or project not in share.get("projects", [])):
+            return None
+        return share.get("memoryGrants", {}).get(project)
 
     def index_prompt(self, conversation: dict, message: dict, source: dict) -> None:
         """Keep an unexported reference, never an extra copy of the prompt.
@@ -288,6 +299,17 @@ class ResearchMonitor:
         updated = {**self.saved, **fields}
         with self.services.table.atomic() as db:
             if "shares" in fields:
+                # A private per-project grant survives only uninterrupted
+                # monitoring. Stopping and reselecting before the next network
+                # tick must not revive an old queue item or comparison receipt.
+                shares = {}
+                for key, share in updated["shares"].items():
+                    grants = {}
+                    if share.get("device") == self.device and not share.get("paused") and not share.get("revoked"):
+                        for project in share["projects"]:
+                            grants[project] = self.memory_grant(key, share["membership"], project) or secrets.token_hex(16)
+                    shares[key] = {**share, "memoryGrants": grants}
+                updated["shares"] = shares
                 for key, share in self.saved["shares"].items():
                     expired = _references(share) - _references(updated["shares"].get(key, {}))
                     db.executemany("DELETE FROM records WHERE pk=?", [(pk,) for pk in expired])

@@ -13,7 +13,8 @@ import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, Copy, FolderOpen,
 import { useLocale } from '@/app/locale-provider';
 import type { StudioProjectItem } from '@/lib/project-navigation';
 import type { CalculationProjectSummary } from '@/lib/workspace-storage';
-import { listProjects, projectColor, projectColors, projectMethods, selectProject, setProjectColor, type ProjectColumn, type ProjectFilter, type ProjectSort } from '@/lib/project-list';
+import { categoryProjects, type ProjectCategory } from '@/lib/project-categories';
+import { listProjects, projectColor, projectMethods, selectProject, type ProjectColumn, type ProjectSort } from '@/lib/project-list';
 import { useResearchShell } from './ResearchShellContext';
 
 export type WorkspaceProjectEntry = StudioProjectItem & { local?: CalculationProjectSummary };
@@ -69,25 +70,26 @@ function ProjectMenu({ title, trigger, children, text = false }: {
   </>;
 }
 
-export function WorkspaceHome({ projects, owner, canCreate, onCreate, onEdit, onFiles, onDuplicate, onDelete, onTrash, trashCount, children }: {
-  projects: WorkspaceProjectEntry[]; owner: string; canCreate: boolean; onCreate: () => void; onEdit: ProjectAction;
+export function WorkspaceHome({ projects, owner, categories, onCategory, canCreate, onCreate, onEdit, onFiles, onDuplicate, onDelete, onTrash, trashCount, children }: {
+  projects: WorkspaceProjectEntry[]; owner: string; canCreate: boolean;
+  categories: ProjectCategory[]; onCategory: (category?: ProjectCategory) => void;
+  onCreate: (category?: string) => void; onEdit: (project: WorkspaceProjectEntry, focusColor?: boolean) => void;
   onFiles: ProjectAction; onDuplicate: (local: CalculationProjectSummary) => void; onDelete: ProjectAction;
   onTrash: () => void; trashCount: number; children: ReactNode;
 }) {
   const shell = useResearchShell();
   const workspace = useCanvasWorkspace();
   const team = workspace.spaces.find(space => space.id === workspace.selected);
-  const owned = useMemo(() => workspace.projects.filter(item => item.workspace === team?.id).map(item => item.code),
-    [workspace.projects, team?.id]);
-  const teamProjects = useTeamProjects(team?.id ?? '', owned);
-  const projectReady = shell?.projectsReady && workspace.ready && (!team || !teamProjects.loading);
+  const combined = workspace.selected === 'all';
+  const teamProjects = useTeamProjects(workspace.selected);
+  const projectReady = shell?.projectsReady && workspace.ready && !teamProjects.loading;
   const total = projects.length + teamProjects.projects.length;
   const { t, intlLocale } = useLocale();
   const [sort, setSort] = useState<ProjectSort>({ column: 'updated', descending: true });
-  const [filter, setFilter] = useState<ProjectFilter>('all');
+  const [filterId, setFilterId] = useState('');
+  const filter = categories.find(item => item.id === filterId);
   const [search, setSearch] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
-  const [colorOverrides, setColorOverrides] = useState<Record<string, string>>({});
   const [message, setMessage] = useState('');
   const searchInput = useRef<HTMLInputElement>(null);
   const anchor = useRef('');
@@ -97,12 +99,9 @@ export function WorkspaceHome({ projects, owner, canCreate, onCreate, onEdit, on
     name: t('Project', 'Project'), material: t('Material', 'Material'), method: t('Calculation', 'Kalkulasi'),
     activity: t('Latest run', 'Eksekusi terakhir'), compute: t('Compute', 'Komputasi'), updated: t('Updated', 'Diperbarui'),
   };
-  const filters: Record<ProjectFilter, string> = {
-    all: t('All projects', 'Semua project'), dft: 'DFT', md: t('Molecular dynamics', 'Dinamika molekuler'), active: t('Active runs', 'Sedang berjalan'),
-  };
-  const directoryOnly = !!team && !projects.length && filter === 'all';
+  const filters = [{ id: '', name: t('All projects', 'Semua project') }, ...categories];
+  const directoryOnly = !!team && !projects.length;
   const columns: ProjectColumn[] = directoryOnly ? ['name', 'updated'] : Object.keys(titles) as ProjectColumn[];
-  const filterKeys = directoryOnly ? [] : Object.keys(filters) as ProjectFilter[];
   const rows = useMemo(() => {
     const statuses: Record<string, string> = {
       DRAFT: t('Draft', 'Draf'), IDLE: t('Draft', 'Draf'), QUEUED: t('Queued', 'Dalam antrean'),
@@ -111,23 +110,25 @@ export function WorkspaceHome({ projects, owner, canCreate, onCreate, onEdit, on
       PREPARING: t('Preparing', 'Menyiapkan'),
     };
     const targets = { personal: t('Your computer', 'Komputer Anda'), hpc: 'HPC', cloud: 'Phynite Cloud' };
-    const local = projects.map(project => {
+    const projectWorkspaces = new Map(workspace.projects.map(item => [item.id, item.workspace]));
+    const local = categoryProjects(projects, categories, filter).map(project => {
+      const space = workspace.spaces.find(item => item.id === projectWorkspaces.get(project.remoteId ?? project.id));
       const run = project.latestRun;
       const status = (run?.status ?? project.activityState ?? 'draft').toUpperCase();
       return {
         ...project, guest: null, method: projectMethods(project), activity: statuses[status] || status,
-        active: ['QUEUED', 'RUNNING', 'CANCEL_REQUESTED', 'PREPARING'].includes(status) || Boolean(project.runningCount),
+        shared: !!space, workspaceName: space?.name ?? t('Personal', 'Pribadi'),
         status, compute: run?.compute ? targets[run.compute] : '',
         updatedAt: run && Date.parse(run.updatedAt) > Date.parse(project.updatedAt) ? run.updatedAt : project.updatedAt,
       };
     });
     // The directory carries project names and timestamps. Scientific details stay on the host.
-    const guests = teamProjects.projects.map(guest => ({
-      guest, key: 'guest:' + guest.code, name: guest.name, description: '',
-      activity: '', active: false, method: '', compute: '', updatedAt: guest.updatedAt,
+    const guests = filter ? [] : teamProjects.projects.map(guest => ({
+      guest, key: JSON.stringify([guest.workspaceId, guest.code]), name: guest.name, description: '',
+      activity: '', method: '', compute: '', updatedAt: guest.updatedAt,
     }));
-    return listProjects([...local, ...guests], filter, query, pins ?? [], sort);
-  }, [projects, teamProjects.projects, filter, query, pins, sort, t]);
+    return listProjects([...local, ...guests], query, pins ?? [], sort);
+  }, [projects, teamProjects.projects, workspace.projects, workspace.spaces, categories, filter, query, pins, sort, t]);
   const localRows = rows.filter(row => row.guest === null);
   const visible = localRows.map(row => row.key);
   const checked = localRows.filter(row => selected.includes(row.key));
@@ -166,7 +167,11 @@ export function WorkspaceHome({ projects, owner, canCreate, onCreate, onEdit, on
     return () => clearInterval(id);
   }, [refresh, hasActiveJobs]);
   if (!shell) return null;
-  const newButton = <button type="button" className="v6-button" disabled={!canCreate} onClick={onCreate}><Plus size={14} />{t('New project', 'Project baru')}</button>;
+  const create = () => onCreate(filter?.id);
+  const newCategory = t('New category', 'Kategori baru');
+  const editCategory = t('Edit category', 'Edit kategori');
+  const selectFilter = (id: string) => { setFilterId(id); clear(); };
+  const newButton = <button type="button" className="v6-button" disabled={!canCreate} onClick={create}><Plus size={14} />{t('New project', 'Project baru')}</button>;
   const copy = async (entries: WorkspaceProjectEntry[]) => {
     try {
       await navigator.clipboard.writeText(entries.map(row => new URL(row.href, window.location.href).href).join('\n'));
@@ -201,16 +206,18 @@ export function WorkspaceHome({ projects, owner, canCreate, onCreate, onEdit, on
       <div className="p6-spacer" />
       {!empty && <>
         {newButton}
-        <div className="p6-phone-controls" data-filter={filter}>
+        <div className="p6-phone-controls" data-filter={filter?.id ?? 'all'}>
           <ProjectMenu title={t('Filter and sort', 'Filter dan urutkan')} text
             trigger={<>{t('Filter and sort', 'Filter dan urutkan')}<SlidersHorizontal size={14} /></>}>
-            <button role="menuitem" disabled={!canCreate} onClick={onCreate}><Plus />{t('New project', 'Project baru')}</button>
+            <button role="menuitem" disabled={!canCreate} onClick={create}><Plus />{t('New project', 'Project baru')}</button>
             <button role="menuitem" onClick={toggleSearch}><Search />{t('Search projects', 'Cari project')}</button>
-            {!directoryOnly && <><hr /><span>{t('Filter by', 'Filter berdasarkan')}</span></>}
-            {filterKeys.map(key =>
-              <button key={key} role="menuitemradio" aria-checked={filter === key} onClick={() => { setFilter(key); clear(); }}>
-                {filters[key]}{filter === key && <Check />}
+            <hr /><span>{t('Categories', 'Kategori')}</span>
+            {filters.map(({ id, name }) =>
+              <button key={id} role="menuitemradio" aria-checked={(filter?.id ?? '') === id} onClick={() => selectFilter(id)}>
+                <span>{name}</span>{(filter?.id ?? '') === id && <Check />}
               </button>)}
+            {filter && <button role="menuitem" onClick={() => onCategory(filter)}><Pencil />{editCategory}</button>}
+            <button role="menuitem" onClick={() => onCategory()}><Plus />{newCategory}</button>
             <hr />{options}
           </ProjectMenu>
         </div>
@@ -225,11 +232,20 @@ export function WorkspaceHome({ projects, owner, canCreate, onCreate, onEdit, on
     {workspace.failed ? null : empty ? <div className="p6-empty"><FolderOpen size={24} />
       <h2>{team ? t(`Create a project in ${team.name}`, `Buat project di ${team.name}`) : t('Create your first project', 'Buat project pertama Anda')}</h2>
       <p>{t('Start with a structure or build a workflow on the Canvas.', 'Mulai dengan struktur atau buat alur kerja di Canvas.')}</p>
-      {newButton}{!team && <button type="button" className="v6-button" onClick={onTrash}><Trash2 size={14} />{t('Trash', 'Sampah')} {trashCount || ''}</button>}
+      {newButton}
+      <button type="button" className="v6-button" onClick={() => onCategory()}><Plus />{newCategory}</button>
+      {categories.map(item => <button type="button" key={item.id} className="v6-button" onClick={() => onCategory(item)}>
+        <Pencil /><span>{item.name}</span></button>)}
+      {!team && <button type="button" className="v6-button" onClick={onTrash}><Trash2 size={14} />{t('Trash', 'Sampah')} {trashCount || ''}</button>}
     </div> : <>
       <div className="p6-filters" data-selected={!!checked.length}>
-        {filterKeys.map(key => <button key={key} className="v6-button" data-filter={key} aria-pressed={filter === key}
-          onClick={() => { setFilter(key); clear(); }}>{filters[key]}</button>)}
+        <div className="p6-category-list">
+          {filters.map(({ id, name }) => <button key={id} type="button" className="v6-button" title={name}
+            aria-pressed={(filter?.id ?? '') === id} onClick={() => selectFilter(id)}><span>{name}</span></button>)}
+          {filter && <button type="button" className="p6-icon" aria-label={editCategory} title={editCategory}
+            onClick={() => onCategory(filter)}><Pencil size={14} /></button>}
+          <button type="button" className="v6-button" onClick={() => onCategory()}><Plus />{newCategory}</button>
+        </div>
         <div className="p6-spacer" />
         {!!checked.length && <ProjectMenu title={t(`${checked.length} selected`, `${checked.length} dipilih`)} text
           trigger={<>{t(`${checked.length} selected`, `${checked.length} dipilih`)}<ChevronDown size={14} /></>}>
@@ -264,14 +280,17 @@ export function WorkspaceHome({ projects, owner, canCreate, onCreate, onEdit, on
             const time = <td aria-label={titles.updated + ' · ' + updated}><time title={new Date(row.updatedAt).toLocaleString(intlLocale)} dateTime={row.updatedAt}>{updated}</time></td>;
             if (row.guest) return <tr key={row.key} className="p6-guest">
               <td><UsersRound size={14} aria-label={t('Team project', 'Project tim')} /></td>
-              <td><button type="button" className="p6-open" title={row.name} onClick={() => teamProjects.open(row.guest)}>{row.name}</button></td>
+              <td><button type="button" className="p6-open" title={row.name} onClick={() => teamProjects.open(row.guest)}>
+                {row.name}{combined && <small>{row.guest.workspaceName}</small>}
+              </button></td>
               {!directoryOnly && <><td /><td /><td /><td /></>}
               {time}
               <td><ChevronRight size={14} aria-hidden="true" /></td>
             </tr>;
             const selectedRow = selected.includes(row.key), pinned = pins?.includes(row.key);
             const id = row.remoteId ?? row.id;
-            const color = colorOverrides[id] || projectColor(owner, id);
+            const color = projectColor(owner, id);
+            const labels = [...(combined ? [row.workspaceName] : []), ...row.categoryNames].join(' · ');
             return <tr key={row.key} data-selected={selectedRow}>
               <td><button type="button" aria-pressed={selectedRow} className="p6-icon" aria-label={t(`Select ${row.name}`, `Pilih ${row.name}`)}
                 onClick={event => {
@@ -281,7 +300,7 @@ export function WorkspaceHome({ projects, owner, canCreate, onCreate, onEdit, on
               <td><Link href={row.href} title={row.description || row.name} onClick={event => {
                 if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
                 event.preventDefault(); shell.navigate('projects', row.href);
-              }}>{pinned && <Pin size={12} />}{row.name}</Link></td>
+              }}>{pinned && <Pin size={12} />}{row.name}{labels && <small title={labels}>{labels}</small>}</Link></td>
               <td title={row.primaryFormula}>{row.primaryFormula || '—'}</td>
               <td aria-label={titles.method + ' · ' + (row.method || '—')}>{row.method || '—'}</td>
               <td data-state={row.status} aria-label={titles.activity + ' · ' + row.activity}><ResearchStatusIcon status={row.status} />{row.activity}</td>
@@ -290,17 +309,13 @@ export function WorkspaceHome({ projects, owner, canCreate, onCreate, onEdit, on
               <td><ProjectMenu title={t(`Actions for ${row.name}`, `Aksi untuk ${row.name}`)} trigger={<><MoreHorizontal size={14} /><ChevronRight className="p6-chevron" size={14} /></>}>
                 <span>{row.name}</span>
                 <button role="menuitem" onClick={() => shell.navigate('projects', row.href)}><FolderOpen />{t('Open project', 'Buka project')}</button>
-                <button role="menuitem" onClick={() => onEdit(row)}><Pencil />{t('Rename & describe', 'Nama & deskripsi')}</button>
+                <button role="menuitem" onClick={() => onEdit(row)}><Pencil />{t('Edit project', 'Edit project')}</button>
                 <button role="menuitem" onClick={() => pin(row.key, !pinned)}>{pinned ? <PinOff /> : <Pin />}{pinned ? t('Unpin', 'Lepas pin') : t('Pin to top', 'Sematkan')}</button>
                 <button role="menuitem" onClick={() => onFiles(row)}><FolderTree />{t('Project files', 'File project')}</button>
-                {row.local && !team && <button role="menuitem" onClick={() => onDuplicate(row.local!)}><Copy />{t('Duplicate project', 'Duplikasi project')}</button>}
+                {row.local && !row.shared && <button role="menuitem" onClick={() => onDuplicate(row.local!)}><Copy />{t('Duplicate project', 'Duplikasi project')}</button>}
                 <button role="menuitem" onClick={() => void copy([row])}><Link2 />{t('Copy link', 'Salin tautan')}</button>
-                <span><Palette />{t('Project color', 'Warna project')}</span>
-                <div className="p6-swatches">{projectColors.map(tint => <button type="button" role="menuitemradio" key={tint} aria-checked={tint === color}
-                  title={tint} aria-label={t(`Project color ${tint}`, `Warna project ${tint}`)} onClick={() => {
-                    try { setProjectColor(owner, id, tint); setColorOverrides(state => ({ ...state, [id]: tint })); }
-                    catch { setMessage(t('Could not save project color.', 'Warna project gagal disimpan.')); }
-                  }}><span className="p6-color" style={{ background: tint }}>{tint === color && <Check size={12} />}</span></button>)}</div>
+                <button role="menuitem" onClick={() => onEdit(row, true)}><Palette />{t('Project color', 'Warna project')}
+                  <span className="p6-color" style={{ background: color }} /></button>
                 <hr /><button role="menuitem" className="p6-danger" onClick={() => onDelete(row)}><Trash2 />
                   {row.remoteId ? t('Delete permanently…', 'Hapus permanen…') : t('Move to Trash', 'Pindahkan ke Sampah')}</button>
               </ProjectMenu></td>

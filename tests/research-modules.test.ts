@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { availableNodeKinds, disabledModules, installableComponent, installedModule, localModuleMissing, moduleIds, moduleNodes, moduleReadiness, readyModules, runtimeModules, type ModuleRuntimeState } from '../lib/research-modules.ts';
+import { availableNodeKinds, disabledModules, installableComponent, installedModule, isolationBlocksSetup, macePrerequisite, localModuleMissing, moduleIds, moduleNodes, moduleReadiness, readyModules, runtimeModules, missingLibraries, verifiedQeSelection, type ClusterInventory, type ModuleRuntimeState } from '../lib/research-modules.ts';
 import { workflowKinds } from '../lib/project-workflow.ts';
 
 const host = (solver: string[], transportAvailable = false): ModuleRuntimeState => ({
@@ -115,4 +115,102 @@ test('Compute and Add node agree when a dependency is disabled or not yet valida
   assert.deepEqual(readyModules(state, disabledModules('qe')), ['ovito']);
   assert.deepEqual(readyModules(state, disabledModules('qe,ovito')), []);
   assert.deepEqual(kinds(state, 'qe,ovito'), kinds(null));
+});
+
+test('QE setup can finish missing libraries without replacing an installed or detected solver', () => {
+  const state = host(['qe']);
+  const item = { installed: true, elements: 1, totalElements: 1, downloadBytes: 100 };
+  state.pseudopotentials = {
+    version: 'fixture', source: 'fixture', libraries: { precision: item, efficiency: { ...item, installed: false } },
+    progress: { state: 'idle', downloadedBytes: 0, library: null },
+  };
+  state.runtime.downloadAvailable = false;
+  assert.deepEqual(missingLibraries(state), ['efficiency']);
+  assert.equal(installableComponent('qe', state), 'dft');
+  state.runtime.progress = { state: 'verifying', component: 'dft', library: 'efficiency', tool: 'qe', totalBytes: 100, downloadedBytes: 100 };
+  assert.equal(moduleReadiness('qe', state).status, 'installing');
+  assert.equal(installableComponent('qe', state), null);
+  state.runtime.progress.state = 'failed';
+  assert.equal(installableComponent('qe', state), 'dft');
+  assert.equal(moduleReadiness('qe', state).status, 'ready'); // Custom UPFs still work.
+  state.pseudopotentials.libraries.efficiency.installed = true;
+  assert.equal(installableComponent('qe', state), null);
+  state.pseudopotentials.libraries.precision.installed = false;
+  state.runtime.installed.dft = { version: 'fixture' };
+  assert.equal(installableComponent('qe', state), 'dft');
+  state.pseudopotentials.progress.state = 'downloading';
+  assert.equal(installableComponent('qe', state), null);
+});
+
+test('only a verified current HPC profile unlocks remote QE without claiming a local solver', () => {
+  const profile = {
+    id: 'hpc1', name: 'Fixture', ownerId: 'owner', createdAt: '', updatedAt: '', scheduler: 'slurm' as const,
+    connection: { host: 'cluster.test', port: 22, username: 'user', authKind: 'agent' as const },
+    storage: { scratchRoot: '/scratch/test', purgeWavefunctions: true },
+    runtime: { mpiLauncher: ['srun', '--ntasks={ranks}'], environmentModules: [] },
+    profileSha256: 'b'.repeat(64), defaults: { nodes: 2, ranksPerNode: 4, memoryMiBPerNode: 1024, wallSeconds: 3600 },
+  };
+  const inventory: ClusterInventory = { clusters: [profile] };
+  assert.equal(verifiedQeSelection(inventory, {}), undefined);
+  const probe = { ok: true, latencyMs: 12, solvers: { qe: '/bin/pw.x' }, schedulers: { slurm: true }, scratchWritable: true,
+    python: { packagesOk: true }, mpi: { srun: '/bin/srun' } };
+  inventory.probes = { [profile.profileSha256]: probe };
+  const hpc = verifiedQeSelection(inventory, {});
+  assert.equal(hpc?.clusterId, profile.id);
+  assert.equal(hpc?.profileSha256, profile.profileSha256);
+  assert.equal(verifiedQeSelection(inventory, { computeTarget: 'personal' }), undefined);
+  assert.equal(verifiedQeSelection(inventory, { computeTarget: 'shared' }), undefined);
+  assert.equal(verifiedQeSelection(inventory, { computeTarget: 'hpc', hpc: { ...hpc!, profileSha256: 'c'.repeat(64) } }), undefined);
+  inventory.clusters.push({ ...profile, id: 'other' });
+  assert.equal(verifiedQeSelection(inventory, {}), undefined);
+  assert.equal(verifiedQeSelection(inventory, { computeTarget: 'hpc', hpc }), hpc);
+  probe.scratchWritable = false;
+  assert.equal(verifiedQeSelection(inventory, { computeTarget: 'hpc', hpc }), undefined);
+  const local = host([]);
+  const kinds = availableNodeKinds(local, new Set(), true);
+  assert.ok(kinds.has('scf'));
+  assert.ok(!kinds.has('btp2') && !kinds.has('md'));
+  assert.deepEqual(readyModules(local, new Set()), []);
+  assert.ok(!availableNodeKinds(local, new Set(['qe']), true).has('scf'));
+});
+
+
+test('a failed OS isolation check blocks solver installs but preserves independent SSSP setup', () => {
+  const state = host([]);
+  state.runtime.isolation = { available: false, reason: 'No sandbox' };
+  for (const id of ['qe', 'ovito', 'lammps'] as const) {
+    assert.ok(isolationBlocksSetup(id, state));
+    assert.equal(installableComponent(id, state), null);
+  }
+  state.runtime.availableComponents = ['dft'];
+  assert.equal(isolationBlocksSetup('ovito', state), false);
+  state.runtime.isolation.available = true;
+  assert.equal(installableComponent('qe', state), 'dft');
+  state.runtime.isolation.available = false;
+  const item = { installed: true, elements: 1, totalElements: 1, downloadBytes: 100 };
+  state.pseudopotentials = {
+    version: 'fixture', source: 'fixture', libraries: { precision: item, efficiency: { ...item, installed: false } },
+    progress: { state: 'idle', downloadedBytes: 0, library: null },
+  };
+  assert.equal(installableComponent('qe', state), null);
+  state.capabilities = { solver: ['qe'] };
+  assert.equal(isolationBlocksSetup('qe', state), false);
+  assert.equal(installableComponent('qe', state), 'dft');
+  assert.ok(readyModules(state, new Set()).includes('qe'));
+  state.runtime.installed.dft = { version: 'existing' };
+  assert.equal(installableComponent('qe', state, 'reinstall'), null);
+  assert.equal(installableComponent('qe', state), 'dft');
+});
+
+test('MACE distinguishes system QE, missing managed Python and both supported interpreter names', () => {
+  assert.equal(macePrerequisite(null), 'checking');
+  assert.equal(macePrerequisite(host([])), 'missing-qe');
+  const state = host(['qe']);
+  assert.equal(macePrerequisite(state), 'system-qe');
+  state.runtime.installed.dft = { executables: { 'pw.x': 'bin/pw.x' } };
+  assert.equal(macePrerequisite(state), 'missing-python');
+  for (const name of ['python', 'python3']) {
+    state.runtime.installed.dft = { executables: { [name]: 'bin/python' } };
+    assert.equal(macePrerequisite(state), 'managed');
+  }
 });

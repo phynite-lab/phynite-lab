@@ -254,7 +254,7 @@ export const guideSectionsId: GuideSection[] = [
       {
         "title": "Mengatur compute sesuai lokasi eksekusi",
         "paragraphs": [
-          "Di aplikasi npm lokal, buka Pengaturan → Komputasi untuk mengatur batas CPU, RAM, dan job paralel bagi job baru serta mengelola profil kluster HPC. Pasang solver dari Alat dan periksa Alat → Runtimes sebelum menjalankan job. Komputasi lokal berjalan tanpa Docker atau worker cloud yang dipasangkan.",
+          "Di aplikasi npm lokal, buka Pengaturan → Komputasi untuk mengatur batas CPU, RAM, dan job paralel bagi job baru serta mengelola profil kluster HPC. Pasang solver dari Alat dan periksa Alat sebelum menjalankan job. Komputasi lokal berjalan tanpa Docker atau worker cloud yang dipasangkan.",
           "Kelola API key di Material → Materials Project. Untuk komputasi jarak jauh, buka Komputasi → Phynite Cloud di workspace. Periksa ketersediaan, input job, dan biaya sebelum mengirim job.",
           "Pada website hosted, Komputasi mempertahankan default akun per workload, profil Cloud serta estimasi yang didukung, dan pairing worker pribadi. Simpan default adalah aksi eksplisit; Batal mengembalikan nilai tersimpan. MD tetap pada compute pribadi sampai layanan Cloud tersedia. Lebih banyak core belum tentu lebih cepat; bandingkan run pendek terkendali."
         ]
@@ -334,7 +334,7 @@ export const guideSectionsId: GuideSection[] = [
     intro: 'Mulai dari pesan yang terlihat dan tahap pertama yang gagal. Simpan data lokal yang belum tersinkron sebelum mencoba pemulihan yang menghapus data browser.',
     blocks: [
       { title: 'Diagnosis run npm lokal', table: { headings: ['Tahap', 'Makna', 'Tempat memeriksa'], rows: [
-        ['Sebelum solver dimulai', 'Setup, runtime, potential, validasi input, isolasi, atau kesiapan worker menolak job. Tidak ada output solver.', 'Run review, Alat → Runtimes, Pengaturan → Komputasi, phynite-lab doctor, dan log data directory terpilih.'],
+        ['Sebelum solver dimulai', 'Setup, runtime, potential, validasi input, isolasi, atau kesiapan worker menolak job. Tidak ada output solver.', 'Run review, Alat, Pengaturan → Komputasi, phynite-lab doctor, dan log data directory terpilih.'],
         ['Queued', 'Job menunggu dependency atau worker lokal yang tersedia.', 'Status job, record dependency, status worker, dan histori notifikasi.'],
         ['Setelah solver dimulai', 'Solver atau analisis mengembalikan error atau terinterupsi.', 'Execution log, error solver pertama yang bermakna, input tersimpan, provenance, dan artefak.'],
         ['Persistence/upload', 'Kalkulasi mungkin selesai tetapi penyimpanan atau transfer gagal.', 'Status hasil, checksum/provenance, inventaris storage, jaringan, dan status transfer Cloud.'],

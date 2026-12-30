@@ -360,7 +360,7 @@ async function verifyComputeSettings(page, origin) {
   // Old bookmarks should still reach the right workspace surface without
   // installing a runtime, saving a credential or submitting a cloud job.
   for (const [hash, destination, selector] of [
-    ['runtime', 'modules&tab=runtimes', '.research-modules .rm-tabs [aria-pressed="true"]'],
+    ['runtime', 'modules', '.research-modules .rm-tabs [aria-pressed="true"]'],
     ['pseudopotentials', 'modules&module=qe#pseudopotentials', '.research-modules #pseudopotentials[open]'],
     ['materials-project', 'materials&tab=materials-project', '#materials-project-api-key[type="password"]'],
     ['cloud-compute', 'compute&source=cloud', '#cloud-compute'],

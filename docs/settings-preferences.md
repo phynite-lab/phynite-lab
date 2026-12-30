@@ -103,9 +103,8 @@ profile for QE, save it and choose **Test Probe**. Check the connection, schedul
 a submission. See [HPC clusters](hpc-clusters.md) for prerequisites and recovery.
 
 For solver downloads, open **Tools → Browse** in the workspace.
-**Settings → Tools** opens the same catalog.
-Open **Quantum ESPRESSO** for DFT or **LAMMPS** for the shared LAMMPS and
-OVITO runtime. Check platform and readiness in **Tools → Runtimes**.
+Choose **Install** for Quantum ESPRESSO, LAMMPS or OVITO.
+The tool shows progress and readiness for this computer.
 Downloads use pinned manifests and checksums with staging before activation.
 An interrupted or invalid update must preserve a working runtime. Potential
 libraries retain their own licenses and input requirements.
@@ -248,7 +247,7 @@ work after `/local` or `/account/compute`.
 
 | Setup hash | Destination |
 | --- | --- |
-| `#runtime`, `#your-computer` | Tools → Runtimes |
+| `#runtime`, `#your-computer` | Tools |
 | `#pseudopotentials`, `#mlip` | Tools → Quantum ESPRESSO |
 | `#materials-project` | Materials → Materials Project |
 | `#cloud-compute` | Compute → Phynite Cloud |

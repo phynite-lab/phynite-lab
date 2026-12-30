@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { browserEnvironment, coalescedBrowserRead, startBrowserPoll } from '@/lib/browser-poll';
 import { localRequest } from '@/lib/local-api';
-import { availableNodeKinds, disabledModules, type ModuleRuntimeState, type ResearchModule } from '@/lib/research-modules';
+import { installingTool } from '@/lib/runtime-progress';
+import type { ComputeSelection } from '@/lib/compute-selection';
+import { availableNodeKinds, disabledModules, verifiedQeSelection, type ClusterInventory, type ModuleRuntimeState, type ResearchModule } from '@/lib/research-modules';
 
 const changed = 'phynite:module-preferences';
 function subscribe(listener: () => void) {
@@ -19,9 +21,25 @@ function preference(key?: string) {
   try { return key ? localStorage.getItem(key) : null; } catch { return null; }
 }
 
-export function useResearchModules(local: boolean, interval = 30_000) {
+export function useResearchModules(local: boolean, interval = 30_000, selection?: ComputeSelection) {
   const [snapshot, setSnapshot] = useState<ModuleRuntimeState | null>(null);
   const [error, setError] = useState('');
+  const [inventory, setInventory] = useState<ClusterInventory | null>(null);
+  const watchClusters = local && !!selection;
+  const pollInterval = installingTool(snapshot?.runtime.progress) ? 1000 : interval;
+  useEffect(() => {
+    if (!watchClusters) return;
+    let active = true;
+    const stop = startBrowserPoll(async () => {
+      try {
+        const next = await coalescedBrowserRead('hpc-clusters', () => localRequest<ClusterInventory>('hpc/clusters'));
+        if (active) setInventory(next);
+      } catch {
+        if (active) setInventory(null);
+      }
+    }, interval, { ...browserEnvironment, active: () => !document.hidden });
+    return () => { active = false; stop(); };
+  }, [watchClusters, interval]);
   useEffect(() => {
     if (!local) return;
     let active = true;
@@ -33,16 +51,19 @@ export function useResearchModules(local: boolean, interval = 30_000) {
         if (active) { setSnapshot(null); setError((reason as Error).message); }
         throw reason;
       }
-    }, interval, { ...browserEnvironment, active: () => !document.hidden });
+    }, pollInterval, { ...browserEnvironment, active: () => !document.hidden });
     return () => { active = false; stop(); };
-  }, [local, interval]);
+  }, [local, pollInterval]);
 
   const state = local ? snapshot : null;
   const scope = state?.identity?.workspaceId;
   const key = scope ? 'phynite:disabled-modules:' + scope : undefined;
   const saved = useSyncExternalStore(subscribe, () => preference(key), () => null);
   const disabled = useMemo(() => disabledModules(saved), [saved]);
-  const availableKinds = useMemo(() => availableNodeKinds(state, disabled), [state, disabled]);
+  const remoteQe = useMemo(() => watchClusters && selection && state &&
+    (selection.computeTarget === 'hpc' || !state.capabilities?.solver?.includes('qe'))
+    ? verifiedQeSelection(inventory, selection) : undefined, [watchClusters, selection, state, inventory]);
+  const availableKinds = useMemo(() => availableNodeKinds(state, disabled, !!remoteQe), [state, disabled, remoteQe]);
   function setEnabled(id: ResearchModule, enabled: boolean) {
     if (!key || id === 'phynite') return false;
     const next = disabledModules(preference(key));
@@ -54,5 +75,5 @@ export function useResearchModules(local: boolean, interval = 30_000) {
       return true;
     } catch { return false; }
   }
-  return { state, availableKinds, disabled, setEnabled, error };
+  return { state, availableKinds, remoteQe, disabled, setEnabled, error };
 }

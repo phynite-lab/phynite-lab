@@ -1,15 +1,35 @@
 # Local HPC clusters
 
-Open **Settings → Compute → HPC Clusters** in the local application. Add a Slurm
-or OpenPBS profile, select SSH agent authentication or the absolute path to a
-private key on this computer, and set an absolute remote scratch directory or
-leave it blank to detect a writable scratch/home directory over SSH.
-The hosted application cannot store SSH profiles or run probes.
+Open **Settings → Compute → Remote hosts** in the local application. **From SSH
+config** lists supported literal host aliases from `~/.ssh/config` and shows the
+resolved login and any jump host. Select **Import** to open an editable draft,
+or **Add Cluster** to enter a Slurm or OpenPBS profile manually. Discovery, import
+and save do not connect. The hosted application cannot store SSH profiles or run
+probes.
+
+Discovery reads static `HostName`, `User`, `Port`, a single `ProxyJump` and safe
+`IdentityFile` references under `~/.ssh`. It reads neither private keys nor agent
+identities. It supports global `Include` directives under `~/.ssh` with literal
+directories and filename patterns for `.conf`, `.cfg`, `.config` and `config.*`
+files. The scan stops at four nested includes, 32 files, 256 KiB and 128 aliases.
+Symlinks, writable-by-others files and conditional commands are skipped. Review
+partial imports carefully. Use manual settings for unsupported configurations.
+Do not paste private key material. Choose the SSH agent or enter a private key
+path on this computer.
 
 The computer running Phynite needs OpenSSH (`ssh` and `sftp`). Establish and
-verify the cluster's host key with your institution before probing. Profiles
-use batch authentication and strict host-key checking. A probe checks the login
-connection and discovered commands; it does not qualify a scientific job.
+verify host keys for both hops with your institution before testing. Phynite
+isolates both hops from implicit OpenSSH configuration, uses batch public-key
+authentication and enforces strict host-key checking. It will not run commands
+from your SSH config.
+
+Enter an absolute **Remote Scratch Root**, or select **Test connection** to check
+for writable scratch or home storage over SSH. Saving requires a path. The test
+also checks scheduler commands, QE, LAMMPS, MPI and Python on the login node.
+Review missing requirements and correct the profile before submitting work.
+The local service retains results for up to ten minutes in memory, keyed to the
+saved profile checksum. Test again after editing settings or restarting the
+service. A successful login cannot qualify a scientific job.
 
 Compute nodes need Quantum ESPRESSO, the scheduler's MPI launcher, and Python 3.10+
 with the scientific runner dependencies (`numpy`, `scipy`, `matplotlib`,

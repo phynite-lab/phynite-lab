@@ -24,7 +24,7 @@ import './research-activity.css';
 
 const localEnvironment = { ...browserEnvironment, active: () => !document.hidden };
 const settings = '/account/compute';
-const computerSettings = '/workspace?view=modules&tab=runtimes';
+const computerSettings = '/workspace?view=modules';
 const clusterSettings = settings + '#hpc-clusters';
 const cloudSettings = '/workspace?view=compute&source=cloud';
 
@@ -168,7 +168,7 @@ function ComputeOverview({ running, queued }: { running?: number; queued?: numbe
     <h2>{t('Computers', 'Komputer')}</h2>
     <Link className="ra-source" href={ready.length ? settings + '#compute-defaults' : computerSettings}><Monitor size={16} />
       <div>{t('This computer', 'Komputer ini')}<small>{state?.runtime.platform}</small></div>
-      <span>{!local || error ? unknown : !state ? '…' : ready.length ? ready.join(' · ') : installed.length ? t('Check readiness', 'Periksa kesiapan') : t('No runtimes installed', 'Belum ada runtime')}</span>
+      <span>{!local || error ? unknown : !state ? '…' : ready.length ? ready.join(' · ') : installed.length ? t('Check readiness', 'Periksa kesiapan') : t('No tools installed', 'Belum ada alat terpasang')}</span>
       <ChevronRight size={14} /></Link>
     {clusters?.map(cluster => <Link className="ra-source" href={clusterSettings} key={cluster.id}>
       <Server size={16} /><div>{cluster.name}<small>{cluster.scheduler === 'pbs' ? 'PBS' : 'Slurm'}</small></div>

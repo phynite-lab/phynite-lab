@@ -356,7 +356,7 @@ export const guideSections: GuideSection[] = [
       {
         "title": "Configure compute where it runs",
         "paragraphs": [
-          "In the local npm app, Settings → Compute sets CPU, RAM and parallel job limits for new jobs and manages HPC cluster profiles. Install solvers from Tools and check Tools → Runtimes before starting a job. Native local compute works without Docker or a paired cloud worker.",
+          "In the local npm app, Settings → Compute sets CPU, RAM and parallel job limits for new jobs and manages HPC cluster profiles. Install solvers from Tools and check Tools before starting a job. Native local compute works without Docker or a paired cloud worker.",
           "Manage the API key under Materials → Materials Project. For remote compute, open Compute → Phynite Cloud in the workspace and review availability, job inputs and costs before submission.",
           "On the hosted website, Compute retains account defaults for each workload, supported Cloud profiles and estimates, and personal-worker pairing. Save defaults is explicit; Cancel restores saved values. MD stays on personal compute until its Cloud service is available. More cores are not necessarily faster; compare short controlled runs."
         ]
@@ -452,7 +452,7 @@ export const guideSections: GuideSection[] = [
     intro: 'Start with the exact state and the most recent message. Repeatedly rerunning a failing input often wastes time without fixing its cause.',
     blocks: [
       { title: 'Local npm run diagnosis', table: { headings: ['Stage', 'What it means', 'Where to look'], rows: [
-        ['Before solver start', 'Setup, runtime, potential, input validation, isolation, or worker readiness rejected the job. No solver output exists.', 'Run review, Tools → Runtimes, Settings → Compute, phynite-lab doctor, and the selected data directory logs.'],
+        ['Before solver start', 'Setup, runtime, potential, input validation, isolation, or worker readiness rejected the job. No solver output exists.', 'Run review, Tools, Settings → Compute, phynite-lab doctor, and the selected data directory logs.'],
         ['Queued', 'The job is waiting for a dependency or available local worker.', 'Job status, dependency record, worker status, and notification history.'],
         ['After solver start', 'The solver or analysis process returned an error or was interrupted.', 'Execution log, first meaningful solver error, saved input, provenance, and retained artifacts.'],
         ['Persistence/upload', 'The calculation may have finished but saving or transfer failed.', 'Result state, checksum/provenance, storage inventory, network, and Cloud transfer status.'],

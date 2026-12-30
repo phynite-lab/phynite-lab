@@ -19,6 +19,7 @@ from .snapshots import build_project_snapshot
 from .research_monitor import ResearchMonitor, profile_id
 from .sync import SyncEngine, SyncStore
 from .vault import CredentialVault
+from .team_memory import KINDS, MemoryOutbox, valid_binding, valid_list, valid_record
 
 from backend.local_api.domain.phynite_core import ApiError, public_item, response
 from backend.local_api.domain.project_sync import canonical
@@ -67,6 +68,9 @@ class DesktopConnections:
         # In particular CloudClient.resume sets account *before* verification.
         self._research_owner: str | None = None
         self._restoring = False
+        self._memory_retry = 0.0
+        if self.monitor:
+            services.on_attempt_finished = self._attempt_finished
         self.resume_account: str | None = None
         self.resume_attempt = 0.0
         if self.state_path.exists():
@@ -317,6 +321,112 @@ class DesktopConnections:
                 self._canvas_publish(row, token, "create" if project_id is None else "rename", project["name"])
                 return result
 
+    def _memory_binding(self, account: str, project: str) -> dict | None:
+        """Read only the locally bound principal and team assignment.
+
+        Used from the workflow transaction. Never take the connection lock or
+        refresh credentials here, since logout acquires that lock before SQLite.
+        """
+        cloud = self.cloud
+        if (not self.monitor or not account or not cloud or self._stopping(account)
+                or account != self._research_owner or account != cloud.account
+                or account != self.monitor.saved.get("account")):
+            return None
+        record = self.services.table.get_item(Key=self._canvas_key(account)).get("Item")
+        row = record and record["projects"].get(project)
+        if not valid_binding(row) or not self._canvas_project(project):
+            return None
+        grant = self.monitor.memory_grant(row["workspace"], row["membership"], project)
+        if not grant:
+            return None
+        # A cached membership can enqueue offline. Every send still requires a
+        # fresh membership check, including after logout and application restart.
+        try:
+            spaces = cloud._cached_session(account)["user"]["spaces"]
+        except CloudError:
+            return None
+        if any(space["id"] == row["workspace"] and space.get("membership") == row["membership"] for space in spaces):
+            return {**row, "grant": grant}
+        return None
+
+    def _attempt_finished(self, owner: str, kind: str, attempt: dict) -> None:
+        account = self._research_owner
+        if (not account or owner != self.services.owner or attempt.get("ownerId") != owner
+                or attempt.get("entityType") != "WORKFLOW_ATTEMPT" or kind not in KINDS):
+            return
+        binding = self._memory_binding(account, attempt["projectId"])
+        if binding:
+            MemoryOutbox(self.services, account).capture(binding, kind, attempt)
+
+    def _memory_metric(self, payload: dict) -> dict:
+        if (not isinstance(payload, dict) or set(payload) != {"project", "jobId", "metric"}
+                or not all(isinstance(payload[k], str) and re.fullmatch(r"[A-Za-z0-9_-]{1,96}", payload[k])
+                           for k in ("project", "jobId"))):
+            raise CloudError(400, "MEMORY_INVALID", "Check the project and comparison.")
+        account = self._research_owner
+        binding = account and self._memory_binding(account, payload["project"])
+        if not binding:
+            return {"eligible": False, "queued": False}
+        return MemoryOutbox(self.services, account).metric(payload["project"], payload["jobId"], binding, payload["metric"])
+
+    def _memory_list(self, payload: dict) -> dict:
+        if (not isinstance(payload, dict) or set(payload) != {"workspace", "code"}
+                or not _canvas_team(payload["workspace"]) or not isinstance(payload["code"], str)
+                or not re.fullmatch("[A-F0-9]{12}", payload["code"]) or payload["code"] == _CANVAS_DIRECTORY):
+            raise CloudError(400, "MEMORY_INVALID", "Choose a team project.")
+        # Current team members can read, including guests who do not own the
+        # local project. The relay enforces project membership and visibility.
+        account = self._research_owner
+        if not account or not self.monitor or not self._research_user():
+            raise CloudError(403, "RESEARCH_REQUIRED", "Connect this computer to Research first.")
+        token = self._canvas_authorize(dict(payload))
+        try:
+            reply = self.cloud._json(_CANVAS_URL, "POST", {**payload, "action": "memoryList"},
+                                     {"Authorization": "Bearer " + token}, timeout=4)
+        except CloudError as exc:
+            status = exc.status if exc.status in (401, 403, 404, 429) else 502
+            raise CloudError(status, "MEMORY_UNAVAILABLE", "Could not load team memory.") from None
+        if self._stopping(account) or self._research_owner != account or not self._research_user():
+            raise CloudError(403, "CANVAS_DENIED", "The Research session ended.")
+        if not valid_list(reply):
+            raise CloudError(502, "MEMORY_UNAVAILABLE", "Could not verify team memory.")
+        return reply
+
+    def _flush_memory(self, account: str) -> None:
+        if time.monotonic() < self._memory_retry:
+            return
+        queue = MemoryOutbox(self.services, account)
+        entry = queue.pending()
+        if not entry:
+            return
+        project, binding, record = entry.get("project"), entry.get("binding"), entry.get("record")
+        if (not isinstance(project, str) or not isinstance(binding, dict) or not valid_record(record)
+                or self._memory_binding(account, project) != binding):
+            queue.discard(entry)
+            return
+        try:
+            token = self._canvas_authorize(binding)
+            if self._stopping(account) or self._research_owner != account:
+                return
+            if self._memory_binding(account, project) != binding:
+                queue.discard(entry)
+                return
+            payload = {"action": "memoryAdd", "workspace": binding["workspace"], "code": binding["code"], "record": record}
+            reply = self.cloud._json(_CANVAS_URL, "POST", payload, {"Authorization": "Bearer " + token}, timeout=4)
+            if (set(reply) == {"version", "id"} and type(reply["version"]) is int
+                    and reply["version"] == 1 and reply["id"] == record["id"]):
+                queue.discard(entry)
+                return
+        except (ApiError, CloudError) as exc:
+            if self._stopping(account) or self._research_owner != account:
+                return
+            if exc.status in (400, 403, 404, 409):
+                queue.discard(entry)
+                return
+        # Retry ambiguous delivery with the same opaque id, without hammering
+        # the relay or delaying every local monitoring heartbeat.
+        self._memory_retry = time.monotonic() + 30
+
     def _canvas_grant(self, payload: dict[str, Any]) -> dict[str, str]:
         """Exchange a bound Research session for a single use by the local BFF."""
         cloud, account = self.cloud, self._research_owner
@@ -406,6 +516,7 @@ class DesktopConnections:
                 if row:
                     self._canvas_publish(row, token, "delete")
                     del record["projects"][project_id]
+                    MemoryOutbox(self.services, self._research_owner).forget(project_id)
                     self.services.table.put_item(Item=record)
 
             try:
@@ -493,6 +604,8 @@ class DesktopConnections:
             if self.monitor:
                 if self.cloud.account and self.cloud.account == self._research_owner and not self._stopping(self.cloud.account):
                     self.monitor.tick(self.cloud, self.cloud.account)
+                    if self._research_owner and self.cloud.account == self._research_owner and not self._stopping(self._research_owner):
+                        self._flush_memory(self._research_owner)
                 return
             if not self.cloud.account or _dashboard_only(self.cloud.status()):
                 return
@@ -648,6 +761,10 @@ class DesktopConnections:
             return self._canvas_grant(payload)
         if path == "/__local/cloud" and method == "GET":
             return self.cloud_status()
+        if path == "/__local/cloud/memory" and method == "POST" and not query:
+            return self._memory_list(payload)
+        if path == "/__local/cloud/memory/metric" and method == "POST" and not query:
+            return self._memory_metric(payload)
         if path.startswith("/__local/cloud/monitor"):
             if not self.monitor or not self.cloud or not self.cloud.account:
                 raise CloudError(403, "RESEARCH_REQUIRED", "Connect your Research workspace first.")

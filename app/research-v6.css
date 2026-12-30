@@ -91,7 +91,7 @@
 .research-v6 .research-sidebar-heading button:hover { background:var(--v6-hover); }
 .research-v6 :is(.research-sidebar-heading,.v6-expand,.settings-page,.settings-navigation,.lab-account-menu) svg.lucide,
 .v6-tour svg.lucide,.v6-welcome svg.lucide { stroke-width:1.7; }
-.v6-switch { position:relative; }
+.v6-switch { position:relative; flex:1; min-width:0; }
 .v6-switch > button[aria-expanded=true] > svg:last-child { transform:rotate(180deg); }
 @media (prefers-reduced-motion:no-preference) {
   .v6-switch > button > svg:last-child { transition:transform 160ms var(--workspace-motion-ease); }
@@ -99,10 +99,18 @@
 .research-v6 .v6-switch > button { display:flex; gap:8px; width:100%; padding:0 8px 0 4px; border-radius:7px; color:var(--v6-ink); }
 .v6-switch button > span:nth-child(2) { min-width:0; flex:1; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; text-align:left; }
 .v6-switch .lab-avatar { height:18px; width:18px; font-size:10px; }
-.v6-switch-menu { max-height:calc(100dvh - 120px); overflow:auto; grid-template-columns:minmax(0,1fr); position:absolute; top:calc(100% + 4px); left:0; z-index:4; display:grid; width:min(196px,calc(var(--research-sidebar-width) - 24px)); background:var(--v6-pop); padding:4px; box-shadow:var(--v6-shadow); border-radius:9px; }
-.v6-projects-back,.v6-switch-menu > *, .v6-destinations :is(a,button), .v6-quick-search > :is(a,button) { display:flex; align-items:center; text-align:left; gap:8px; cursor:pointer; font:400 var(--research-text-base)/18px var(--font-ui); color:var(--v6-mid); background:transparent; border:0; text-decoration:none; border-radius:7px; padding:4px 9px; min-height:27px; min-width:0; }
+.v6-switch-menu { max-height:calc(100dvh - 120px); overflow:auto; grid-template-columns:minmax(0,1fr); position:absolute; top:calc(100% + 4px); left:0; z-index:4; display:grid; width:min(264px,calc(var(--research-sidebar-width) - 24px),calc(100vw - 48px)); background:var(--v6-pop); padding:4px; box-shadow:var(--v6-shadow); border-radius:9px; }
+.v6-projects-back,.v6-switch-menu > :is(a,button,div,label,p), .v6-destinations :is(a,button), .v6-quick-search > :is(a,button) { display:flex; align-items:center; text-align:left; gap:8px; cursor:pointer; font:400 var(--research-text-base)/18px var(--font-ui); color:var(--v6-mid); background:transparent; border:0; text-decoration:none; border-radius:7px; padding:4px 9px; min-height:27px; min-width:0; }
 .research-v6 .v6-switch-menu > button { display:flex; width:100%; border-radius:7px; }
 .research-v6 .v6-switch-menu > button[aria-pressed=true] { color:var(--v6-ink); font-weight:500; }
+.research-v6 .v6-switch-menu > :is(button,a) { min-height:32px; height:auto; color:var(--v6-ink); }
+.v6-switch-menu > label { gap:8px; margin:2px 0 4px; cursor:text; }
+.v6-switch-menu > label:focus-within { background:var(--v6-panel); box-shadow:inset 0 0 0 1px var(--v6-line); }
+.v6-switch-menu input { border:0; outline:none; background:none; color:var(--v6-ink); min-width:0; width:100%; font:inherit; padding:0; }
+.v6-switch-menu input::placeholder { color:var(--v6-muted); }
+.v6-switch-menu svg { flex:none; stroke-width:1.7; }
+.v6-switch-menu hr { height:1px; min-height:0; border:none; width:calc(100% - 12px); margin:4px 6px; background:var(--v6-line); }
+.v6-switch-menu > p { margin:0; cursor:default; }
 .v6-switch-menu > div { justify-content:space-between; cursor:default; }
 .v6-destinations { display:flex; flex-direction:column; flex:1; padding:0 8px; gap:4px; min-height:0; overflow:auto; }
 .v6-destinations svg,.v6-projects-back svg,.v6-quick-search svg { flex:none; stroke-width:1.7; color:var(--v6-muted); }
@@ -193,13 +201,13 @@
   .v6-welcome .local-cloud-login-form .lab-button:only-child svg { width:18px; height:18px; }
   .v6-welcome p { font-size:15px; }
   .research-app-shell.research-v6 .research-sidebar-heading { height:52px; min-height:52px; }
-  .research-v6 .v6-destinations :is(a,button),.v6-switch-menu > *, .v6-button,.v6-welcome .lab-button { min-height:44px; }
+  .research-v6 .v6-destinations :is(a,button),.v6-switch-menu > :is(a,button,div,label,p), .v6-button,.v6-welcome .lab-button { min-height:44px; }
   .research-v6 .settings-navigation :is(.settings-search, a), .research-v6 .settings-page .lab-button { min-height:44px; }
   .research-v6 .settings-main { padding:16px; }
 }
 @media (max-height:720px) { .v6-welcome:has(.local-device-code) footer { position:static; margin-top:30px; } }
 @media (max-height:600px) { .v6-welcome footer { position:static; margin-top:30px; } }
 @media (prefers-reduced-motion:no-preference) {
-  .v6-tour[open], .v6-tour section, .v6-switch-menu, .v6-welcome > * { animation:v6-appear 180ms cubic-bezier(.22,1,.36,1); }
+  .v6-tour[open], .v6-tour section, .v6-welcome > * { animation:v6-appear 180ms cubic-bezier(.22,1,.36,1); }
 }
 @keyframes v6-appear { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }

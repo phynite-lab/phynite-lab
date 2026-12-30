@@ -1,0 +1,15 @@
+{
+  "schema": "phynite-tool-v1",
+  "id": "example-lab.energy-scale",
+  "publisher": "example-lab",
+  "name": "Energy per atom",
+  "version": "1.0.0",
+  "target": "local-preview",
+  "capability": "convert-units",
+  "inputs": [
+    { "id": "energy", "type": "scalar", "unit": "eV/atom" }
+  ],
+  "outputs": [
+    { "id": "scaled", "type": "scalar", "unit": "meV/atom" }
+  ]
+}

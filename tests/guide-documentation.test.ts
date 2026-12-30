@@ -132,20 +132,20 @@ test('generated guides match their downloads, retain anchors, and include source
 
 test('both guides separate solver setup, hardware limits, cloud transfers and Materials Project access', () => {
   for (const [index, sections] of guides.entries()) {
-    const [tools, hardware, materials, compute, pseudopotentials] = index === 0
-      ? ['Tools', 'Settings → Compute', 'Materials', 'Compute', 'DFT pseudopotentials']
-      : ['Alat', 'Pengaturan → Komputasi', 'Material', 'Komputasi', 'Pseudopotential DFT'];
+    const [tools, hardware, materials, compute ] = index === 0
+      ? ['Tools', 'Settings → Compute', 'Materials', 'Compute']
+      : ['Alat', 'Pengaturan → Komputasi', 'Material', 'Komputasi'];
     const text = JSON.stringify(sections);
-    for (const destination of [hardware, tools + ' → Quantum ESPRESSO → ' + pseudopotentials, tools + ' → LAMMPS',
-      tools + ' → OVITO', tools + ' → Runtimes', materials + ' → Materials Project', compute + ' → Phynite Cloud']) {
+    for (const destination of [hardware, tools + ' → Quantum ESPRESSO', 'SSSP Precision', tools + ' → LAMMPS',
+      tools + ' → OVITO', materials + ' → Materials Project', compute + ' → Phynite Cloud']) {
       assert.ok(text.includes(destination), 'Missing guide destination ' + destination);
     }
-    assert.ok(text.includes(index === 0 ? 'Settings → Tools' : 'Pengaturan → Alat'));
+    assert.doesNotMatch(text, /Settings → Tools|Pengaturan → Alat|→ Runtimes|tab=runtimes/);
     assert.doesNotMatch(text, /(?:Modules|Modul) → /);
     assert.doesNotMatch(text, /Crystallography Open Database|crystallography\.net|compute-runtime-setup|(?:Settings → Compute|Pengaturan → Komputasi) → Materials Project/i);
     const links = sections.flatMap(section => section.blocks.flatMap(block => block.links?.map(link => link.href) ?? []));
     assert.ok(links.includes('/workspace?view=materials&tab=materials-project'));
-    assert.ok(links.includes('/workspace?view=modules&tab=runtimes'));
+    assert.ok(links.includes('/workspace?view=modules'));
   }
 });
 

@@ -134,7 +134,7 @@ export function WorkspaceResources({ owner, workload, selection = {}, onChange =
   const capacity = target === 'hpc'
     ? selection.hpc ? t(`${selection.hpc.nodes} nodes · ${selection.hpc.ranksPerNode} ranks/node`, `${selection.hpc.nodes} node · ${selection.hpc.ranksPerNode} rank/node`) : t('Select a cluster', 'Pilih kluster')
     : computeCapacityLabel(allocation, intlLocale) ?? t('Choose CPU / RAM', 'Pilih CPU / RAM');
-  const moduleSummary = local && !workload && <Link href="/workspace?view=modules&tab=runtimes" className="workspace-resource-detail-link">
+  const moduleSummary = local && !workload && <Link href="/workspace?view=modules" className="workspace-resource-detail-link">
     {modules.error ? t('Check tool status', 'Periksa status alat') : !modules.state ? t('Checking tools…', 'Memeriksa alat…') :
       activeModules.join(' · ') || t('No tools ready for local compute', 'Belum ada alat siap untuk komputasi lokal')}<ArrowUpRight size={13} />
   </Link>;
@@ -194,7 +194,7 @@ export function WorkspaceResources({ owner, workload, selection = {}, onChange =
           </> : moduleSummary}
           <dl><div><dt>{t('Active jobs', 'Job aktif')}</dt><dd>{compute?.activeRuns ?? '—'}</dd></div><div><dt>{t('Measured wall time', 'Wall time terukur')}</dt><dd>{displayDuration(wallSeconds, intlLocale)}</dd></div><div><dt>{t('Allocated CPU-hours', 'Jam CPU teralokasi')}</dt><dd>{cpuSeconds === null ? '—' : `${compute?.unmeasuredCpuRuns ? '≥ ' : ''}${format(cpuSeconds / 3600, 4)} ${t('h', 'jam')}`}</dd></div><div><dt>{t('Solver / analysis time', 'Waktu solver / analisis')}</dt><dd>{displayDuration(solverSeconds, intlLocale)}</dd></div></dl>
           {compute && <p className="workspace-resource-note">{scope === 'project' ? t('Project totals at the last usage measurement.', 'Total project pada pengukuran pemakaian terakhir.') : t('Account totals across all projects at the last usage measurement.', 'Total akun dari semua project pada pengukuran pemakaian terakhir.')}{(compute.unmeasuredRuns > 0 || (compute.unmeasuredCpuRuns ?? 0) > 0 || (compute.reportedSolverRuns ?? 0) < compute.measuredRuns + compute.unmeasuredRuns) && ` ${t('Some runs have incomplete timing or allocation records; recorded totals are partial.', 'Sebagian run memiliki catatan waktu atau alokasi tidak lengkap; total tercatat bersifat parsial.')}`}</p>}
-          <p className="workspace-resource-note">{t('CPU-only runtime. GPU allocation and VRAM telemetry are not enabled.', 'Runtime CPU-only. Alokasi GPU dan telemetri VRAM belum diaktifkan.')}</p>
+          <p className="workspace-resource-note">{t('CPU only. GPU allocation and VRAM telemetry are not enabled.', 'Hanya CPU. Alokasi GPU dan telemetri VRAM belum diaktifkan.')}</p>
         </section>
         <section className="workspace-resource-section workspace-resource-storage">
           <h2><HardDrive size={15} />{t('Storage', 'Penyimpanan')}<button type="button" disabled={inventory.loading} onClick={() => void inventory.refresh().catch(() => undefined)}><RefreshCw size={13} />{inventory.loading ? t('Measuring…', 'Mengukur…') : t('Refresh', 'Perbarui')}</button></h2>
