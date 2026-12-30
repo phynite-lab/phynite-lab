@@ -35,6 +35,8 @@ class FrozenLocalCoreTests(unittest.TestCase):
         self.origin = f'http://127.0.0.1:{self.port}'
         environment = {key: value for key, value in os.environ.items() if not key.startswith(('AWS_', 'PHYNITE_', 'PYTHON'))}
         environment['PATH'] = str(self.data / 'empty-path')
+        environment['HOME'] = str(self.data)
+        environment['USERPROFILE'] = str(self.data)
         self.process = subprocess.Popen([str(Path(CORE).resolve()), '--data-dir', str(self.data), '--port', str(self.port), '--ui-origin', 'http://127.0.0.1:3000'], cwd=self.data, env=environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         # The real one-file executable first extracts its native interpreter and
         # dependencies. Measured cold startup on macOS arm64 is 15.3s, beyond the
@@ -88,11 +90,26 @@ class FrozenLocalCoreTests(unittest.TestCase):
         status, session = self.request('/__local/session')
         self.assertEqual(status, 200); self.assertEqual(session['mode'], 'local'); self.assertFalse(session['authenticated']); self.assertFalse(session['cloud']['authenticated'])
         owner = session['user']['id']
+        for route in ('/__local/labbook', '/__local/external-skills', '/__local/resources'):
+            self.assertEqual(self.request(route, authenticated=False)[0], 401)
+        status, budget = self.request('/__local/resources')
+        self.assertEqual(status, 200)
+        self.assertEqual(set(budget), {'resources'})
+        self.assertEqual(budget['resources'], self.request('/__local/runtime')[1]['resources'])
+        status, guides = self.request('/__local/external-skills')
+        self.assertEqual(status, 200)
+        self.assertEqual({agent['id'] for agent in guides['agents']}, {'codex', 'claude', 'antigravity'})
+        self.assertFalse(any(agent['status'] == 'installed' for agent in guides['agents']))
+        status, created_entry = self.request('/__local/labbook', 'POST', {
+            'title': 'Check units', 'body': 'Verify ΔE in eV', 'project': '', 'state': 'open',
+        })
+        self.assertEqual(status, 200)
         status, created = self.request('/v1/projects', 'POST', {'name': 'Frozen core persistence test'})
         self.assertEqual(status, 201)
         project_id = created['project']['id']
         self.stop_core(); self.start_core()
         self.assertEqual(self.request('/__local/session')[1]['user']['id'], owner)
+        self.assertEqual(self.request('/__local/labbook')[1]['entries'], [created_entry['entry']])
         projects = self.request('/v1/projects')[1]['projects']
         self.assertTrue(any(project['id'] == project_id for project in projects))
 

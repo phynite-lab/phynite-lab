@@ -14,13 +14,13 @@ async function localMaterialsProject(path: string, signal?: AbortSignal): Promis
     const body = value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
     if (!response.ok) {
       throw new CrystalDatabaseError(response.status, typeof body?.code === 'string' ? body.code : 'MP_API_ERROR',
-        typeof body?.error === 'string' ? body.error : 'Materials Project is unavailable. Check its connection in Settings → Compute.');
+        typeof body?.error === 'string' ? body.error : 'Materials Project is unavailable. Check its connection in Materials → Materials Project.');
     }
     return body;
   } catch (error) {
     signal?.throwIfAborted();
     if (error instanceof CrystalDatabaseError) throw error;
-    throw new CrystalDatabaseError(503, 'MP_CONNECTION_UNAVAILABLE', 'The Materials Project connection is unavailable. Check Settings → Compute or restart Phynite Lab.');
+    throw new CrystalDatabaseError(503, 'MP_CONNECTION_UNAVAILABLE', 'The Materials Project connection is unavailable. Check Materials → Materials Project or restart Phynite Lab.');
   }
 }
 

@@ -125,8 +125,8 @@ export function WorkflowNodeResult({
         )}
         {failed && session?.mode === 'local' && (
           <div>
-            <Link href="/account/compute#your-computer" className="text-[11px] text-[var(--accent)] underline underline-offset-2">
-              {t('Open compute setup', 'Buka setup compute')} →
+            <Link href="/workspace?view=modules&tab=runtimes" className="text-[11px] text-[var(--accent)] underline underline-offset-2">
+              {t('Check runtimes', 'Periksa runtime')} →
             </Link>
           </div>
         )}

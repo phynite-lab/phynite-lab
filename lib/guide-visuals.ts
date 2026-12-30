@@ -40,11 +40,10 @@ const failure: Placement = { block: 0, diagram: true, image: 'failure-stages',
   caption: ['Concept diagram: investigate the first failing stage before retrying.', 'Diagram konsep: periksa tahap pertama yang gagal sebelum mencoba lagi.'] };
 const shot = (image: string, block: number, alt: Caption, caption: Caption): Placement => ({ image, block, alt, caption });
 const workspace = shot('onboarding-workspace', 0, ['Anonymous local workspace', 'Workspace lokal tanpa login'], ['Real local demo workspace. Start with New project; Cloud login is optional.', 'Workspace demo lokal nyata. Mulai dengan New project; login Cloud opsional.']);
-const compute = shot('compute-runtime-setup', 1, ['Scientific runtime setup in Settings', 'Setup runtime ilmiah pada Pengaturan'], ['The current computer reports its own installed runtimes and isolation state. Your values may differ.', 'Komputer melaporkan runtime terpasang serta status isolasinya sendiri. Nilai Anda bisa berbeda.']);
 
 const placements: Record<string, Placement[]> = {
   workflow: [workflow],
-  'getting-started': [{ ...workspace, block: 1 }, { ...compute, block: 2 }],
+  'getting-started': [{ ...workspace, block: 1 }],
   'npm-local-app': [workspace],
   'quickstart-silicon': [workflow],
   project: [shot('new-project', 0, ['Create a neutral demo project', 'Membuat project demo netral'], ['Use a name that identifies the study.', 'Gunakan nama yang mengidentifikasi studi.'])],
@@ -59,7 +58,7 @@ const placements: Record<string, Placement[]> = {
     shot('md-guided', 1, ['Simple MD configuration', 'Konfigurasi MD Simple'], ['Simple is the guided workflow in the current interface.', 'Simple adalah workflow Guided pada antarmuka saat ini.']),
     shot('md-manual', 2, ['Advanced MD blocks and manual input', 'Blok MD Advanced dan input manual'], ['Advanced retains managed input validation and isolation requirements.', 'Advanced tetap mempertahankan validasi input terkelola dan persyaratan isolasi.']),
     shot('md-analysis', 3, ['MD analysis controls for retained trajectory data', 'Kontrol analisis MD untuk data trajectory tersimpan'], ['Review source frames and analysis parameters before running.', 'Tinjau frame sumber dan parameter analisis sebelum menjalankan.'])],
-  'local-compute': [cloud, compute],
+  'local-compute': [cloud],
   'cloud-sync': [cloud, shot('cloud-account', 1, ['Optional Phynite Cloud sign-in', 'Login Phynite Cloud opsional'], ['Signed-out demo. Login does not enable project sync.', 'Demo belum login. Login tidak mengaktifkan sync project.'])],
   saving: [storage], billing: [cloud],
   'storage-backup': [storage, shot('storage-archives', 2, ['Storage inventory and project archives', 'Inventaris storage dan arsip project'], ['Export important projects and verify a separate backup.', 'Ekspor project penting dan verifikasi backup terpisah.'])],

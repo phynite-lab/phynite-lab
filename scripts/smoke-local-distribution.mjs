@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { access, chmod, mkdir, mkdtemp, open, readFile, writeFile } from 'node:fs/promises';
+import { access, chmod, mkdir, mkdtemp, open, readFile, realpath, writeFile } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
 import { release as kernelRelease, tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
@@ -28,7 +28,10 @@ if (runtimeTarball) await access(runtimeTarball);
 const output = options['--output'] ? resolve(options['--output']) : await mkdtemp(join(tmpdir(), 'phynite-release-smoke-'));
 if (options['--output']) await mkdir(output, { mode: 0o700 });
 await chmod(output, 0o700);
-const install = join(output, 'install'), dataDir = join(output, 'data'), home = join(output, 'home');
+const install = join(output, 'install'), dataDir = join(output, 'data');
+// Canonicalize the disposable HOME so the skill installer's no-symlink policy
+// also works with macOS aliases such as /var and /tmp.
+const home = join(await realpath(output), 'home');
 await mkdir(home, { mode: 0o700 });
 const report = { format: 'phynite-local-distribution-smoke', schemaVersion: 1, passed: false,
   tarballSha256: createHash('sha256').update(await readFile(tarball)).digest('hex'),
@@ -111,7 +114,13 @@ async function api(page, path, method = 'GET', payload) {
 
 async function contextFor(origin, viewport) {
   const context = await browser.newContext({ viewport, isMobile: viewport.width <= 520, hasTouch: viewport.width <= 520, locale: 'en-US', serviceWorkers: 'block' });
-  const externalRequests = [];
+  const externalRequests = [], unexpectedWrites = [];
+  context.on('request', request => {
+    const { pathname } = new URL(request.url());
+    if (request.method() !== 'GET' && /^\/api\/(ai\/|local\/(?:ai\/|runtime\/install|materials-project|cloud\/(?:google|compute|monitor\/confirm)|sync\/confirm))/.test(pathname)) {
+      unexpectedWrites.push(pathname);
+    }
+  });
   await context.addCookies([{ name: 'phynite-language', value: 'en', url: origin }]);
   await context.route('**/*', route => {
     const url = new URL(route.request().url());
@@ -121,7 +130,7 @@ async function contextFor(origin, viewport) {
     }
     return route.continue();
   });
-  return { context, externalRequests };
+  return { context, externalRequests, unexpectedWrites };
 }
 
 async function visit(page, origin, path) {
@@ -131,103 +140,163 @@ async function visit(page, origin, path) {
   await expect.poll(() => new URL(page.url()).pathname).toBe(path);
   if (path === '/account/compute') await expect(page.getByRole('heading', { name: 'Compute', exact: true })).toBeVisible();
   if (path === '/account/account') await expect(page.getByRole('heading', { name: 'Phynite Cloud', exact: true })).toBeVisible();
-  if (path === '/workspace') await expect(page.getByRole('button', { name: 'New project', exact: true })).toBeEnabled();
+  if (path === '/workspace') await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeVisible();
 }
 
 async function verifyAccountEntry(page, origin, { research, configured }) {
-  for (const path of ['/login', '/register']) {
+  for (const path of research ? ['/workspace', '/login', '/register'] : ['/login', '/register']) {
     await page.goto(origin + path, { waitUntil: 'domcontentloaded' });
-    await expect(page).toHaveURL(origin + '/account/account#cloud');
-    await expect(page.getByRole('heading', { name: 'Phynite Cloud', exact: true })).toBeInViewport();
-    const open = page.getByRole('button', { name: 'Open Research workspace', exact: true });
-    const google = page.locator('.local-cloud-login-form').getByRole('button', { name: 'Sign in with Google', exact: true });
     if (research) {
-      await expect(google).toBeEnabled({ enabled: configured });
-      await expect(open).toHaveCount(0);
+      const welcome = page.locator('.v6-welcome');
+      await expect(welcome).toBeVisible();
+      await expect(page.locator('.research-app-shell')).toHaveCount(0);
+      const google = welcome.getByRole('button', { name: 'Continue with Google', exact: true });
+      if (configured) await expect(google).toBeEnabled();
+      else {
+        await expect(google).toHaveCount(0);
+        await expect(welcome.getByRole('alert')).toContainText('Google sign-in is unavailable');
+      }
+      for (const link of ['Terms', 'Privacy', 'Contact']) {
+        await expect(welcome.getByRole('link', { name: link, exact: true })).toHaveAttribute('href', 'https://phynitelab.com/' + link.toLowerCase());
+      }
     } else {
-      await expect(open).toBeEnabled();
-      await expect(google).toHaveCount(0);
+      await expect(page).toHaveURL(origin + '/account/account#cloud');
+      await expect(page.getByRole('heading', { name: 'Phynite Cloud', exact: true })).toBeInViewport();
+      await expect(page.getByRole('button', { name: 'Open Research workspace', exact: true })).toBeEnabled();
+      await expect(page.locator('.local-cloud-login-form')).toHaveCount(0);
     }
   }
 }
 
-async function verifyComposer(page, origin, projectPath) {
-  const submissions = [];
-  const observe = request => {
-    if (request.method() !== 'GET' && new URL(request.url()).pathname.startsWith('/api/ai/')) submissions.push(request.url());
-  };
-  page.on('request', observe);
-  try {
-    // The real empty composer needs no provider, conversation or calculation.
-    await page.goto(`${origin}${projectPath}?layout=full&tab=tool%3Aai`, { waitUntil: 'domcontentloaded' });
-    const trigger = page.getByRole('button', { name: 'Choose AI model', exact: true });
-    const settings = page.getByRole('dialog', { name: 'Choose AI model', exact: true });
-    const contextTrigger = page.getByRole('button', { name: 'Add context', exact: true });
-    const context = page.getByRole('dialog', { name: 'Add context', exact: true });
-    const input = page.getByRole('textbox', { name: 'Message Phynite AI', exact: true });
-    const verifyControls = () => expect.poll(() => page.locator('.ai-composer-toolbar').evaluate(toolbar => [...toolbar.querySelectorAll('button')].every(button => {
-      const rect = button.getBoundingClientRect();
-      const size = Number.parseFloat(getComputedStyle(toolbar).getPropertyValue('--ai-control-size'));
-      return rect.width >= size && rect.height >= size && rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight
-        && button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
-    }))).toBe(true);
-    for (const viewport of [{ width: 1440, height: 900 }, { width: 360, height: 640 }, { width: 768, height: 400 }, { width: 390, height: 340 }, { width: 720, height: 480 }, { width: 320, height: 640 }]) {
-      await page.setViewportSize(viewport);
-      await expect.poll(() => page.locator('.project-workflow').evaluate(element => Number.parseFloat(getComputedStyle(element).getPropertyValue('--workflow-keyboard-inset')))).toBe(0);
-      await expect(trigger).toBeEnabled();
-      await verifyControls();
-      await trigger.click();
-      await expect(settings).toBeVisible();
-      await expect(page.locator('.ai-overlay:visible')).toHaveCount(1);
-      await expect(settings.locator('.ai-discovery-settings, .ai-strategy-settings, .ai-capture-option')).toHaveCount(0);
-      await page.keyboard.press('Escape');
-      await contextTrigger.click();
-      await context.getByRole('button', { name: 'Discovery presets', exact: true }).click();
-      const discovery = context.locator('.ai-discovery-settings');
-      const presets = discovery.locator('.ai-agent-presets button');
-      await expect(presets).toHaveCount(3);
-      for (const preset of await presets.all()) { await preset.scrollIntoViewIfNeeded(); await expect(preset).toBeInViewport(); }
-      await discovery.getByRole('checkbox').scrollIntoViewIfNeeded();
-      await expect(discovery.getByRole('checkbox')).toBeInViewport();
-      const bounds = await context.boundingBox();
-      assert.ok(bounds && bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= viewport.width && bounds.y + bounds.height <= viewport.height, 'The + menu must fit the viewport.');
-      await expect(context.getByRole('button', { name: 'Close context picker', exact: true })).toBeInViewport();
-      if (viewport.width === 320) await page.screenshot({ path: join(output, 'mobile-discovery.png') });
-      await presets.last().click();
-      await expect(settings).not.toBeVisible();
-      await expect(input).toBeFocused();
-      await expect(input).toHaveValue(/Do not submit calculations\./);
-      await verifyControls();
-      await trigger.click();
-      await page.keyboard.press('Escape');
-      await expect(settings).not.toBeVisible();
-      await expect(trigger).toBeFocused();
-      await trigger.click();
-      if (await settings.getAttribute('aria-modal') === 'true') await page.locator('.ai-overlay-backdrop:visible').click({ position: { x: 1, y: 1 } });
-      else await page.mouse.click(1, 1);
-      await expect(settings).not.toBeVisible();
-      await input.click();
-      await expect(input).toBeFocused();
-      await contextTrigger.click();
-      await expect(context).toBeVisible();
-      if (await context.getAttribute('data-sheet') === 'true') {
-        // A sheet can cover the settings trigger; dismiss it through its UI.
-        await page.keyboard.press('Escape');
-        await expect(context).toHaveCount(0);
-        await expect(contextTrigger).toBeFocused();
-      }
-      await trigger.click();
-      await expect(context).toHaveCount(0);
-      await expect(settings).toBeVisible();
-      await expect(page.locator('.ai-overlay:visible')).toHaveCount(1);
-      await page.keyboard.press('Escape');
-      await expect(settings).not.toBeVisible();
-      await expect(trigger).toBeFocused();
-      await expect(input).toHaveValue(/Do not submit calculations\./);
-      await verifyControls();
+async function verifyTour(page) {
+  const tour = page.getByRole('dialog', { name: 'Choose your coding agents', exact: true });
+  await expect(tour).toBeVisible();
+  assert.ok(await tour.evaluate(element => element.matches(':modal')));
+  const agents = ['Codex', 'Claude Code', 'Antigravity'].map(name => tour.getByRole('checkbox', { name, exact: true }));
+  for (const agent of agents) await expect(agent).not.toBeChecked();
+  const initial = page.viewportSize();
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 360, height: 640 }, { width: 768, height: 400 }, { width: 390, height: 340 }, { width: 720, height: 480 }, { width: 320, height: 640 }]) {
+    await page.setViewportSize(viewport);
+    await tour.getByRole('button', { name: 'Select all', exact: true }).click();
+    for (const agent of agents) {
+      await expect(agent).toBeChecked();
+      await agent.scrollIntoViewIfNeeded();
+      await expect(agent).toBeInViewport();
     }
-    assert.deepEqual(submissions, [], 'Preset selection and overlay navigation must not create conversations or run AI tools.');
-  } finally { page.off('request', observe); }
+    await expect(tour.getByRole('button', { name: 'Install selected', exact: true })).toBeEnabled();
+    assert.ok(await tour.evaluate(element => element.scrollWidth <= element.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1), 'Agent choices and skill paths must fit the viewport.');
+    await tour.getByRole('button', { name: 'Clear selection', exact: true }).click();
+    await expect(tour.getByRole('button', { name: 'Install selected', exact: true })).toHaveCount(0);
+    if (viewport.width === 320) {
+      for (const agent of agents) await expect(agent).not.toBeChecked();
+      await page.screenshot({ path: join(output, 'mobile-agents.png'), animations: 'disabled' });
+    }
+  }
+  await page.setViewportSize(initial);
+  await tour.getByRole('button', { name: 'Continue without agents', exact: true }).click();
+  const steps = ['Start with a project', 'Check your structure', 'Choose your modules', 'Connect nodes on Canvas', 'Keep a Labbook'];
+  for (const [index, name] of steps.entries()) {
+    const step = page.getByRole('dialog', { name, exact: true });
+    await expect(step.getByRole('heading')).toBeFocused();
+    await step.getByRole('button', { name: index === steps.length - 1 ? 'Finish' : 'Next', exact: true }).click();
+  }
+  await expect(page.locator('.v6-tour')).toBeHidden();
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('button', { name: 'New project', exact: true })).toBeEnabled();
+  await expect(page.locator('.v6-tour')).toBeHidden();
+  await page.getByRole('button', { name: 'Replay product tour' }).click();
+  await expect(tour).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tour).toBeHidden();
+}
+
+async function verifyExternalSkills(page, origin) {
+  await page.goto(origin + '/account/ai-providers', { waitUntil: 'domcontentloaded' });
+  await expect(page).toHaveURL(origin + '/account/privacy#external-skills');
+  await expect(page.getByRole('heading', { name: 'External coding agents', exact: true })).toBeVisible();
+  await expect(page.getByLabel('Gateway URL', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Save gateway|Switch|Create account slot|Login with Codex|Open Claude Code login|Open Antigravity login|Check CLI and sign in/ })).toHaveCount(0);
+  const installButtons = page.getByRole('button', { name: /^Install skill for / });
+  await expect(installButtons).toHaveCount(3);
+  const files = ['.agents/skills', '.claude/skills', '.gemini/config/skills'].map(path => join(home, path, 'phynite-lab', 'SKILL.md'));
+  for (const file of files) await assert.rejects(access(file), { code: 'ENOENT' });
+  // This launches a real local install into the test process's disposable HOME.
+  await page.getByRole('button', { name: 'Install skill for Claude Code', exact: true }).click();
+  await expect(page.locator('.external-skill').filter({ hasText: 'Claude Code' }).getByRole('status')).toHaveText('Installed');
+  await expect(installButtons).toHaveCount(2);
+  assert.match(await readFile(files[1], 'utf8'), /^---\nname: phynite-lab\n/);
+  for (const file of [files[0], files[2]]) await assert.rejects(access(file), { code: 'ENOENT' });
+}
+
+async function verifyComputeSettings(page, origin) {
+  await visit(page, origin, '/account/compute');
+  const { resources } = await api(page, '/api/local/resources');
+  const defaults = page.locator('#compute-defaults');
+  for (const [name, value] of [['CPU', resources.vcpus], ['RAM (MiB)', resources.memoryMiB], ['Parallel jobs', resources.maxParallelJobs]]) {
+    await expect(defaults.getByRole('spinbutton', { name, exact: true })).toHaveValue(String(value));
+  }
+  const saveBudget = defaults.getByRole('button', { name: 'Save budget', exact: true });
+  await expect(saveBudget).toBeDisabled();
+  // Round-trip a budget change through the real scheduler in this disposable profile.
+  const alternate = resources.memoryMiB > 1024 ? resources.memoryMiB - 1 : resources.memoryMiB + 1;
+  for (const memoryMiB of [alternate, resources.memoryMiB]) {
+    await defaults.getByRole('spinbutton', { name: 'RAM (MiB)', exact: true }).fill(String(memoryMiB));
+    await saveBudget.click();
+    await expect(defaults.getByRole('status')).toHaveText('Saved.');
+    const latest = await api(page, '/api/local/resources');
+    assert.equal(latest.resources.memoryMiB, memoryMiB);
+    assert.equal(latest.resources.vcpus, resources.vcpus);
+    assert.equal(latest.resources.maxParallelJobs, resources.maxParallelJobs);
+  }
+  await expect(page.locator('#mlip, #pseudopotentials, #materials-project, #materials-project-api-key, #cloud-compute')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: /Scientific runtime|SSSP|MACE|Materials Project|Run on cloud/i })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /install runtime|install and qualify|save API key/i })).toHaveCount(0);
+  const mlip = await api(page, '/api/local/mlip');
+  assert.equal(typeof mlip.ready, 'boolean');
+  assert.equal(typeof mlip.supportedPlatform, 'boolean');
+  await page.getByRole('button', { name: 'Add Cluster', exact: true }).click();
+  const clusterDialog = page.getByRole('dialog', { name: 'Add HPC Cluster Profile', exact: true });
+  await expect(clusterDialog).toBeVisible();
+  assert.ok(await clusterDialog.evaluate(element => element.matches(':modal')));
+  await clusterDialog.getByRole('button', { name: 'Save Cluster Profile', exact: true }).focus();
+  await page.keyboard.press('Tab');
+  await expect(clusterDialog.getByRole('button', { name: 'Close HPC profile', exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(clusterDialog).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add Cluster', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Disconnect computer', exact: true })).toHaveCount(0);
+
+  const shell = page.locator('.research-app-shell[data-settings="true"]');
+  const resize = page.getByRole('separator', { name: 'Resize sidebar' });
+  const expand = page.getByRole('button', { name: 'Expand navigation sidebar' });
+  await resize.click();
+  await expect(shell).toHaveAttribute('data-docked', 'false');
+  await expect(expand).toBeVisible();
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(defaults).toBeVisible();
+  await expect(shell).toHaveAttribute('data-docked', 'false');
+  await expand.hover();
+  await expect(shell).toHaveAttribute('data-preview', 'false');
+  await page.mouse.move(1, 160);
+  await expect(shell).toHaveAttribute('data-preview', 'true');
+  await page.mouse.move(660, 160);
+  await expect(shell).toHaveAttribute('data-preview', 'false');
+  await expand.click();
+  await expect(shell).toHaveAttribute('data-docked', 'true');
+  await expect(resize).toBeVisible();
+
+  // Old bookmarks should still reach the right workspace surface without
+  // installing a runtime, saving a credential or submitting a cloud job.
+  for (const [hash, destination, selector] of [
+    ['runtime', 'modules&tab=runtimes', '.research-modules .rm-tabs [aria-pressed="true"]'],
+    ['pseudopotentials', 'modules&module=qe#pseudopotentials', '.research-modules #pseudopotentials[open]'],
+    ['materials-project', 'materials&tab=materials-project', '#materials-project-api-key[type="password"]'],
+    ['cloud-compute', 'compute&source=cloud', '#cloud-compute'],
+  ]) {
+    await page.goto(origin + '/account/compute#' + hash, { waitUntil: 'domcontentloaded' });
+    await expect(page).toHaveURL(origin + '/workspace?view=' + destination);
+    await expect(page.locator(selector)).toBeVisible();
+  }
 }
 
 try {
@@ -270,6 +339,7 @@ try {
   const page = await desktop.context.newPage();
   activePage = page;
   await visit(page, initial.origin, '/workspace');
+  await verifyTour(page);
   await expect(page.locator('.lab-account-toggle')).toHaveCount(0);
   const settingsAction = page.locator('.lab-local-connection-actions:visible').getByRole('link', { name: 'Settings', exact: true }).first();
   await expect(settingsAction).toBeVisible();
@@ -278,32 +348,24 @@ try {
   await expect(page).toHaveURL(initial.origin + '/account/appearance');
   await expect(page.getByRole('heading', { name: 'Appearance & language', exact: true })).toBeVisible();
   await verifyAccountEntry(page, initial.origin, initial.session.cloud);
-  await page.goto(initial.origin + '/account/ai-providers', { waitUntil: 'domcontentloaded' });
-  await expect(page.getByRole('heading', { name: 'AI provider connections', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: /Login with Codex|Open Claude Code login|Open Antigravity login|Check CLI and sign in/, exact: false })).toHaveCount(3);
-  await expect(page.getByLabel('Gateway URL', { exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /Save gateway|Switch|Create account slot/, exact: true })).toHaveCount(0);
-  await page.goto(initial.origin + '/account/compute', { waitUntil: 'domcontentloaded' });
-  await expect(page.getByRole('heading', { name: 'Compute', exact: true })).toBeVisible();
-  const mlip = await api(page, '/api/local/mlip');
-  assert.equal(typeof mlip.ready, 'boolean');
-  assert.equal(typeof mlip.supportedPlatform, 'boolean');
-  await page.getByRole('button', { name: 'Add Cluster', exact: true }).click();
-  const clusterDialog = page.getByRole('dialog', { name: 'Add HPC Cluster Profile', exact: true });
-  await expect(clusterDialog).toBeVisible();
-  assert.ok(await clusterDialog.evaluate(element => element.matches(':modal')));
-  await clusterDialog.getByRole('button', { name: 'Save Cluster Profile', exact: true }).focus();
-  await page.keyboard.press('Tab');
-  await expect(clusterDialog.getByRole('button', { name: 'Close HPC profile', exact: true })).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(clusterDialog).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Add Cluster', exact: true })).toBeFocused();
-  await expect(page.getByRole('button', { name: 'Disconnect computer', exact: true })).toHaveCount(0);
+  await verifyExternalSkills(page, initial.origin);
+  await verifyComputeSettings(page, initial.origin);
   await page.goto(initial.origin + '/account/privacy', { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: 'Local privacy', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Manage preferences', exact: true })).toHaveCount(0);
-  report.checkIds.push('local-ai-provider-connections', 'optional-cloud-no-auto-upload');
-  report.checks.push('Local workspace has no unauthenticated profile; its settings gear opens device preferences and login/register pages lead to optional cloud connection; public cloud configuration matches manifest; local AI exposes only official CLI provider connections with no gateway or account-switching controls; native compute settings offer no worker pairing. No provider or cloud login was attempted.');
+  const bridge = await api(page, '/api/local/ai/status');
+  assert.deepEqual(bridge.providers.map(provider => provider.id).sort(), ['antigravity', 'claude', 'codex']);
+  for (const provider of bridge.providers) {
+    assert.equal(provider.optedIn, false);
+    assert.equal(provider.status, 'disconnected');
+    assert.deepEqual(provider.accounts.map(account => account.id), [provider.id + ':default']);
+    assert.equal(provider.account.status, 'unknown');
+    assert.ok(provider.account.email === null);
+  }
+  assert.equal(bridge.models.length, 0);
+  report.checkIds.push('local-ai-provider-connections', 'external-agent-skills', 'optional-cloud-no-auto-upload');
+  report.checks.push('The local compatibility bridge reports all three providers disconnected and no active models after installing a guide.');
+  report.checks.push('Local workspace has no unauthenticated profile; its settings gear opens device preferences and login/register pages lead to optional cloud connection; public cloud configuration matches manifest; first-run tour, replay, dismissal and external agent choices verified in six viewport sizes. Only the explicitly selected text guide was installed in a disposable HOME. No embedded provider credentials; Compute settings match the native CPU, RAM and parallel-job budgets and expose HPC profiles without installers, key entry, cloud job submission or worker pairing. No provider or cloud login was attempted.');
   let simulatedCloud = true;
   await page.route('**/api/auth/session', async route => {
     const upstream = await route.fetch();
@@ -318,7 +380,9 @@ try {
       await page.evaluate(() => window.dispatchEvent(new Event('phynite:session-change')));
     }
     await page.locator('.lab-account-toggle:visible').first().click();
-    await page.getByRole('menuitem', { name: 'Sign out of Phynite Cloud', exact: true }).click();
+    const logout = page.getByRole('menuitem', { name: 'Sign out of Phynite Cloud', exact: true });
+    await expect(logout).toBeInViewport();
+    await logout.click();
     await expect(page.locator('.lab-account-popover')).toHaveCount(0);
     await expect(page).toHaveURL(initial.origin + '/workspace');
     await expect(page.locator('.lab-account-toggle')).toHaveCount(0);
@@ -338,7 +402,7 @@ try {
   await page.screenshot({ path: join(output, 'desktop-connections.png') });
   await visit(page, initial.origin, '/workspace');
   await page.getByRole('button', { name: 'New project', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Create a project', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'New project', exact: true });
   await dialog.getByLabel('Project name', { exact: true }).fill('Distribution acceptance silicon');
   await dialog.getByRole('button', { name: 'Create project', exact: true }).click();
   // The workspace preserves the full editor layout in the query string. Assert
@@ -348,6 +412,15 @@ try {
   const projectPath = new URL(page.url()).pathname;
   const project = projectPath.split('/').at(-1);
   await expect(page.locator('.workflow-canvas-area')).toHaveAttribute('data-ready', 'true');
+  // No calculation node and no runtime. Opening Resources must not assume QE.
+  await page.getByRole('button', { name: 'Workspace resources', exact: true }).click();
+  const projectResources = page.getByRole('dialog', { name: 'Workspace resources', exact: true });
+  await expect(projectResources.getByRole('link', { name: 'No modules ready for local compute' })).toBeVisible();
+  await projectResources.getByRole('tab', { name: 'Compute', exact: true }).click();
+  await expect(projectResources.getByText('Add a calculation node to choose its computer.')).toBeVisible();
+  await expect(projectResources.locator('.workspace-compute-destination')).toHaveCount(0);
+  await projectResources.getByRole('button', { name: 'Close configuration' }).click();
+  await expect(projectResources).toHaveCount(0);
   const structure = { name: 'Exact silicon input', atoms: [{ id: 'si-1', species: 'Si', x: 0, y: 0, z: 0 }], lattice: { a: 5.43, b: 5.43, c: 5.43, alpha: 90, beta: 90, gamma: 90 }, periodic: [true, true, true], units: 'angstrom' };
   const uploaded = await page.evaluate(async ({ project, structure }) => {
     async function json(path, method, body) {
@@ -370,7 +443,10 @@ try {
   assert.deepEqual(saved.workflow.nodes[0].configuration.structure, structure);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.locator('.workflow-canvas-area')).toHaveAttribute('data-ready', 'true');
-  await expect(page.locator('.workflow-save-state')).toHaveText('Saved');
+  await page.getByRole('button', { name: 'Open editors', exact: true }).click();
+  await expect(page.locator('.canvas-editors').getByRole('status')).toHaveText('Saved');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.canvas-editors')).toBeHidden();
   await page.screenshot({ path: join(output, 'desktop-project.png'), fullPage: true });
   const archive = await page.evaluate(async project => {
     async function request(path, method = 'GET', body, contentType = 'application/json') {
@@ -399,6 +475,14 @@ try {
   activePage = mobilePage;
   for (const path of ['/workspace', '/account/compute']) {
     await visit(mobilePage, initial.origin, path);
+    if (path === '/workspace') {
+      await mobilePage.getByRole('button', { name: 'Skip tour' }).click();
+      await expect(mobilePage.getByRole('navigation', { name: 'Monitoring' }).getByRole('link')).toHaveCount(3);
+      await mobilePage.getByRole('button', { name: 'Filter and sort' }).click();
+      await expect(mobilePage.getByRole('menuitem', { name: 'New project', exact: true })).toBeEnabled();
+      await mobilePage.keyboard.press('Escape');
+      await expect(mobilePage.getByRole('button', { name: 'Filter and sort' })).toBeFocused();
+    }
     assert.ok(await mobilePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${path} must fit a mobile viewport.`);
     await mobilePage.screenshot({ path: join(output, path === '/workspace' ? 'mobile-workspace.png' : 'mobile-local.png'), fullPage: true });
     if (path === '/workspace') {
@@ -410,14 +494,14 @@ try {
         return rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight
           && element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
       }), 'Local settings must fit the mobile viewport and remain unobstructed.');
-      await mobilePage.screenshot({ path: join(output, 'mobile-settings.png'), fullPage: true });
+      await mobilePage.screenshot({ path: join(output, 'mobile-settings.png'), fullPage: true, animations: 'disabled' });
     } else {
       await expect(mobilePage.locator('.research-app-shell[data-settings="true"]')).toBeVisible();
       await expect(mobilePage.locator('.research-navigation')).toBeHidden();
       await expect(mobilePage.locator('.settings-local-navigation')).toHaveCount(0);
       await mobilePage.getByRole('button', { name: 'Open navigation', exact: true }).click();
       await expect(mobilePage.getByRole('link', { name: 'Compute', exact: true })).toBeVisible();
-      await mobilePage.locator('.research-drawer-close').click();
+      await mobilePage.keyboard.press('Escape');
       await expect(mobilePage.locator('.research-navigation')).toBeHidden();
       await visit(mobilePage, initial.origin, '/account/account');
       await mobilePage.locator('section.settings-section').filter({ has: mobilePage.getByRole('heading', { name: 'Phynite Cloud', exact: true }) }).scrollIntoViewIfNeeded();
@@ -425,26 +509,38 @@ try {
       await mobilePage.screenshot({ path: join(output, 'mobile-connections.png') });
     }
   }
-  await visit(mobilePage, initial.origin, projectPath);
-  const canvasTab = mobilePage.getByRole('tab', { name: 'Canvas', exact: true });
+  // Saved links to the old embedded composer must open a single Canvas.
+  await mobilePage.goto(initial.origin + projectPath + '?layout=full&tab=tool%3Aai', { waitUntil: 'domcontentloaded' });
+  const canvasTab = mobilePage.getByRole('navigation', { name: 'Project views' }).getByRole('button', { name: 'Canvas', exact: true });
+  await expect(canvasTab).toHaveAttribute('aria-pressed', 'true');
+  await expect(mobilePage.locator('.workflow-canvas-area')).toHaveAttribute('data-ready', 'true');
+  await expect(mobilePage.locator('.ai-composer-toolbar, .ai-overlay')).toHaveCount(0);
   await canvasTab.click();
   assert.ok(await canvasTab.evaluate(element => {
     const rect = element.getBoundingClientRect();
     return rect.width >= 70 && rect.left >= 0 && rect.right <= innerWidth
       && element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
   }), 'Project tabs must retain usable width beside navigation and settings at 320px.');
-  await mobilePage.getByRole('button', { name: 'New tab', exact: true }).click();
-  await expect(mobilePage.getByRole('searchbox', { name: 'Find module', exact: true })).toBeVisible();
-  await canvasTab.click();
+  const add = mobilePage.locator('.canvas-actions').getByRole('button', { name: 'Add node', exact: true });
+  await add.click();
+  const picker = mobilePage.getByRole('dialog', { name: 'Add node', exact: true });
+  const search = picker.getByRole('searchbox', { name: 'Find node', exact: true });
+  await expect(search).toBeFocused();
+  await expect(picker.locator('[data-picker-kind="scf"], [data-picker-kind="md"]')).toHaveCount(0);
+  await search.fill('ST');
+  await expect(picker.locator('[data-picker-kind]')).toHaveCount(1);
+  await expect(picker.locator('[data-picker-kind="structure"]')).toBeInViewport();
+  await mobilePage.keyboard.press('Escape');
+  await expect(picker).toHaveCount(0);
   await mobilePage.screenshot({ path: join(output, 'mobile-project.png') });
-  await verifyComposer(mobilePage, initial.origin, projectPath);
-  assert.deepEqual(desktop.externalRequests, []); assert.deepEqual(mobile.externalRequests, []);
   report.checkIds.push('ui-desktop-mobile');
-  report.checks.push('Workspace, setup and project tabs fit 320px; compact model selection and Discovery presets in +, evidence, modal focus, Escape/outside dismissal, single-overlay ownership and the complete composer remain reachable in six desktop/mobile/short/zoom-equivalent viewports, without any AI submission. No external network requests before cloud/AI opt-in.');
+  report.checks.push('Workspace, settings, project views and node search fit 320px. Legacy chat links open Canvas. Nodes requiring absent runtimes are hidden. No AI or sharing submissions and no external browser requests.');
   await verifyHpcDownloadUi(page, initial.origin, output);
   await verifyHpcDownloadUi(mobilePage, initial.origin, output, { width: 390, height: 844 });
   report.checkIds.push('hpc-download-layout');
   report.checks.push('Feature-branch Download/Simple/Manual/Run toolbar on desktop/mobile; grouped menu; distinct ZIP paths and visible result-fetch errors. Explicit synthetic UI fixtures; no solver execution.');
+  assert.deepEqual(desktop.unexpectedWrites, []); assert.deepEqual(mobile.unexpectedWrites, []);
+  assert.deepEqual(desktop.externalRequests, []); assert.deepEqual(mobile.externalRequests, []);
   await desktop.context.close(); await mobile.context.close();
   await stop();
   const research = await start({ research: true });
@@ -460,10 +556,11 @@ try {
   await verifyAccountEntry(researchPage, research.origin, research.session.cloud);
   assert.deepEqual((await api(researchPage, '/api/phynite/v1/projects')).projects, []);
   assert.deepEqual(isolated.externalRequests, []);
+  assert.deepEqual(isolated.unexpectedWrites, []);
   await isolated.context.close();
   await stop();
   report.checkIds.push('research-workspace');
-  report.checks.push('Login and registration point to a separate Research workspace. It starts empty, offers optional Google sign-in and makes no external browser requests.');
+  report.checks.push('Login and registration point to a separate Research workspace. It starts empty, gates access to the Research UI on Google sign-in when configured and makes no external browser requests.');
   const restarted = await start();
   assert.equal(restarted.session.cloud.research, false);
   assert.equal(restarted.session.user.id, owner, 'Workspace identity must survive restart.');
@@ -471,6 +568,8 @@ try {
   const freshPage = await fresh.context.newPage();
   activePage = freshPage;
   await visit(freshPage, restarted.origin, '/workspace');
+  await freshPage.getByRole('button', { name: 'Skip tour', exact: true }).click();
+  await expect(freshPage.getByRole('button', { name: 'New project', exact: true })).toBeEnabled();
   const retained = await api(freshPage, `/api/phynite/v1/projects/${project}/workflow`);
   assert.deepEqual(retained.workflow, saved.workflow);
   assert.equal(retained.revision, saved.revision);
@@ -481,6 +580,8 @@ try {
     return response.json();
   }, uploaded);
   assert.deepEqual(downloaded, structure);
+  assert.deepEqual(fresh.unexpectedWrites, []);
+  assert.deepEqual(fresh.externalRequests, []);
   await fresh.context.close();
   report.checkIds.push('persistence-restart');
   report.checks.push('Fresh browser after real CLI stop/restart: stable workspace identity, workflow revision and exact structure bytes retained in SQLite/filesystem.');
@@ -492,7 +593,7 @@ try {
 } finally {
   await browser?.close();
   try { await stop(); } catch (error) { report.passed = false; report.shutdownFailure = error instanceof Error ? error.message : 'Shutdown failed'; process.exitCode = 1; }
-  for (const name of ['desktop-workspace.png', 'desktop-local.png', 'desktop-connections.png', 'desktop-project.png', 'mobile-workspace.png', 'mobile-local.png', 'mobile-settings.png', 'mobile-connections.png', 'mobile-project.png', 'mobile-discovery.png', 'desktop-hpc-editor.png', 'desktop-hpc-download.png', 'mobile-hpc-editor.png', 'mobile-hpc-download.png', 'failure.png', 'launcher.log']) {
+  for (const name of ['desktop-workspace.png', 'desktop-local.png', 'desktop-connections.png', 'desktop-project.png', 'mobile-workspace.png', 'mobile-local.png', 'mobile-settings.png', 'mobile-connections.png', 'mobile-project.png', 'mobile-agents.png', 'desktop-hpc-editor.png', 'desktop-hpc-download.png', 'mobile-hpc-editor.png', 'mobile-hpc-download.png', 'failure.png', 'launcher.log']) {
     try { report.artifacts.push({ path: name, sha256: createHash('sha256').update(await readFile(join(output, name))).digest('hex') }); } catch { /* Failed acceptance may have no screenshot yet. */ }
   }
   await writeFile(join(output, 'report.json'), JSON.stringify(report, null, 2) + '\n', { mode: 0o600 });

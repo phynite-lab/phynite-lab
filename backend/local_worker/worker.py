@@ -654,7 +654,7 @@ def validate_native_runtime() -> None:
         raise WorkerError("Native execution requires psutil for safe process identity and interruption recovery.")
     python = scientific_python("dft")
     if not python:
-        raise WorkerError("The DFT runtime's scientific Python is not installed. Complete DFT setup in the web application.")
+        raise WorkerError("The DFT runtime's scientific Python is not installed. Open Modules → Quantum ESPRESSO (/workspace?view=modules&module=qe) to set up DFT.")
     command = [python, "-c", "import numpy, scipy, seekpath, matplotlib"]
     check = subprocess.run(command, capture_output=True, text=True, timeout=30, env=recovery.host_subprocess_env())
     if check.returncode:
@@ -1811,7 +1811,9 @@ def _run_job(
         try:
             python = scientific_python("dft" if job_kind == "qe" else "md" if job_kind == "md-simulation" else "analysis")
             if not python:
-                raise WorkerError("This job's scientific Python runtime is not installed. Complete runtime setup in Settings > Compute for this workspace.")
+                module = {"qe": "qe", "md-simulation": "lammps", "md-analysis": "ovito"}.get(job_kind)
+                setup = "/workspace?view=modules" + (f"&module={module}" if module else "")
+                raise WorkerError(f"This job's scientific Python runtime is not installed. Set it up in Modules ({setup}).")
             command = [python, str(runner)]
             environment = native_environment(job_dir.resolve(), calculation_id, vcpus, memory_mib, timeout_seconds)
             if os.environ.get("PHYNITE_APP_MODE") == "local":
@@ -2135,7 +2137,7 @@ def main(argv: list[str] | None = None) -> int:
                 if shutil.which("lmp") or shutil.which("lammps"):
                     capabilities.append("md-simulation")
             if not capabilities:
-                raise WorkerError("No usable DFT or MD runtime is installed. Complete native runtime setup in the web application.")
+                raise WorkerError("No usable DFT or MD runtime is installed. Open Modules (/workspace?view=modules) to install a runtime.")
             if "md-simulation" not in capabilities:
                 args.md_image = None
         else:

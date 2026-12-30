@@ -72,7 +72,9 @@ class LocalPseudopotentialTests(unittest.TestCase):
         self.assertEqual(installer.install_library(self.root / 'pseudopotentials', 'precision', check=True), 1)
         (self.root / 'pseudopotentials/sssp-pbe-precision/Si.fixture.UPF').write_bytes(b'corrupt')
         self.assertFalse(manager.status()['libraries']['precision']['installed'])
-        self.assertIn('checksum', execution_pseudopotential_error(self.root, execution))
+        message = execution_pseudopotential_error(self.root, execution)
+        self.assertIn('checksum', message)
+        self.assertIn('/workspace?view=modules&module=qe#pseudopotentials', message)
         # Explicitly uploaded UPFs are validated by the owned upload protocol.
         self.assertIsNone(execution_pseudopotential_error(self.root, {**execution, 'pseudopotentials': {'Si.pbe.sssp-precision.upf': 'owned-upload'}}))
 

@@ -13,7 +13,6 @@ import { ComputeResourcePicker } from './ComputeResourcePicker';
 import { startBrowserPoll } from '@/lib/browser-poll';
 import { UiSelect } from './UiSelect';
 import { LocalComputeReadiness } from './LocalComputeReadiness';
-import { LocalPseudopotentials } from './LocalPseudopotentials';
 import type { HpcClusterProfile } from '@/lib/hpc-profile';
 import { localRequest } from '@/lib/local-api';
 import './compute-destination.css';
@@ -97,7 +96,7 @@ export function LabComputeDestination({
   const seconds = local.estimatedComputeSeconds ?? account?.estimatedComputeSeconds ?? 3600;
   const allocation = personalComputeRequest({ vcpus: local.vcpus, memoryMiB: local.memoryMiB }, preferences?.personalDefaults?.[requiredCapability]);
   const limit = preferences?.personalLimits?.[requiredCapability] ?? (requiredCapability === 'qe' && account ? { ...account.limits, minimumMemoryMiB: 2048 } : undefined);
-  const { catalog, error: catalogError } = useComputeCatalog(target === 'shared');
+  const { catalog, error: catalogError } = useComputeCatalog(!desktop && target === 'shared');
   const [polledStatus, setPolledStatus] = useState<PhyniteComputeStatus['compute'] | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -114,7 +113,6 @@ export function LabComputeDestination({
   const affordable = affordableComputeHours(available, selected?.hourlyQuanta, catalog?.minimumSeconds ?? 60);
   const [hpcClusters, setHpcClusters] = useState<HpcClusterProfile[]>([]);
   const [hpcLocalAvailable, setHpcLocalAvailable] = useState(false);
-  const [pseudopotentialsOpen, setPseudopotentialsOpen] = useState(false);
   useEffect(() => {
     localRequest<{ clusters?: unknown }>('hpc/clusters')
       .then(data => {
@@ -192,12 +190,12 @@ export function LabComputeDestination({
   }
 
   return <div className="workspace-compute-destination" data-compute-scope={scope}>
-    <div className="workspace-compute-heading"><span>{t('Compute resources', 'Resource compute')}</span><Link href="/account/compute#your-computer">{t('Computer setup →', 'Hubungkan komputer →')}</Link></div>
+    <div className="workspace-compute-heading"><span>{t('Compute resources', 'Resource compute')}</span><Link href={desktop ? '/account/compute#compute-defaults' : '/account/compute#your-computer'}>{t('Computer setup →', 'Hubungkan komputer →')}</Link></div>
     <UiSelect ariaLabel={ariaLabel} compact disabled={!account || busy || Boolean(fixedTarget)} value={target}
       options={[
         { value: 'personal', label: t('Your computer', 'Komputer Anda'), detail: (status?.status ?? account?.computer.status) === 'connected' ? t('Connected', 'Terhubung') : (status?.status ?? account?.computer.status) === 'offline' ? t('Worker offline', 'Worker offline') : t('Connect your worker', 'Hubungkan worker') },
         { value: 'hpc', label: t('HPC Cluster', 'Kluster HPC'), disabled: requiredCapability.startsWith('md-') || !hpcLocalAvailable, detail: requiredCapability.startsWith('md-') ? t('Not available for MD yet', 'Belum tersedia untuk MD') : !hpcLocalAvailable ? t('Available in the local workspace', 'Tersedia di workspace lokal') : (selectedCluster ? `${selectedCluster.name} · ${selectedCluster.scheduler.toUpperCase()}` : t('Connect cluster', 'Hubungkan kluster')) },
-        { value: 'shared', label: 'Phynite Cloud', disabled: desktop || !sharedAvailable || requiredCapability.startsWith('md-'), detail: requiredCapability.startsWith('md-') ? t('Not available for MD yet', 'Belum tersedia untuk MD') : desktop ? t('Submit through the optional Cloud connection in Settings', 'Kirim melalui koneksi Cloud opsional di Pengaturan') : t('Choose CPU and RAM for this job', 'Pilih CPU dan RAM untuk job') },
+        { value: 'shared', label: 'Phynite Cloud', disabled: desktop || !sharedAvailable || requiredCapability.startsWith('md-'), detail: requiredCapability.startsWith('md-') ? t('Not available for MD yet', 'Belum tersedia untuk MD') : desktop ? session.cloud?.research ? t('Unavailable in Research', 'Tidak tersedia di Research') : t('Open Compute → Phynite Cloud', 'Buka Komputasi → Phynite Cloud') : t('Choose CPU and RAM for this job', 'Pilih CPU dan RAM untuk job') },
       ]} onChange={value => {
         const nextTarget = value as ComputeTarget;
         if (nextTarget === 'hpc') {
@@ -311,16 +309,17 @@ export function LabComputeDestination({
             {t('Total MPI ranks', 'Total MPI ranks')}: {((hpcSelection?.nodes ?? 1) * (hpcSelection?.ranksPerNode ?? 32)).toLocaleString(intlLocale)} · {((hpcSelection?.memoryMiBPerNode ?? selectedCluster?.defaults.memoryMiBPerNode ?? 16384) / 1024).toFixed(1)} GiB RAM · {selectedCluster?.scheduler.toUpperCase()}
           </p>}
           {desktop && requiredCapability === 'qe' && (
-            <details className="compute-pseudopotential-setup" open={pseudopotentialsOpen} onToggle={event => setPseudopotentialsOpen(event.currentTarget.open)}>
-              <summary>{t('Set up DFT pseudopotentials', 'Siapkan pseudopotential DFT')}</summary>
-              {pseudopotentialsOpen && <LocalPseudopotentials compact />}
-            </details>
+            <Link href="/workspace?view=modules&module=qe#pseudopotentials">{t('Set up DFT pseudopotentials', 'Siapkan pseudopotential DFT')} →</Link>
           )}
         </div>
       )}
     </>}
     {target === 'shared' && <>
-      {desktop && <p role="alert">{t('This workflow runs on Your computer. Choose it below, or submit online through the Cloud connection in Settings.', 'Workflow ini berjalan di Komputer Anda. Pilih di bawah, atau kirim online melalui koneksi Cloud di Pengaturan.')} <button type="button" className="lab-button" onClick={() => change({ computeTarget: 'personal' })}>{t('Use Your computer', 'Gunakan Komputer Anda')}</button></p>}
+      {desktop ? <p role="alert">
+        {session.cloud?.research ? t('Cloud compute is unavailable in Research.', 'Komputasi cloud tidak tersedia di Research.') :
+          <Link href="/workspace?view=compute&source=cloud">{t('Open Phynite Cloud', 'Buka Phynite Cloud')} →</Link>}{' '}
+        <button type="button" className="lab-button" disabled={busy} onClick={() => change({ computeTarget: 'personal' })}>{t('Use your computer', 'Gunakan komputer Anda')}</button>
+      </p> : <>
       <UiSelect label={t('Funding', 'Pendanaan')} compact value={mode} disabled={busy} options={[
         { value: 'paid', label: t('Paid · Quanta', 'Paid · Quanta'), detail: t('Verified balance and regional capacity', 'Saldo terverifikasi dan kapasitas region') },
         { value: 'pilot', label: t('Pilot · admin grant', 'Pilot · grant admin'), detail: t('Separate operating budget', 'Budget operasional terpisah') },
@@ -342,12 +341,13 @@ export function LabComputeDestination({
         <div><dt>{t('Compute time limit per job', 'Batas waktu compute per job')}</dt><dd>{grant ? format(grant.limits.timeoutSeconds / 60) + ' min' : '—'}</dd></div>
         <div><dt>{t('Expires', 'Berlaku hingga')}</dt><dd>{grant?.expiresAtEpoch ? new Date(grant.expiresAtEpoch * 1000).toLocaleString(intlLocale) : '—'}</dd></div>
       </dl><p>{grant?.available ? t('One global slot. No Quanta charge.', 'Satu slot global. Tanpa biaya Quanta.') : t('Ask an admin for a pilot grant.', 'Minta grant pilot kepada admin.')}</p></div>}
+      </>}
     </>}
     <dl className="compute-accelerator-status"><div><dt>GPU</dt><dd>{target === 'hpc' ? t('CPU-only HPC adapter', 'Adapter HPC CPU-only') : target === 'shared' ? t('CPU-only cloud profile', 'Profil cloud CPU-only') : t('CPU-only local runtime', 'Runtime lokal CPU-only')}</dd></div><div><dt>VRAM</dt><dd>{t('Not applicable to CPU allocation', 'Tidak berlaku untuk alokasi CPU')}</dd></div></dl>
-    {run && <div className="compute-scope-actions"><p>{t('Changes apply to this run configuration.', 'Perubahan berlaku untuk konfigurasi run ini.')}</p><button type="button" className="lab-button" disabled={!account || busy || (target === 'personal' && (allocation.vcpus !== undefined || allocation.memoryMiB !== undefined) && !validPersonalAllocation(allocation, limit))} onClick={() => void persist(resolved)}>{t('Make default', 'Jadikan default')}</button></div>}
+    {run && !(desktop && target === 'shared') && <div className="compute-scope-actions"><p>{t('Changes apply to this run configuration.', 'Perubahan berlaku untuk konfigurasi run ini.')}</p><button type="button" className="lab-button" disabled={!account || busy || (target === 'personal' && (allocation.vcpus !== undefined || allocation.memoryMiB !== undefined) && !validPersonalAllocation(allocation, limit))} onClick={() => void persist(resolved)}>{t('Make default', 'Jadikan default')}</button></div>}
     {notice && <p role="status">{notice}</p>}
     {error && <p role="alert">{error}<button type="button" className="lab-button" onClick={() => void refresh().catch(() => {})}>{t('Refresh', 'Perbarui')}</button></p>}
-    {target === 'shared' && catalogError && <p role="alert">{t('Cloud prices are unavailable. Refresh before running.', 'Tarif Cloud belum tersedia. Muat ulang sebelum menjalankan.')}</p>}
+    {!desktop && target === 'shared' && catalogError && <p role="alert">{t('Cloud prices are unavailable. Refresh before running.', 'Tarif Cloud belum tersedia. Muat ulang sebelum menjalankan.')}</p>}
   </div>;
 }
 

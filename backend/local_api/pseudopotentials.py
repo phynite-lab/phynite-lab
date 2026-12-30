@@ -9,6 +9,9 @@ from typing import Any
 from backend.local_worker.install_pseudopotentials import ARCHIVES, LICENSE_SHA256, digest, install_library, library_status, metadata
 
 
+SSSP_SETUP = 'Modules → Quantum ESPRESSO → DFT pseudopotentials (/workspace?view=modules&module=qe#pseudopotentials)'
+
+
 class PseudopotentialManager:
     def __init__(self, data_dir: Path):
         self.root = Path(data_dir) / 'pseudopotentials'
@@ -111,7 +114,7 @@ def execution_pseudopotential_error(data_dir: Path, execution: dict) -> str | No
             return f'SSSP PBE {family.title()} has no pseudopotential for {label}. Choose an explicit compatible UPF for this species.'
         path = root / f'sssp-pbe-{family}' / record['filename']
         if not ready or path.parent.is_symlink() or path.is_symlink() or not path.is_file():
-            return f'Install the selected SSSP PBE {family.title()} pseudopotentials for this workspace in Settings > Compute (/local#pseudopotentials), or upload the exact UPF files. The selected physical model is unchanged.'
+            return f'Install the selected SSSP PBE {family.title()} pseudopotentials in {SSSP_SETUP}, or upload the exact UPF files. The selected physical model is unchanged.'
         if digest(path) != record['md5']:
-            return f'The selected SSSP PBE {family.title()} pseudopotential for {label} failed checksum verification. Reinstall this library in Settings > Compute (/local#pseudopotentials).'
+            return f'The selected SSSP PBE {family.title()} pseudopotential for {label} failed checksum verification. Reinstall this library in {SSSP_SETUP}.'
     return None

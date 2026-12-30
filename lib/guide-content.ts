@@ -36,7 +36,7 @@ export const guideSections: GuideSection[] = [
         'Add a structure by importing a file, building a cell, or using Materials Project. Check units, lattice vectors, species, and atom count before calculating.',
         'Inspect the real-space structure. Choose periodic directions for the physical model; add vacuum explicitly where an isolated slab, wire, or molecule needs it.',
         'Open Calculate and add a Total energy or Structural relaxation setup. Review the generated inputs, occupation policy, pseudopotentials, cutoffs, and k-point mesh.',
-        'Choose the compute destination. The npm app uses runtimes installed in Settings → Compute for Your computer; the hosted website uses a paired personal worker. Optional Phynite Cloud uses available paid Quanta or pilot grants and a supported CPU/RAM profile.',
+        'Choose the compute destination. For Your computer in the npm app, install the solver from Modules. The hosted website uses a paired personal worker. Optional Phynite Cloud uses available paid Quanta or pilot grants and a supported CPU/RAM profile.',
         'Run the setup and follow its execution log. A completed process is not automatically a converged or scientifically adequate result: inspect energy, convergence, forces, and messages.',
         'Add band structure, DOS, phonon, or transport calculations as required. Use a completed compatible relaxation as a structure source when appropriate.',
         'Choose Open in Figure Lab on a completed plottable run. Its existing figure reopens, or its numerical data creates a new figure automatically.',
@@ -76,7 +76,16 @@ export const guideSections: GuideSection[] = [
         ['Materials Project', 'Inspect source identity, composition, cell convention, and the suitability of the database structure for your question.'],
       ] } },
       { title: 'Import a file', steps: ['Select the destination project.', 'Use Add structure / Import, or drop one supported structure file into the workspace.', 'Inspect the structure record, formula, number of atoms, and cell.', 'Rotate and repeat the cell visually to find misplaced atoms or unexpected neighbors.', 'Resolve parser warnings or partial occupancies before using the model for an ordered QE calculation.'] },
-      { title: 'Search a crystal database', paragraphs: ['Open or add a Crystal structure module, then choose Crystal database inside its editor to search public structure records. Crystallography Open Database (COD) works without an API key. In the local app, Materials Project uses your API key from Settings → Compute → Materials Project. Search uses the provider shown in the browser, and a provider failure stays visible.', 'Save the key in Settings → Compute → Materials Project and test the connection. Manual searches use it immediately. The native service uses the OS credential store when available; a Session only label means the key must be entered again after restarting. Keep the key out of browser storage, project exports, logs, and chat. Select and import the intended record, then inspect its formula, lattice, atom count, occupancies, and source identity. Database structures are starting models, not proof that a phase, magnetic state, or calculation setup is appropriate. Unreported numerical properties remain unavailable.'], steps: ['Open the destination Crystal structure module and choose Crystal database from its editor toolbar.', 'Choose the database and enter a chemical formula, element list, material name, or supported source ID.', 'Review the results and import one selected structure into that module. The Canvas connections and module identity remain in place.', 'Read the imported source identity and checksum. Check the geometry and pseudopotentials before connecting the structure to a calculation.'], note: 'Database access needs an internet connection. Materials Project credentials stay server-side and outside project exports and Cloud Sync. An optional MP_API_KEY environment value is used only when no Settings key is saved. Never paste an API key into chat or include it in a project export. If a real key was exposed, revoke it and create a replacement.', links: [{ label: 'Crystallography Open Database', href: 'https://www.crystallography.net/cod/' }, { label: 'Materials Project documentation', href: 'https://docs.materialsproject.org/' }] },
+      { title: 'Search Materials Project', paragraphs: [
+        'Materials Project is the only external crystal database offered in the local app. Local file import and cell editing work without a database key.',
+        'Open Materials → Materials Project to save, test, replace or remove your API key. Searches use it immediately. The native service uses the OS credential store when available. If you see Session only, enter the key again after restarting.',
+      ], steps: [
+        'Select the destination project and choose Search Materials Project.',
+        'Enter a formula, a list of elements or a Materials Project ID. Open a record to inspect its structure and cell convention.',
+        'Check the formula, lattice, atom count, occupancies and source. Record the source ID, SHA-256 and any cell transformations.',
+        'Choose the record and select Import. Review the geometry and pseudopotentials before using the structure on Canvas. A database record alone cannot establish the appropriate phase, magnetic state or calculation settings.',
+      ], note: 'Search requires internet access. The key stays server-side, outside project exports and Cloud Sync. The native service uses MP_API_KEY only when there is no saved key. Keep keys out of browser storage, chat and logs. Revoke exposed keys and replace them.',
+      links: [{ label: 'Open Materials Project', href: '/workspace?view=materials&tab=materials-project' }, { label: 'Materials Project documentation', href: 'https://docs.materialsproject.org/' }] },
       { title: 'Fractional and Cartesian coordinates', paragraphs: ['Fractional coordinates locate an atom by a combination of the cell vectors: r = f1 a + f2 b + f3 c. Cartesian coordinates specify x, y, and z in a length unit. A value of 0.5 in a fractional field is half a lattice vector, not half an angstrom.', 'For tilted cells, cell length and perpendicular vacuum thickness are different. Check the full cell geometry instead of assuming the c vector points along the Cartesian z axis.'], note: 'Neighbor lines are distance-based coordination guides, not calculated chemical bond orders. Their cutoff and display cap can hide or include neighbors without changing the scientific structure.' },
     ],
   },
@@ -286,7 +295,7 @@ export const guideSections: GuideSection[] = [
             ],
             [
               "Compute",
-              "Native runtime installation and local CPU/RAM/concurrency; hosted worker and compute defaults on the website."
+              "Local CPU, RAM, parallel jobs and HPC cluster profiles. The hosted website manages worker and compute defaults."
             ],
             [
               "Account",
@@ -306,7 +315,7 @@ export const guideSections: GuideSection[] = [
       {
         "title": "Navigate without duplicate menus",
         "paragraphs": [
-          "Settings has one category sidebar and search. On mobile, open the navigation drawer and use Escape, the close control, or backdrop to dismiss it. The account menu supports keyboard navigation. Legacy Local runtime & cloud bookmarks redirect to the appropriate category instead of opening another settings shell.",
+          "Settings has one category sidebar and search. On mobile, open the navigation drawer and press Escape or tap the backdrop to dismiss it. The account menu supports keyboard navigation. Legacy Local runtime & cloud bookmarks redirect to the appropriate category instead of opening another settings shell.",
           "An unsigned local workspace shows settings and connection actions, without a fabricated user profile. Once a Phynite account is connected, Profile opens a dedicated profile page with an Edit profile action."
         ]
       },
@@ -334,7 +343,8 @@ export const guideSections: GuideSection[] = [
       {
         "title": "Configure compute where it runs",
         "paragraphs": [
-          "In the local npm app, Compute includes platform/capability detection, scientific-runtime installation, isolation status, CPU/RAM/parallel-job defaults, and the Materials Project API key connection. Save, test, replace, or remove the database key here; searches use it immediately without a restart. Install the runtime before running. New defaults affect future jobs; workspace overrides apply only to the selected run. Native local compute needs neither Docker nor a cloud-paired worker.",
+          "In the local npm app, Settings → Compute sets CPU, RAM and parallel job limits for new jobs and manages HPC cluster profiles. Install solvers from Modules and check Modules → Runtimes before starting a job. Native local compute works without Docker or a paired cloud worker.",
+          "Manage the API key under Materials → Materials Project. For remote compute, open Compute → Phynite Cloud in the workspace and review availability, job inputs and costs before submission.",
           "On the hosted website, Compute retains account defaults for each workload, supported Cloud profiles and estimates, and personal-worker pairing. Save defaults is explicit; Cancel restores saved values. MD stays on personal compute until its Cloud service is available. More cores are not necessarily faster; compare short controlled runs."
         ]
       },
@@ -429,12 +439,12 @@ export const guideSections: GuideSection[] = [
     intro: 'Start with the exact state and the most recent message. Repeatedly rerunning a failing input often wastes time without fixing its cause.',
     blocks: [
       { title: 'Local npm run diagnosis', table: { headings: ['Stage', 'What it means', 'Where to look'], rows: [
-        ['Before solver start', 'Setup, runtime, potential, input validation, isolation, or worker readiness rejected the job. No solver output exists.', 'Run review, Settings → Compute, phynite-lab doctor, and the selected data directory logs.'],
+        ['Before solver start', 'Setup, runtime, potential, input validation, isolation, or worker readiness rejected the job. No solver output exists.', 'Run review, Modules → Runtimes, Settings → Compute, phynite-lab doctor, and the selected data directory logs.'],
         ['Queued', 'The job is waiting for a dependency or available local worker.', 'Job status, dependency record, worker status, and notification history.'],
         ['After solver start', 'The solver or analysis process returned an error or was interrupted.', 'Execution log, first meaningful solver error, saved input, provenance, and retained artifacts.'],
         ['Persistence/upload', 'The calculation may have finished but saving or transfer failed.', 'Result state, checksum/provenance, storage inventory, network, and Cloud transfer status.'],
       ] }, paragraphs: ['A Completed status means the process and required persistence steps finished; it does not establish convergence or scientific validity. Preserve the exact input and failed log before retrying. A new attempt should use an explicit, reviewed change.'] },
-      { title: 'Launcher recovery sequence', steps: ['Run phynite-lab status with the same --data-dir used to start the app.', 'Run phynite-lab doctor and record the displayed distribution, port, runtime, and data-path diagnostics.', 'Read the latest service and worker log in the selected data directory.', 'If the instance is healthy, open the printed loopback origin rather than starting another workspace.', 'If an update or runtime activation failed, keep the previous active runtime, fix the reported cause, and retry from Settings → Compute.', 'After a restart, inspect interrupted jobs; local jobs are not automatically rerun.'] },
+      { title: 'Launcher recovery sequence', steps: ['Run phynite-lab status with the same --data-dir used to start the app.', 'Run phynite-lab doctor and record the displayed distribution, port, runtime, and data-path diagnostics.', 'Read the latest service and worker log in the selected data directory.', 'If the instance is healthy, open the printed loopback origin rather than starting another workspace.', 'If an update or runtime activation failed, keep the previous active runtime, fix the reported cause, and retry from the relevant page in Modules.', 'After a restart, inspect interrupted jobs; local jobs are not automatically rerun.'] },
       { title: 'Common problems', table: { headings: ['Problem', 'What to do'], rows: [
         ['Figure opens empty', 'Check that the project has completed plottable data. Open a specific run, retry source loading, or import an original numerical file.'],
         ['Band + DOS is not verified', 'Check geometry/electronic source identity and energy metadata. Do not force unrelated calculations into a verified pair.'],

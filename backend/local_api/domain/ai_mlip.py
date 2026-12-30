@@ -24,7 +24,7 @@ class MlipJobs:
 
     def prepare(self, owner, conversation, data):
         if not self.runtime or not self.runtime.status()['ready']:
-            fail(422, 'Install and qualify the separate MLIP runtime in Settings → Compute before proposing a run.', 'MLIP_NOT_QUALIFIED')
+            fail(422, 'Install and qualify the separate MLIP runtime in Modules → Quantum ESPRESSO → MACE before proposing a run.', 'MLIP_NOT_QUALIFIED')
         project = self.ai.scope(owner, conversation['projectKey'])
         if not project or project['kind'] != 'canvas': fail(422, 'MLIP requires a saved Canvas project.', 'MLIP_PROJECT_REQUIRED')
         item = self.ai.row(owner, 'STRUCTURE', data.get('structureId'))

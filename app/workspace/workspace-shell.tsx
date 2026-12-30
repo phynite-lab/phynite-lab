@@ -204,7 +204,7 @@ export function WorkspaceShell() {
   };
   if (!ready || !session) return <WorkspaceLoading label={t('Opening workspace…', 'Membuka workspace…')} />;
   return <main className="v6-projects" id="studio-content">
-    <WorkspaceResources open={resourcesOpen} onOpen={() => setResourcesOpen(true)} onClose={() => setResourcesOpen(false)} owner={session.user.id} workload="qe" scope="workspace" jobs={[]} />
+    <WorkspaceResources open={resourcesOpen} onOpen={() => setResourcesOpen(true)} onClose={() => setResourcesOpen(false)} owner={session.user.id} scope="workspace" jobs={[]} />
     <WorkspaceHome owner={session.user.id} projects={allProjectRows} canCreate={cloud.status === 'synced'} onCreate={openCreate}
       onEdit={openEdit} onFiles={openProjectFiles} onDuplicate={duplicateProject} onTrash={() => { setProjectActionError(''); trashDialog.current?.showModal(); }}
       onDelete={project => project.remoteId ? openRemoteDelete(project) : project.local && openDelete(project.local)}

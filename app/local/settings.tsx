@@ -1,27 +1,19 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { OpenResearch, ResearchMonitor } from './research-monitor';
 import { CloudSync, GoogleConnection, type Connection, type Project, type SyncInventory } from './cloud-connection';
 import { useSession } from '../use-session';
 import { notifySessionChange, subscribeToSession } from '../auth-client';
 import { useSettingsAnchor } from '../use-settings-anchor';
 import { useLocale } from '../locale-provider';
-import { useUnsavedSettings } from '../use-unsaved-settings';
 import { SettingsRow, SettingsSection } from '@/components/SettingsPage';
 import { UiSelect } from '@/components/UiSelect';
-import { MlipSetup } from '@/components/MlipSetup';
-import { LocalPseudopotentials } from '@/components/LocalPseudopotentials';
 import { computeCapacityChoices, computeCapacityLabel, type ComputeCatalog, type ComputeProfile } from '@/lib/compute-selection';
 import { localRequest } from '@/lib/local-api';
-import { runtimeProgressDisplay, type RuntimeInstallProgress } from '@/lib/runtime-progress';
 import './settings.css';
 
-type RuntimeState = {
-  runtime: { platform?: string; error?: string; installed: Record<string, { version?: string }>; availableComponents?: string[]; downloadAvailable: boolean; requirements?: Record<string, { downloadBytes?: number; maxInstalledBytes?: number; compatible?: boolean; reason?: string }>; executables?: Record<string, string>; isolation?: { available: boolean; reason?: string }; progress?: RuntimeInstallProgress };
-  capabilities?: { solver?: string[] };
-  resources: { vcpus: number; memoryMiB: number; maxParallelJobs: number; cpuCapacity?: number; memoryCapacityMiB?: number; memoryEnforcement?: string } | null;
-};
 type CloudPreview = { executionId: string; localProjectId: string; inputSha256: string; inputBytes: number; inputs: { structure: string; calculationType: string; inputFiles: string[]; dependencies?: Array<{ filename: string; sha256: string; sizeBytes: number }> }; retention: { inputs: string; results: string }; transferScope?: string };
 type CloudMode = 'paid' | 'pilot';
 type CloudCatalog = { catalog: ComputeCatalog; paid?: { available: boolean; status: string }; pilot?: { available: boolean; status: string; limits?: { vcpus: number; memoryMiB: number; timeoutSeconds: number }; remainingJobs?: number; reason?: string } | null; pilotError?: string };
@@ -54,10 +46,8 @@ function validCloudQuote(quote: CloudQuote): boolean {
   return !!quote && /^[a-f0-9]{32}$/.test(quote.id) && (quote.cloudMode === 'paid' || quote.cloudMode === 'pilot') && validCloudProfile(quote.profile) && Number.isSafeInteger(quote.estimatedMicros) && quote.estimatedMicros >= 0 && Number.isSafeInteger(quote.expiresAtEpoch) && quote.expiresAtEpoch > 0 && (quote.estimatedSeconds === undefined || Number.isSafeInteger(quote.estimatedSeconds) && quote.estimatedSeconds > 0) && (quote.profile.timeoutSeconds === undefined || Number.isSafeInteger(quote.profile.timeoutSeconds) && quote.profile.timeoutSeconds > 0);
 }
 
-export function LocalSettings({ section }: { section: 'compute' | 'account' | 'storage' }) {
+export function LocalSettings({ section }: { section: 'cloud-compute' | 'account' | 'storage' }) {
   const { session } = useSession(); const { t, intlLocale } = useLocale();
-  const [runtime, setRuntime] = useState<RuntimeState | null>(null);
-  const [resources, setResources] = useState<RuntimeState['resources']>(null);
   const [connection, setConnection] = useState<Connection>({});
   const [projects, setProjects] = useState<Project[]>([]);
   const [sync, setSync] = useState<SyncInventory | null>(null);
@@ -72,14 +62,9 @@ export function LocalSettings({ section }: { section: 'compute' | 'account' | 's
   const [quoteNow, setQuoteNow] = useState(0);
   const cloudAccount = useRef(''); const cloudRefresh = useRef(0); const projectChoice = useRef('');
   const [busy, setBusy] = useState(false); const [message, setMessage] = useState(''); const [error, setError] = useState('');
-  const resourceDirty = section === 'compute' && Boolean(resources && runtime?.resources && (resources.vcpus !== runtime.resources.vcpus || resources.memoryMiB !== runtime.resources.memoryMiB || resources.maxParallelJobs !== runtime.resources.maxParallelJobs));
-  useUnsavedSettings(resourceDirty);
-  const progressDisplay = runtime?.runtime.progress ? runtimeProgressDisplay(runtime.runtime.progress) : null;
-  const installing = Boolean(runtime?.runtime.progress?.state && !['idle', 'complete', 'failed'].includes(runtime.runtime.progress.state));
   useSettingsAnchor(Boolean(session));
   const refresh = useCallback(async () => {
     const request = ++cloudRefresh.current;
-    if (section === 'compute') { const next = await localRequest<RuntimeState>('runtime'); setRuntime(next); setResources(previous => previous ?? (next.resources ? { vcpus: next.resources.vcpus, memoryMiB: next.resources.memoryMiB, maxParallelJobs: next.resources.maxParallelJobs } : null)); }
     const optional = await Promise.allSettled([section === 'storage' ? Promise.resolve({} as Connection) : localRequest<Connection>('cloud'), fetch('/api/phynite/v1/projects').then(async response => {
       if (!response.ok) throw new Error('Could not read local projects.');
       return await response.json() as { projects: Project[] };
@@ -96,7 +81,7 @@ export function LocalSettings({ section }: { section: 'compute' | 'account' | 's
       }
       setConnection(connection);
       if (cloudAccess(connection)) {
-        const connected = await Promise.allSettled([section === 'account' ? localRequest<SyncInventory>('sync') : Promise.resolve(null), section === 'compute' ? localRequest<CloudCatalog>('cloud/compute/catalog').then(validateCloudCatalog) : Promise.reject(new Error('Not requested')), section === 'compute' ? localRequest<{ executions: CloudExecution[] }>('cloud/compute') : Promise.resolve({ executions: [] })]);
+        const connected = await Promise.allSettled([section === 'account' ? localRequest<SyncInventory>('sync') : Promise.resolve(null), section === 'cloud-compute' ? localRequest<CloudCatalog>('cloud/compute/catalog').then(validateCloudCatalog) : Promise.reject(new Error('Not requested')), section === 'cloud-compute' ? localRequest<{ executions: CloudExecution[] }>('cloud/compute') : Promise.resolve({ executions: [] })]);
         if (request !== cloudRefresh.current || cloudAccount.current !== account) return;
         if (connected[0].status === 'fulfilled') setSync(connected[0].value);
         else setError(connected[0].reason instanceof Error ? connected[0].reason.message : 'Could not read sync settings.');
@@ -113,26 +98,22 @@ export function LocalSettings({ section }: { section: 'compute' | 'account' | 's
   useEffect(() => {
     let mounted = true;
     queueMicrotask(() => { if (mounted) void refresh().catch(reason => { if (mounted) setError(reason instanceof Error ? reason.message : String(reason)); }); });
+    if (section !== 'account' || !hasAccess) return () => { mounted = false; };
     let polling = false;
     const timer = window.setInterval(async () => {
       if (polling) return;
       polling = true;
       try {
-        if (section === 'compute') {
-          const next = await localRequest<RuntimeState>('runtime');
-          if (mounted) setRuntime(next);
-        } else if (section === 'account' && hasAccess) {
-          const next = await localRequest<SyncInventory>('sync');
-          if (mounted && next.accountId === cloudAccount.current) setSync(next);
-          else if (mounted) await refresh();
-        }
+        const next = await localRequest<SyncInventory>('sync');
+        if (mounted && next.accountId === cloudAccount.current) setSync(next);
+        else if (mounted) await refresh();
       } catch { if (mounted && section === 'account') await refresh().catch(() => {}); }
       finally { polling = false; }
     }, 3000);
     return () => { mounted = false; window.clearInterval(timer); };
   }, [refresh, hasAccess, section]);
   useEffect(() => {
-    if (!hasAccess || section !== 'compute') return;
+    if (!hasAccess || section !== 'cloud-compute') return;
     const account = cloudIdentity(connection); let mounted = true;
     const timer = window.setInterval(() => {
       void localRequest<{ executions: CloudExecution[] }>('cloud/compute').then(value => {
@@ -148,7 +129,7 @@ export function LocalSettings({ section }: { section: 'compute' | 'account' | 's
   }, [cloudPrepared]);
   const act = async (path: string, method = 'POST', body?: unknown) => {
     setBusy(true); setError(''); setMessage('');
-    try { const result = await localRequest<{ resources?: RuntimeState['resources'] }>(path, method, body); if (path === 'resources' && result.resources) setResources({ vcpus: result.resources.vcpus, memoryMiB: result.resources.memoryMiB, maxParallelJobs: result.resources.maxParallelJobs }); if (path === 'cloud/logout' || path === 'cloud/google/access') notifySessionChange(); await refresh(); if (path !== 'cloud/google/access') setMessage(path === 'runtime/install' ? t('Installation started. Follow its progress below.', 'Pemasangan dimulai. Ikuti progresnya di bawah.') : t('Changes saved on this computer.', 'Perubahan disimpan di komputer ini.')); }
+    try { await localRequest(path, method, body); if (path === 'cloud/logout' || path === 'cloud/google/access') notifySessionChange(); await refresh(); if (path !== 'cloud/google/access') setMessage(t('Changes saved on this computer.', 'Perubahan disimpan di komputer ini.')); }
     catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); if (path === 'cloud/google/access') notifySessionChange(); }
     finally { setBusy(false); }
   };
@@ -242,28 +223,6 @@ export function LocalSettings({ section }: { section: 'compute' | 'account' | 's
   if (!session) return null;
   return <>
     {error && <p className="local-settings-error" role="alert">{error}</p>}{message && <p role="status">{message}</p>}
-    {section === 'compute' && <>
-    <SettingsSection id="your-computer" title={t('Scientific runtime', 'Runtime ilmiah')} description={runtime?.runtime.platform ?? t('Reading this computer…', 'Memeriksa komputer…')}>
-      {runtime?.capabilities?.solver && <p className="settings-group-content">{t('Worker ready for', 'Worker siap untuk')}: {runtime.capabilities.solver.length ? runtime.capabilities.solver.join(', ') : t('No solvers ready yet', 'Belum ada solver siap')}</p>}
-      {(['dft', 'md'] as const).map(component => { const requirement = runtime?.runtime.requirements?.[component], installed = runtime?.runtime.installed?.[component]; return <SettingsRow key={component} title={{ dft: 'Quantum ESPRESSO', md: 'LAMMPS + OVITO analysis' }[component]} description={<>{installed ? `${t('Installed', 'Terpasang')}${installed.version ? ` · ${installed.version}` : ''}` : t('Install the verified runtime, or use an installed solver.', 'Pasang runtime terverifikasi, atau gunakan solver yang sudah terpasang.')}{requirement?.reason && <span className="settings-runtime-detail">{requirement.reason}</span>}{requirement?.downloadBytes !== undefined && <span className="settings-runtime-detail">{t('Download', 'Unduhan')}: {(requirement.downloadBytes / 1024 ** 3).toLocaleString(intlLocale, { maximumFractionDigits: 2 })} GiB{requirement.maxInstalledBytes ? ` · ${t('Disk budget', 'Anggaran disk')}: ${(requirement.maxInstalledBytes / 1024 ** 3).toLocaleString(intlLocale, { maximumFractionDigits: 2 })} GiB` : ''}</span>}</>}><button className="lab-button" disabled={busy || installing || !runtime?.runtime.availableComponents?.includes(component)} onClick={() => void act('runtime/install', 'POST', { component })}>{installed ? t('Reinstall runtime', 'Pasang ulang runtime') : t('Install runtime', 'Pasang runtime')}</button></SettingsRow>; })}
-      {runtime?.runtime.error && <p className="settings-group-content" role="alert">{runtime.runtime.error}</p>}
-      {runtime && !runtime.runtime.downloadAvailable && !Object.keys(runtime.runtime.requirements ?? {}).length && !runtime.runtime.error && <p className="settings-group-content">{t('This build does not include a runtime catalog for this platform. Installed compatible solvers can still be detected.', 'Build ini belum menyertakan katalog runtime untuk platform ini. Solver kompatibel yang terpasang tetap dapat dideteksi.')}</p>}
-      <SettingsRow title={t('Manual LAMMPS isolation', 'Isolasi LAMMPS manual')} description={runtime?.runtime.isolation?.reason}><span>{runtime?.runtime.isolation?.available ? t('Verified', 'Terverifikasi') : t('Not available', 'Belum tersedia')}</span></SettingsRow>
-      {runtime?.runtime.progress && <p className="settings-group-content" role={runtime.runtime.progress.error ? 'alert' : 'status'} aria-live="polite">{runtime.runtime.progress.component ? `${runtime.runtime.progress.component} · ` : ''}{progressDisplay?.stage === 'unpacking' ? t('Unpacking and installing packages. This can take several minutes on slower disks.', 'Mengekstrak dan memasang paket. Proses ini dapat memerlukan beberapa menit pada disk yang lebih lambat.') : runtime.runtime.progress.state}{progressDisplay?.downloadPercent !== undefined ? ` · ${t('Download', 'Unduhan')} ${progressDisplay.downloadPercent}%` : ''}{runtime.runtime.progress.error ? ` · ${runtime.runtime.progress.error}` : ''}</p>}
-    </SettingsSection>
-    <SettingsSection id="mlip" title="MLIP · MACE" description={t('Separate local model runtime for screening with reviewed budgets.', 'Runtime model lokal terpisah untuk screening dengan budget yang ditinjau.')}><MlipSetup /></SettingsSection>
-    <SettingsSection id="pseudopotentials" title={t('DFT pseudopotentials', 'Pseudopotential DFT')} description={t('Verified UPF libraries staged for local and HPC Quantum ESPRESSO runs.', 'Pustaka UPF terverifikasi yang disiapkan untuk eksekusi Quantum ESPRESSO lokal maupun HPC.')}><LocalPseudopotentials /></SettingsSection>
-    <SettingsSection id="compute-defaults" title={t('Compute budget', 'Anggaran komputasi')} description={t('Defaults apply to new jobs. Memory is monitored across each process tree.', 'Default berlaku untuk job baru. Memori dipantau pada seluruh proses job.')}>
-      {runtime?.resources && <p className="settings-group-content">{runtime.resources.cpuCapacity !== undefined ? `${t('Detected', 'Terdeteksi')}: ${runtime.resources.cpuCapacity.toLocaleString(intlLocale)} ${t('logical cores', 'core logis')}` : ''}{runtime.resources.memoryCapacityMiB !== undefined ? ` · ${(runtime.resources.memoryCapacityMiB / 1024).toLocaleString(intlLocale, { maximumFractionDigits: 2 })} GiB RAM` : ''}</p>}
-      {runtime?.resources?.memoryEnforcement && <p className="settings-group-content">{t('Memory enforcement', 'Pengawasan memori')}: {runtime.resources.memoryEnforcement}. {t('Phynite observes process-tree RSS and stops jobs that exceed the budget. This watchdog is not an operating-system hard memory limit.', 'Phynite memantau RSS seluruh proses job dan menghentikan job yang melewati anggaran. Pemantauan ini bukan batas memori keras dari sistem operasi.')}</p>}
-      {resources && <form className="local-settings-form" data-settings-dirty={resourceDirty || undefined} onSubmit={event => { event.preventDefault(); void act('resources', 'PUT', { vcpus: resources.vcpus, memoryMiB: resources.memoryMiB, maxParallelJobs: resources.maxParallelJobs }); }}>
-        <label>CPU<input type="number" min={1} max={runtime?.resources?.cpuCapacity} step={1} required value={resources.vcpus} onChange={event => setResources({ ...resources, vcpus: Number(event.target.value) })} /></label>
-        <label>{t('RAM (MiB)', 'RAM (MiB)')}<input type="number" min={Math.min(1024, runtime?.resources?.memoryCapacityMiB ?? 1024)} max={runtime?.resources?.memoryCapacityMiB} step={1} required value={resources.memoryMiB} onChange={event => setResources({ ...resources, memoryMiB: Number(event.target.value) })} /></label>
-        <label>{t('Parallel jobs', 'Job paralel')}<input type="number" min={1} max={runtime?.resources?.cpuCapacity} step={1} required value={resources.maxParallelJobs} onChange={event => setResources({ ...resources, maxParallelJobs: Number(event.target.value) })} /></label>
-        <button className="lab-button lab-button-primary" disabled={busy}>{t('Save budget', 'Simpan anggaran')}</button>
-      </form>}
-    </SettingsSection>
-    </>}
     {section === 'storage' && <SettingsSection id="storage" title={t('Project archives', 'Arsip project')} description={t('Export inputs, configurations, available results and checksums. Import creates a separate copy on this computer.', 'Ekspor input, konfigurasi, hasil yang tersedia dan checksum. Impor membuat salinan terpisah di komputer ini.')}>
       <div className="local-settings-form"><label>{t('Import a .phynite archive', 'Impor arsip .phynite')}<input type="file" accept=".phynite,.zip" disabled={busy} onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) void importProject(file); }} /></label></div>
       {!projects.length && <p className="settings-group-content">{t('No projects yet. Create a project or import an archive to get started.', 'Belum ada project. Buat project atau impor arsip untuk memulai.')}</p>}
@@ -285,9 +244,9 @@ export function LocalSettings({ section }: { section: 'compute' | 'account' | 's
         {hasAccess && connection.accountId && sync?.accountId === connection.accountId && <CloudSync key={connection.accountId} accountId={connection.accountId} account={connection.account ?? connection.accountId} projects={projects} sync={sync} busy={busy} act={act} refresh={refresh} />}
       </> : connection.research === undefined && connection.configured === undefined ? null : connection.research === false ? <OpenResearch /> : <GoogleConnection configured={connection.configured === true} reconnect={connection.reconnectRequired} />}
     </SettingsSection>}
-    {section === 'compute' && <SettingsSection id="cloud-compute" title={t('Run on cloud', 'Jalankan di cloud')} description={t('Review a saved DFT calculation and its required inputs before uploading. Cloud compute does not enable project sync. MD runs on your computer.', 'Tinjau kalkulasi DFT tersimpan dan input yang diperlukan sebelum mengunggah. Komputasi cloud tidak mengaktifkan sync project. MD berjalan di komputer Anda.')}>
+    {section === 'cloud-compute' && <SettingsSection id="cloud-compute" title={t('Run on cloud', 'Jalankan di cloud')} description={t('Review a saved DFT calculation and its required inputs before uploading. Cloud compute does not enable project sync. MD runs on your computer.', 'Tinjau kalkulasi DFT tersimpan dan input yang diperlukan sebelum mengunggah. Komputasi cloud tidak mengaktifkan sync project. MD berjalan di komputer Anda.')}>
       {connection.authenticated && !hasAccess && <p className="settings-group-content">{t('Cloud compute requires pilot access. Local compute remains available.', 'Komputasi cloud memerlukan akses pilot. Komputasi lokal tetap tersedia.')}</p>}
-      {!connection.authenticated && <p className="settings-group-content">{t('Connect your Phynite Cloud account in Settings → Account to use online compute.', 'Hubungkan akun Phynite Cloud di Pengaturan → Akun untuk menggunakan compute online.')}</p>}
+      {!connection.authenticated && <div className="settings-group-content"><Link className="v6-button" href="/account/account#cloud">{t('Connect Phynite Cloud', 'Hubungkan Phynite Cloud')} →</Link></div>}
       {hasAccess && <>
         <SettingsRow title={t('Cloud compute catalog', 'Katalog komputasi cloud')} description={cloudCatalog ? `${cloudCatalog.catalog.region} · ${t('Updated', 'Diperbarui')} ${new Date(cloudCatalog.catalog.updatedAt).toLocaleString(intlLocale)}` : t('Choose resources only after the cloud service returns its current catalog.', 'Pilih resource setelah layanan cloud memberikan katalog terkini.')}><button className="lab-button" disabled={busy} onClick={() => void refreshSettings()}>{t('Refresh catalog and history', 'Perbarui katalog dan riwayat')}</button></SettingsRow>
         {cloudCatalogError && <p className="local-settings-error" role="alert">{cloudCatalogError}</p>}

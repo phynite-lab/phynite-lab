@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { legacyAccountDestination, searchSettingsSections, searchSettingsControls, settingsSections } from '../app/account-navigation.ts';
+import { localSetupDestination, legacyAccountDestination, searchSettingsSections, searchSettingsControls, settingsSections } from '../app/account-navigation.ts';
 import { displayDuration, displayQuanta, measuredComputeSeconds, recordedCpuSeconds, recordedRunSeconds } from '../lib/usage-display.ts';
 
 test('settings search finds researcher tasks in either language and requires each term', () => {
@@ -30,20 +30,19 @@ test('local settings search links directly to external agents and preserves lega
   assert.deepEqual(legacyAccountDestination('ai-providers'), { pathname: '/account/privacy', hash: '#external-skills' });
 });
 
-test('Materials Project key is discoverable in local settings in either language', () => {
-  for (const query of ['Materials Project', 'API key', 'kunci database']) {
-    const results = searchSettingsControls(query, 'local');
-    assert.ok(results.some(item => item.href === '/account/compute#materials-project'), query);
+test('local hardware settings contain no module installers or database credentials', () => {
+  for (const query of ['Materials Project', 'API key', 'kunci database', 'sssp', 'pustaka', 'mlip', 'lammps', 'ovito', 'pseudopotential', 'worker connection']) {
+    assert.deepEqual(searchSettingsControls(query, 'local'), [], query);
   }
-  assert.equal(searchSettingsControls('Materials Project', 'hosted').length, 0);
-});
-
-test('DFT pseudopotentials is discoverable in local settings in either language', () => {
-  for (const query of ['pseudopotential', 'sssp', 'pustaka']) {
-    const results = searchSettingsControls(query, 'local');
-    assert.ok(results.some(item => item.href === '/account/compute#pseudopotentials'), query);
+  for (const query of ['ram', 'parallel jobs', 'memori']) {
+    assert.deepEqual(searchSettingsControls(query, 'local').map(item => item.href), ['/account/compute#compute-defaults']);
   }
-  assert.equal(searchSettingsControls('sssp', 'hosted').length, 0);
+  assert.equal(localSetupDestination('#materials-project'), '/workspace?view=materials&tab=materials-project');
+  assert.equal(localSetupDestination('#pseudopotentials'), '/workspace?view=modules&module=qe#pseudopotentials');
+  assert.equal(localSetupDestination('#mlip'), '/workspace?view=modules&module=qe#mlip');
+  assert.equal(localSetupDestination('#runtime'), '/workspace?view=modules&tab=runtimes');
+  assert.equal(localSetupDestination('#cloud-compute'), '/workspace?view=compute&source=cloud');
+  assert.equal(localSetupDestination('#hpc-clusters'), null);
 });
 
 test('run and solver time remain distinct and incomplete history is unavailable', () => {

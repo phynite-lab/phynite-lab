@@ -1,15 +1,16 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import Link from 'next/link';
 import { ArrowRight, Box, ChevronRight, CircleAlert, Cpu, FlaskConical, GitBranch, Info, Layers3, MoveUpRight, Play, Plus, SlidersHorizontal } from 'lucide-react';
 import { useLocale } from '@/app/locale-provider';
 import { UiSelect } from './UiSelect';
 import { createParameterStudy, parameterDefinition, previewParameterStudy, studyParameters, studyRange, studyTemplates, studyValues, type ParameterStudy, type StudyParameter, type StudyProvenance } from '@/lib/workflow-parameter-study';
-import type { ProjectWorkflow, WorkflowAttempt } from '@/lib/project-workflow';
+import type { ProjectWorkflow, WorkflowAttempt, WorkflowKind } from '@/lib/project-workflow';
 import '@/app/parameter-study.css';
 
-export function ParameterStudyWorkspace({ graph, attempts, disabled, onApply, onOpen, onRun, onCanvas, onShowCases }: {
-  graph: ProjectWorkflow; attempts: WorkflowAttempt[]; disabled: boolean;
+export function ParameterStudyWorkspace({ graph, attempts, availableKinds, disabled, onApply, onOpen, onRun, onCanvas, onShowCases }: {
+  graph: ProjectWorkflow; attempts: WorkflowAttempt[]; availableKinds: ReadonlySet<WorkflowKind>; disabled: boolean;
   onApply: (result: Awaited<ReturnType<typeof createParameterStudy>>) => boolean;
   onShowCases: (nodeIds: string[]) => void; onOpen: (nodeId: string) => void; onRun: (targets: string[]) => void; onCanvas: () => void;
 }) {
@@ -22,6 +23,8 @@ export function ParameterStudyWorkspace({ graph, attempts, disabled, onApply, on
   const selectedTemplate = templates.find(node => node.id === templateId) ?? templates[0];
   const source = graph.nodes.find(node => graph.edges.some(edge => edge.target === selectedTemplate?.id && edge.source === node.id && ['structure', 'extract-frame'].includes(node.kind)));
   const analyses = graph.nodes.filter(node => ['bands', 'dos', 'phonon', 'btp2'].includes(node.kind) && graph.edges.some(edge => edge.source === selectedTemplate?.id && edge.target === node.id));
+  // Never create a partial study by dropping a connected analysis.
+  const modulesReady = availableKinds.has('scf') && analyses.every(node => availableKinds.has(node.kind));
   const definition = parameterDefinition(parameter);
   const preview = useMemo(() => {
     try {
@@ -41,7 +44,7 @@ export function ParameterStudyWorkspace({ graph, attempts, disabled, onApply, on
   const currentNodes = studyNodes.filter(item => item.provenance.studyId === currentId);
   const caseIndices = [...new Set(currentNodes.map(item => item.provenance.caseIndex))].sort((a, b) => a - b);
   const apply = async () => {
-    if (!preview.study) return;
+    if (!modulesReady || disabled || working || !preview.study) return;
     setWorking(true); setError('');
     try {
       const result = await createParameterStudy(graph, preview.study, { x: Math.max(0, ...graph.nodes.map(node => node.position.x)) + 360, y: Math.min(80, ...graph.nodes.map(node => node.position.y)) });
@@ -61,6 +64,9 @@ export function ParameterStudyWorkspace({ graph, attempts, disabled, onApply, on
       <button className="study-secondary" onClick={onCanvas}>{t('Open Canvas', 'Buka Kanvas')}<ArrowRight size={15} aria-hidden="true" /></button>
     </header>
 
+    {!modulesReady && <p className="study-validation" role="status">
+      {t('Enable Quantum ESPRESSO and all connected analysis modules to create a study.', 'Aktifkan Quantum ESPRESSO dan semua modul analisis yang terhubung untuk membuat studi.')} <Link href="/workspace?view=modules">{t('Manage modules', 'Kelola modul')} →</Link>
+    </p>}
     {!templates.length ? <>
       <section className="study-empty">
         <div className="study-empty-overview">
@@ -131,7 +137,7 @@ export function ParameterStudyWorkspace({ graph, attempts, disabled, onApply, on
         <footer className="study-preview-footer">
           <p><GitBranch size={15} aria-hidden="true" />{t('Independent cases. Your template stays unchanged.', 'Kasus independen. Template Anda tetap sama.')}</p>
           {error && <p className="study-validation" role="alert">{error}</p>}
-          <button className="study-primary study-create" disabled={disabled || working || !preview.study} onClick={() => void apply()}><Plus size={16} aria-hidden="true" />{working ? t('Preparing…', 'Menyiapkan…') : t('Create study', 'Buat studi')}</button>
+          <button className="study-primary study-create" disabled={disabled || !modulesReady || working || !preview.study} onClick={() => void apply()}><Plus size={16} aria-hidden="true" />{working ? t('Preparing…', 'Menyiapkan…') : t('Create study', 'Buat studi')}</button>
           <small>{t('Creates modules only. Review and run when you’re ready.', 'Hanya membuat modul. Tinjau dan jalankan saat Anda siap.')}</small>
         </footer>
       </section>

@@ -45,9 +45,12 @@ scientific reference tests pass. A cross-platform dependency solve is insufficie
 
 Use Node.js >=22.13 and npm from your preferred user-managed Node installation.
 Install with `npm install -g phynite-lab`, then run `phynite-lab` in the normal
-desktop session. Scientific runtime installation is available in **Settings → Compute**; choose
-DFT, MD/analysis, or both. No solver, Docker, global Python or administrator
-command runs during npm installation. Do not omit npm optional dependencies.
+desktop session. In the 0.1.37 interface, open **Modules → Browse**. Choose
+**Quantum ESPRESSO** for DFT or **LAMMPS** for the shared LAMMPS and OVITO
+runtime. Where available, choose **Install**, review the target and disk budget,
+then **Install runtime**. Follow progress in **Modules → Runtimes**.
+No solver, Docker, global Python or administrator command runs during npm
+installation. Do not omit npm optional dependencies.
 
 The Linux x64 package requires glibc >=2.39. It carries its own non-setuid
 bubblewrap and libcap rather than depending on an Ubuntu package manager. Runtime
@@ -71,8 +74,9 @@ briefly, so it never blocks local work. Verify the installed launcher with
 update. The launcher does not silently downgrade or replace an active runtime.
 
 Unprivileged user namespaces must be available in the running kernel and policy.
-Compute setup's real write/network confinement probe determines availability; a disabled
-namespace or security-policy restriction blocks manual MD and runtime setup with
+**Modules → LAMMPS → Manual LAMMPS isolation** shows the result of the real
+write/network confinement probe. A disabled namespace or security-policy
+restriction blocks manual MD and runtime setup with
 its actual diagnostic. The application never disables those restrictions. The
 qualification environment uses an exact-path, ephemeral AppArmor fixture rather
 than a global sysctl change; this fixture is never installed on users' machines.
@@ -84,9 +88,9 @@ The npm launcher uses `~/.phynite-lab`; `npm run dev:local` uses
 `~/.phynite-lab-dev`. Runtime installations belong to the selected data directory,
 just like its projects. Do not copy a scientific environment between directories:
 its native library prefixes may refer to its installation location. Install the
-required DFT or MD/analysis component through the active application's setup.
-DFT also requires its selected pseudopotential inputs. Setup's DFT
-pseudopotentials section downloads the explicitly chosen SSSP Precision or
+required DFT or MD/analysis runtime through **Modules** in the active profile.
+DFT also requires its selected pseudopotential inputs. **Modules → Quantum
+ESPRESSO → DFT pseudopotentials** downloads the chosen SSSP Precision or
 Efficiency library from the official pinned archive and verifies its checksums
 before activation. The files and their licenses remain in this data directory;
 they are not redistributed in the npm package. Explicitly uploaded UPF files do
@@ -97,8 +101,9 @@ The run review checks the requested capability against the live local worker.
 Missing or offline solvers block Start before a run is created. Reusable results
 and modules that need no compute remain usable. Wait for installation and worker
 validation to finish, then start a new run. A saved Cloud target cannot execute
-through the local workflow runner; choose Your computer, or use the separate
-Cloud connection's submission flow.
+through the local workflow runner. Choose **Your computer** or, in an eligible
+local profile, open **Compute → Phynite Cloud** to review a saved DFT calculation.
+Cloud compute is unavailable in the Research profile.
 
 Execution result retains the job's failure reason and log tail. Downloadable log
 artifacts remain available when the worker produced them. A preflight rejection
@@ -107,9 +112,9 @@ and the selected data directory's `logs/worker-*.log` for worker startup failure
 
 ## Local storage and QE intermediate state
 
-Each launcher workspace defaults to `~/.phynite-lab`; `--data-dir` selects another
-directory. SQLite is used for metadata and the filesystem is used for project
-artifacts. The Storage page reports only inventoried project artifacts. It does
+The local workspace defaults to `~/.phynite-lab` and the separate Research
+profile to `~/.phynite-lab-research`. Use `--data-dir` for a custom directory.
+SQLite stores metadata and the filesystem holds project artifacts. The Storage page reports only inventoried project artifacts. It does
 not include SQLite metadata, solver/runtime installations, worker logs, browser
 cache, or unrelated files on the disk. Local mode has no fixed 10 GB quota and
 does not automatically delete artifacts after seven days. Available disk is the
@@ -182,28 +187,30 @@ package license strings alone does not establish compliance.
 
 ## Settings navigation
 
-Use the category sidebar in Settings instead of a second local-runtime navigation
-bar. The shared UI hosts the mode-specific controls directly:
+Use the [workspace sidebar](workspace-experience.md) for scientific tools
+and the Settings sidebar for device and account preferences.
 
 | Page | Local application |
 | --- | --- |
+| `/workspace?view=modules` | Solver downloads, runtime status, QE pseudopotentials, optional MACE setup and manual LAMMPS isolation |
+| `/workspace?view=materials&tab=materials-project` | Database access and search for Materials Project, the only online database in the workspace |
+| `/workspace?view=compute` | Local readiness, HPC profiles, jobs and optional Phynite Cloud input review |
 | `/account/appearance` | Device system/light/dark theme, accent, custom colors, density, interface/code text size, reduced motion, language |
 | `/account/keyboard` | Supported shortcut bindings in this browser |
 | `/account/notifications` | Job/runtime alerts and optional desktop permission |
-| `/account/compute` | Scientific runtime installation, isolation status, resource defaults, optional cloud-job transfer |
-| `/account/ai-providers` | Own AI provider accounts, connection status, models, reported limits/reset |
-| `/account/account` | Optional Phynite Cloud login/logout and per-project sync |
-| `/account/usage` | Recorded scientific-job usage and provider-reported AI usage |
+| `/account/compute` | CPU, RAM (MiB), parallel jobs and HPC cluster profiles |
+| `/account/account` | Research monitoring or optional Phynite Cloud connection and per-project sync |
+| `/account/usage` | Recorded scientific-job time and resources |
 | `/account/storage` | Local project archives and storage inventory |
-| `/account/privacy` | Local privacy and session information |
+| `/account/privacy` | Local privacy, session information and optional external agent guides |
 
 Profile links are available only for a connected Phynite account. Billing in local
 mode opens `https://phynitelab.com/billing`. Appearance and keyboard are browser
-preferences, independent from cloud account settings and workspace data. Legacy
-`/local` bookmarks redirect: `#ai` to AI provider accounts, `#cloud` to Account,
-`#storage` to Storage, and the other setup hashes to Compute.
-
-See [settings and preferences](settings-preferences.md) for behavior and recovery.
+preferences, independent of cloud accounts and workspace data. See [settings
+and preferences](settings-preferences.md#old-bookmarks-and-troubleshooting)
+for legacy bookmarks. Old AI settings links now open external agent guides.
+Installing a guide adds a selected text file without granting project access,
+configuring MCP or enabling monitoring.
 
 ## Optional Cloud configuration
 
@@ -218,15 +225,20 @@ Cloud Sync or upload a local project automatically.
 
 ### Connect with Google
 
-Open **Settings → Account → Sign in with Google**. Enter the code shown in
+Local work needs no login. Choose **Settings → Account → Open Research
+workspace** or run `phynite-lab --research` to start a separate profile with its
+own projects, solver installations and credentials. Choose **Continue with
+Google** on the Research welcome screen. Enter the code shown in
 the app on the verification page at `https://phynitelab.com/auth/device` within
 five minutes. Keep the local tab open while signing in. If the browser blocks
 the new tab, select **Open browser**. Cancel to discard the pending request.
 For an account that needs setup, complete it at [Phynite Lab](https://research.phynitelab.com/)
-and sign in again. The federated account service determines eligibility for cloud compute and
-project sync. Google accounts without access can still open the dashboard.
-Use **Refresh access** after a grant changes. Existing native sessions
-retain their original service permissions.
+and sign in again. In **Settings → Account → Live monitoring**, select a
+destination and projects. Choose **Review monitoring**, check the scope and
+confirm with **Enable monitoring**. This shares selected run metadata. Project
+files, inputs, outputs and logs stay local. See [monitoring permissions](../README.md#optional-research-monitoring).
+Use `phynite-lab stop --research` to stop this instance. Your default local
+profile remains available with `phynite-lab`.
 
 The native core creates the PKCE verifier and nonce. It exchanges the one-time
 code directly over HTTPS and checks the token claims and the authenticated
@@ -237,6 +249,13 @@ credentials and requests revocation of this client's refresh token. An
 in-flight transfer may finish its current chunk before stopping. A rejected
 session pauses transfers until you use **Reconnect with Google**. All local
 project files remain on this computer.
+
+### Cloud Sync in eligible local profiles
+
+Cloud Sync and cloud compute are separate from Research monitoring. The
+federated account service determines eligibility. Existing native sessions
+retain their original service permissions. Use **Refresh access** after a
+grant changes. Accounts without access can still open the dashboard.
 
 Select one or more projects and choose **Review selection**. Check the
 destination account, maximum upload, remaining quota and excluded assets.
@@ -278,9 +297,11 @@ node scripts/smoke-local-distribution.mjs \
 ```
 
 Use `--browser-executable PATH` for a reviewed system Chromium. Browser checks cover
-workspace/setup without login, structure bytes, project/workflow persistence,
-archive export/import, restart, desktop/mobile and same-origin/Host boundaries.
-Solver references, actual Cloud behavior, AI providers and the other OS/WSL2 targets
+local work without login, external guide installation in a disposable home,
+the separate Research welcome screen, compute budgets, legacy setup links,
+structure bytes, project/workflow persistence, archive export/import, restart,
+desktop/mobile layouts and same-origin/Host boundaries. Solver references,
+actual Cloud behavior, AI providers and other OS/WSL2 targets
 remain separate required gates. Never mark those tests passed from this smoke alone.
 
 ## Launcher/core contract
@@ -303,7 +324,9 @@ CI job publishes a release. Users update with `npm install -g phynite-lab@latest
 
 ## Launcher AI executor
 
-`npm run build` also bundles the TypeScript AI engine for Node 22 with esbuild.
+This compatibility service is separate from [external coding agent guides](local-ai.md).
+The workspace has no embedded chat. `npm run build` also bundles the TypeScript
+AI engine for Node 22 with esbuild.
 `package:local` includes its input/checksum manifest in the launcher package.
 The launcher validates the bundle, waits for its private core registration, then
 starts the web service. See [parallel AI](parallel-ai.md) for lifecycle, budgets,

@@ -12,6 +12,8 @@ import { displayDuration, displayQuanta, recordedCpuSeconds } from '@/lib/usage-
 import { ResearchResourcesSlot, useResearchShell } from './ResearchShellContext';
 import { useLabAccount } from '@/app/use-lab-account';
 import { useSession } from '@/app/use-session';
+import { useResearchModules } from '@/app/use-research-modules';
+import { moduleTitles, readyModules } from '@/lib/research-modules';
 import { useComputeCatalog } from '@/app/use-compute-catalog';
 import { useLocale } from '@/app/locale-provider';
 import { computeCapacityChoices, computeCapacityLabel, type ComputeSelection } from '@/lib/compute-selection';
@@ -25,11 +27,11 @@ import { UiSelect } from './UiSelect';
 import '@/app/workspace-resources.css';
 
 type JobDetails = { startedAt?: string; completedAt?: string; status?: string; computePhase?: string; computeSeconds?: number; vcpus?: number; memoryMiB?: number };
-type ResourceScopeProps = { scope: 'workspace'; projectId?: never; selection?: never; onChange?: never }
-  | { scope: 'project'; projectId: string; selection: ComputeSelection; onChange: (selection: ComputeSelection) => void };
+type ResourceScopeProps = { scope: 'workspace'; workload?: never; projectId?: never; selection?: never; onChange?: never }
+  | { scope: 'project'; workload?: ComputeWorkload; projectId: string; selection: ComputeSelection; onChange: (selection: ComputeSelection) => void };
 export function WorkspaceResources({ owner, workload, selection = {}, onChange = () => undefined, jobs, open, onOpen, onClose, scope, projectId, atomCount, kPoints, calculationType, selectedCount, initialMode = 'overview', defaultClusterId, mixedSelection }: {
   open: boolean; onOpen: () => void; onClose: () => void;
-  owner: string; workload: ComputeWorkload; jobs: WorkspaceJob[];
+  owner: string; jobs: WorkspaceJob[];
   atomCount?: number; kPoints?: [number, number, number] | number[] | number; calculationType?: string;
   selectedCount?: number; initialMode?: 'overview' | 'compute';
   defaultClusterId?: string;
@@ -38,6 +40,9 @@ export function WorkspaceResources({ owner, workload, selection = {}, onChange =
   const { t, intlLocale } = useLocale();
   const resource = useLabAccount(owner), account = resource.account;
   const { session } = useSession();
+  const local = session?.mode === 'local';
+  const modules = useResearchModules(open && local && !workload, 15000);
+  const activeModules = readyModules(modules.state, modules.disabled).map(id => moduleTitles[id]);
   const { catalog } = useComputeCatalog(Boolean(session && session.mode !== 'local'));
   const shell = useResearchShell();
   const [prevOpen, setPrevOpen] = useState(open);
@@ -117,15 +122,22 @@ export function WorkspaceResources({ owner, workload, selection = {}, onChange =
     const timer = setInterval(update, 1000); update();
     return () => clearInterval(timer);
   }, [jobId]);
-  const target = workload === 'qe' ? selection.computeTarget ?? account?.computeTarget ?? 'personal' : 'personal';
+  const target = !workload ? undefined : workload === 'qe' ? selection.computeTarget ?? account?.computeTarget ?? 'personal' : 'personal';
   const profile = catalog?.profiles.find(item => item.id === (selection.computeProfileId ?? account?.computeProfileId));
   const cloudMode = selection.cloudMode ?? account?.cloudMode ?? 'paid';
   const cloudAllocation = cloudMode === 'pilot' ? computeCapacityChoices(catalog?.profiles ?? [], { selectedId: profile?.id, vcpus: account?.pilotCompute?.limits.vcpus ?? 2, memoryMiB: account?.pilotCompute?.limits.memoryMiB ?? 6144 }).find(item => item.id === profile?.id) : profile;
-  const allocation = target === 'shared' ? cloudAllocation : personalComputeRequest(selection, account?.personalDefaults?.[workload]);
+  const allocation = target === 'shared' ? cloudAllocation : workload && target === 'personal'
+    ? personalComputeRequest(selection, account?.personalDefaults?.[workload]) : undefined;
   const balance = account?.quanta.available ?? account?.quanta.balance;
   const affordable = affordableComputeHours(balance, profile?.hourlyQuanta, catalog?.minimumSeconds);
   const format = (value: number, digits = 2) => value.toLocaleString(intlLocale, { maximumFractionDigits: digits });
-  const capacity = computeCapacityLabel(allocation, intlLocale) ?? t('Choose CPU / RAM', 'Pilih CPU / RAM');
+  const capacity = target === 'hpc'
+    ? selection.hpc ? t(`${selection.hpc.nodes} nodes · ${selection.hpc.ranksPerNode} ranks/node`, `${selection.hpc.nodes} node · ${selection.hpc.ranksPerNode} rank/node`) : t('Select a cluster', 'Pilih kluster')
+    : computeCapacityLabel(allocation, intlLocale) ?? t('Choose CPU / RAM', 'Pilih CPU / RAM');
+  const moduleSummary = local && !workload && <Link href="/workspace?view=modules&tab=runtimes" className="workspace-resource-detail-link">
+    {modules.error ? t('Check module status', 'Periksa status modul') : !modules.state ? t('Checking modules…', 'Memeriksa modul…') :
+      activeModules.join(' · ') || t('No modules ready for local compute', 'Belum ada modul siap untuk komputasi lokal')}<ArrowUpRight size={13} />
+  </Link>;
   const elapsed = now && details ? jobElapsedSeconds(details.startedAt, details.completedAt, now) : null;
   const elapsedLabel = elapsed === null ? '—' : elapsed >= 3600 ? `${format(elapsed / 3600)} ${t('h', 'jam')}` : `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;
   const phase = details?.status && ['COMPLETED', 'FAILED', 'CANCELLED'].includes(details.status) ? details.status : details?.computePhase ?? details?.status ?? job?.status;
@@ -176,8 +188,10 @@ export function WorkspaceResources({ owner, workload, selection = {}, onChange =
         </section>
         <section className="workspace-resource-section">
           <h2><Cpu size={15} />Compute<button type="button" onClick={() => setMode('compute')}>{t('Configure', 'Atur')}<ChevronRight size={13} /></button></h2>
-          <p className="workspace-resource-compute-name">{target === 'personal' ? t('Your computer · no Quanta charge', 'Komputer Anda · tanpa biaya Quanta') : 'Phynite Cloud'}</p>
+          {target ? <>
+          <p className="workspace-resource-compute-name">{target === 'personal' ? t('Your computer · no Quanta charge', 'Komputer Anda · tanpa biaya Quanta') : target === 'hpc' ? t('HPC cluster', 'Kluster HPC') : 'Phynite Cloud'}</p>
           <dl><div><dt>{t('Job allocation', 'Alokasi job')}</dt><dd>{capacity}</dd></div>{target === 'personal' && <div><dt>{t('Worker connection', 'Koneksi worker')}</dt><dd>{connection}</dd></div>}</dl>
+          </> : moduleSummary}
           <dl><div><dt>{t('Active jobs', 'Job aktif')}</dt><dd>{compute?.activeRuns ?? '—'}</dd></div><div><dt>{t('Measured wall time', 'Wall time terukur')}</dt><dd>{displayDuration(wallSeconds, intlLocale)}</dd></div><div><dt>{t('Allocated CPU-hours', 'Jam CPU teralokasi')}</dt><dd>{cpuSeconds === null ? '—' : `${compute?.unmeasuredCpuRuns ? '≥ ' : ''}${format(cpuSeconds / 3600, 4)} ${t('h', 'jam')}`}</dd></div><div><dt>{t('Solver / analysis time', 'Waktu solver / analisis')}</dt><dd>{displayDuration(solverSeconds, intlLocale)}</dd></div></dl>
           {compute && <p className="workspace-resource-note">{scope === 'project' ? t('Project totals at the last usage measurement.', 'Total project pada pengukuran pemakaian terakhir.') : t('Account totals across all projects at the last usage measurement.', 'Total akun dari semua project pada pengukuran pemakaian terakhir.')}{(compute.unmeasuredRuns > 0 || (compute.unmeasuredCpuRuns ?? 0) > 0 || (compute.reportedSolverRuns ?? 0) < compute.measuredRuns + compute.unmeasuredRuns) && ` ${t('Some runs have incomplete timing or allocation records; recorded totals are partial.', 'Sebagian run memiliki catatan waktu atau alokasi tidak lengkap; total tercatat bersifat parsial.')}`}</p>}
           <p className="workspace-resource-note">{t('CPU-only runtime. GPU allocation and VRAM telemetry are not enabled.', 'Runtime CPU-only. Alokasi GPU dan telemetri VRAM belum diaktifkan.')}</p>
@@ -195,10 +209,15 @@ export function WorkspaceResources({ owner, workload, selection = {}, onChange =
         <Link className="workspace-resource-detail-link" href="/account/usage">{t('Usage, compute time and receipts', 'Pemakaian, waktu compute, dan rincian biaya')}<ArrowUpRight size={13} /></Link>
         {(resource.error || computeUsage.error || jobError) && <button type="button" className="lab-button" onClick={() => { void refreshAccount(); void computeUsage.refresh().catch(() => undefined); setJobRetry(value => value + 1); }}><RefreshCw size={14} />{t('Refresh resources', 'Perbarui resource')}</button>}
       </div> : <>
-        {scope === 'workspace' ? <p className="workspace-resource-scope">{t('Workspace compute defaults apply to new runs. Open Compute settings to change them.', 'Default compute workspace berlaku untuk run baru. Buka pengaturan Compute untuk mengubahnya.')}</p> : <><p className="workspace-resource-scope">{selectedCount && selectedCount > 1 ? t(`Applies to ${selectedCount} selected calculation modules in this project.`, `Berlaku untuk ${selectedCount} modul kalkulasi terpilih di project ini.`) : t('Applies to this run configuration. Use Make default to save preferences for new runs.', 'Berlaku untuk konfigurasi run ini. Gunakan Jadikan default untuk menyimpan preferensi run baru.')}</p>
+        {!workload ? <>
+          {moduleSummary}
+          <p className="workspace-resource-scope">{scope === 'project'
+            ? t('Add a calculation node to choose its computer.', 'Tambahkan node kalkulasi untuk memilih komputer.')
+            : t('Resource limits apply to new jobs.', 'Batas sumber daya berlaku untuk job baru.')}</p>
+        </> : <><p className="workspace-resource-scope">{selectedCount && selectedCount > 1 ? t(`Applies to ${selectedCount} selected calculation modules in this project.`, `Berlaku untuk ${selectedCount} modul kalkulasi terpilih di project ini.`) : t('Applies to this run configuration. Use Make default to save preferences for new runs.', 'Berlaku untuk konfigurasi run ini. Gunakan Jadikan default untuk menyimpan preferensi run baru.')}</p>
         {mixedSelection && <p role="status" className="workspace-resource-note">{t('Modules have different allocations. Changes below replace the allocation of every selected module.', 'Alokasi modul berbeda. Perubahan di bawah mengganti alokasi semua modul terpilih.')}</p>}
         <LabComputeDestination scope="run" requiredCapability={workload} sharedAvailable={workload === 'qe'} fixedTarget={workload === 'qe' ? undefined : 'personal'} selection={selection} onChange={onChange} account={account} onAccount={resource.setAccount} atomCount={atomCount} kPoints={kPoints} calculationType={calculationType} defaultClusterId={defaultClusterId} /></>}
-        <div className="workspace-resource-guidance"><p className="workspace-resource-note">{t('CPU and RAM are job allocations, not measurements of installed hardware. More cores do not always make a calculation faster.', 'CPU dan RAM adalah alokasi job, bukan pengukuran perangkat terpasang. Lebih banyak core tidak selalu mempercepat kalkulasi.')}</p><Link className="workspace-resource-detail-link" href={scope === 'workspace' ? '/account/compute' : '/account/compute#your-computer'}>{t('Compute settings and worker setup', 'Pengaturan compute dan setup worker')}<ArrowUpRight size={13} /></Link></div>
+        <div className="workspace-resource-guidance"><p className="workspace-resource-note">{t('CPU and RAM are job allocations, not measurements of installed hardware. More cores do not always make a calculation faster.', 'CPU dan RAM adalah alokasi job, bukan pengukuran perangkat terpasang. Lebih banyak core tidak selalu mempercepat kalkulasi.')}</p><Link className="workspace-resource-detail-link" href={local || scope === 'workspace' ? '/account/compute' : '/account/compute#your-computer'}>{local ? t('Hardware and HPC settings', 'Pengaturan perangkat dan HPC') : t('Compute settings and worker setup', 'Pengaturan compute dan setup worker')}<ArrowUpRight size={13} /></Link></div>
       </>}
     </LabConfigurationDrawer></div>, panelHost)}
   </>;

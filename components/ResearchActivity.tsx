@@ -1,11 +1,15 @@
 'use client';
 
+import { SidebarExpand } from './ResearchDestinations';
 import Link from 'next/link';
-import { Activity, ArrowDown, ArrowUp, ArrowUpRight, Check, ChevronRight, CircleAlert, CircleDashed, Clock3, Cloud, Cpu, List, Monitor, Server, Settings } from 'lucide-react';
+import { Activity, ArrowDown, ArrowLeft, ArrowUp, ArrowUpRight, Check, ChevronRight, CircleAlert, CircleDashed, Clock3, Cloud, Cpu, List, Monitor, Server, Settings } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useLocale } from '@/app/locale-provider';
 import { useSession } from '@/app/use-session';
 import { useAccountComputeUsage } from '@/app/use-account-compute-usage';
+import { useSearchParams } from 'next/navigation';
+import { LocalSettings } from '@/app/local/settings';
+import { moduleTitles, readyModules, runtimeModules } from '@/lib/research-modules';
 import { useResearchModules } from '@/app/use-research-modules';
 import { browserEnvironment, coalescedBrowserRead, startBrowserPoll } from '@/lib/browser-poll';
 import { localRequest } from '@/lib/local-api';
@@ -17,9 +21,9 @@ import './research-activity.css';
 
 const localEnvironment = { ...browserEnvironment, active: () => !document.hidden };
 const settings = '/account/compute';
-const computerSettings = settings + '#your-computer';
+const computerSettings = '/workspace?view=modules&tab=runtimes';
 const clusterSettings = settings + '#hpc-clusters';
-const cloudSettings = settings + '#cloud-compute';
+const cloudSettings = '/workspace?view=compute&source=cloud';
 
 function RunStatus({ status }: { status: string }) {
   const { t } = useLocale();
@@ -47,7 +51,7 @@ function RunDetails({ run, close }: { run: ActivityRun; close: () => void }) {
   const memory = run.effectiveMemoryMiB ?? run.memoryMiB;
   const cores = run.effectiveVcpus ?? run.vcpus;
   return <>
-    <header><button className="ra-back" onClick={close}>{t('Runs', 'Eksekusi')}</button>
+    <header><SidebarExpand /><button className="ra-back" onClick={close}>{t('Runs', 'Eksekusi')}</button>
       {run.project && <> / <Link href={run.project.href}>{run.project.name}</Link></>} / <h1>{name}</h1>
       {run.project && <Link className="v6-button" href={run.project.href}><ArrowUpRight />{t('Canvas', 'Kanvas')}</Link>}
     </header>
@@ -133,7 +137,7 @@ function ComputeOverview({ running, queued }: { running?: number; queued?: numbe
   const { session } = useSession();
   const { t } = useLocale();
   const local = session?.mode === 'local';
-  const { state, error } = useResearchModules(local, 15000);
+  const { state, error, disabled } = useResearchModules(local, 15000);
   const [clusters, setClusters] = useState<Cluster[] | null>();
   useEffect(() => {
     if (!local) return;
@@ -149,18 +153,19 @@ function ComputeOverview({ running, queued }: { running?: number; queued?: numbe
     }, 15000, localEnvironment);
     return () => { active = false; stop(); };
   }, [local]);
-  const solvers = state?.capabilities?.solver;
+  const installed = runtimeModules(state);
+  const ready = readyModules(state, disabled).map(id => moduleTitles[id]);
   const unknown = t('Unavailable', 'Tidak tersedia');
   return <>
     <div className="ra-stats">
-      <div><Monitor size={14} />{t('Ready solvers', 'Solver siap')}<strong>{solvers?.length ?? '—'}</strong></div>
+      <div><Monitor size={14} />{t('Ready modules', 'Modul siap')}<strong>{state ? ready.length : '—'}</strong></div>
       <div><Activity size={14} />{t('Running', 'Berjalan')}<strong>{running ?? '—'}</strong></div>
       <div><Clock3 size={14} />{t('Queued', 'Dalam antrean')}<strong>{queued ?? '—'}</strong></div>
     </div>
     <h2>{t('Computers', 'Komputer')}</h2>
-    <Link className="ra-source" href={computerSettings}><Monitor size={14} />
+    <Link className="ra-source" href={ready.length ? settings + '#compute-defaults' : computerSettings}><Monitor size={14} />
       <div>{t('This computer', 'Komputer ini')}<small>{state?.runtime.platform}</small></div>
-      <span>{!local || error ? unknown : !state ? '…' : solvers?.length ? solvers.join(' · ') : t('Check readiness', 'Periksa kesiapan')}</span>
+      <span>{!local || error ? unknown : !state ? '…' : ready.length ? ready.join(' · ') : installed.length ? t('Check readiness', 'Periksa kesiapan') : t('No runtimes installed', 'Belum ada runtime')}</span>
       <ChevronRight size={12} /></Link>
     {clusters?.map(cluster => <Link className="ra-source" href={clusterSettings} key={cluster.id}>
       <Server size={14} /><div>{cluster.name}<small>{cluster.scheduler === 'pbs' ? 'PBS' : 'Slurm'}</small></div>
@@ -204,10 +209,10 @@ function ResearchActivity({ compute }: { compute: boolean }) {
   const title = compute ? t('Compute', 'Komputasi') : t('Runs', 'Eksekusi');
   return <section className="ra" aria-label={title}>
     {selectedRun ? <RunDetails run={selectedRun} close={() => setSelected('')} /> : <>
-      <header><h1>{title}</h1>{compute
+      <header><SidebarExpand /><h1>{title}</h1>{compute
         ? <Link className="v6-button" href={settings}><Settings />{t('Preferences', 'Preferensi')}</Link>
         : <Link className="v6-button" href="/workspace?view=compute"><Cpu />{t('Compute', 'Komputasi')}</Link>}</header>
-      <div className="ra-page">
+      <div className={compute ? 'ra-page ra-compute' : 'ra-page'}>
         {compute && <div className="ra-tabs">
           <button className="v6-button" aria-pressed={!jobs} onClick={() => setJobs(false)}><Cpu />{t('Overview', 'Ringkasan')}</button>
           <button className="v6-button" aria-pressed={jobs} onClick={() => setJobs(true)}><List />{t('Jobs', 'Pekerjaan')}</button>
@@ -224,4 +229,17 @@ function ResearchActivity({ compute }: { compute: boolean }) {
 }
 
 export function ResearchRuns() { return <ResearchActivity compute={false} />; }
-export function ResearchCompute() { return <ResearchActivity compute />; }
+export function ResearchCompute() {
+  const { session } = useSession();
+  const { t } = useLocale();
+  const params = useSearchParams();
+  if (params.get('source') !== 'cloud') return <ResearchActivity compute />;
+  return <section className="ra" aria-label="Phynite Cloud">
+    <header><SidebarExpand /><Link className="v6-button" href="/workspace?view=compute"><ArrowLeft />{t('Compute','Komputasi')}</Link><h1>Phynite Cloud</h1></header>
+    <div className="ra-page ra-cloud">
+      {session?.mode === 'local' && !session.cloud?.research
+        ? <LocalSettings section="cloud-compute" />
+        : <p>{t('Cloud compute is unavailable in this profile.', 'Komputasi cloud tidak tersedia di profil ini.')}</p>}
+    </div>
+  </section>;
+}

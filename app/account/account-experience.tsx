@@ -15,7 +15,7 @@ import { useAccountUsage } from '../use-account-usage';
 import { useAccountComputeUsage } from '../use-account-compute-usage';
 import { useSettingsAnchor } from '../use-settings-anchor';
 import { useLocale } from '../locale-provider';
-import { accountLinks, legacyAccountDestination, type AccountSection } from '../account-navigation';
+import { accountLinks, localSetupDestination, legacyAccountDestination, type AccountSection } from '../account-navigation';
 import { accountRequest, type AccountResponse } from '@/lib/account-api';
 import { ANALYTICS_PREFERENCES_EVENT } from '@/lib/analytics-client';
 import { ComputerSetup } from './computer-setup';
@@ -28,7 +28,7 @@ import { ExternalSkills } from '@/components/ExternalSkills';
 import { LocalSettings } from '../local/settings';
 import { LocalNotificationPreferences } from '@/components/LocalNotificationPreferences';
 import { KeyboardPreferencesPanel } from '@/components/KeyboardPreferencesPanel';
-import { MaterialsProjectSettings } from '@/components/MaterialsProjectSettings';
+import { LocalComputeBudget } from '../local/compute-budget';
 
 export function AccountExperience({ section = 'profile' }: { section?: AccountSection }) {
   const { session, ready } = useSession();
@@ -51,6 +51,16 @@ export function AccountExperience({ section = 'profile' }: { section?: AccountSe
   useEffect(() => {
     if (ready && session && section === 'profile' && !profileAvailable) window.location.replace('/account/appearance');
   }, [profileAvailable, ready, section, session]);
+  useEffect(() => {
+    if (section !== 'compute' || session?.mode !== 'local') return;
+    const redirectSetup = () => {
+      const next = localSetupDestination(window.location.hash);
+      if (next) window.location.replace(next);
+    };
+    redirectSetup();
+    window.addEventListener('hashchange', redirectSetup);
+    return () => window.removeEventListener('hashchange', redirectSetup);
+  }, [section, session?.mode]);
   const revoke = async () => {
     setBusy(true); setConfirmation(false);
     try { setAccount((await accountRequest<AccountResponse>('/computer', 'DELETE')).account); setNotice(t('Computer disconnected. Its old credential no longer works.', 'Komputer diputus. Kredensial lamanya tidak berlaku lagi.')); }
@@ -84,7 +94,7 @@ export function AccountExperience({ section = 'profile' }: { section?: AccountSe
   };
   const isUsage = section === 'usage' || section === 'storage';
   if (section === 'profile' && !profileAvailable) return <WorkspaceLoading layout="page" label={t('Opening local settings…', 'Membuka pengaturan lokal…')} />;
-  return <SettingsPage className={section === 'appearance' ? 'settings-page--appearance' : undefined} session={session} title={t(sectionLink.en, sectionLink.idn)} description={t(...descriptions[section])} actions={section === 'profile' ? <Link className="lab-button" href="/profile">{t('View profile', 'Lihat profil')}</Link> : undefined}>
+  return <SettingsPage className={section === 'appearance' ? 'settings-page--appearance' : section === 'compute' && session.mode === 'local' ? 'settings-page--hardware' : undefined} session={session} title={t(sectionLink.en, sectionLink.idn)} description={t(...descriptions[section])} actions={section === 'profile' ? <Link className="lab-button" href="/profile">{t('View profile', 'Lihat profil')}</Link> : undefined}>
     {notice && <div className="settings-notice" role="status"><span>{notice}</span><button type="button" aria-label={t('Dismiss notification', 'Tutup pemberitahuan')} onClick={() => setNotice('')}>{t('Dismiss', 'Tutup')}</button></div>}
     {error && (section === 'profile' || session.mode !== 'local' && section === 'compute') && <div className="settings-notice" role="alert"><span>{error}</span><button type="button" onClick={() => void refresh().catch(() => undefined)}>{t('Retry account', 'Muat ulang akun')}</button></div>}
     {section === 'profile' && (account ? <><ProfileForm key={session.user.id} settings={profile ?? settings} exists={Boolean(profile)} localMode={session.mode === 'local'} onSaved={setProfile} onNotice={setNotice} />{session.mode === 'local' ? <SettingsSection title="Phynite Cloud" description={t('Your local identity stays on this computer. Manage your optional cloud account separately.', 'Identitas lokal tetap di komputer ini. Kelola akun cloud opsional secara terpisah.')}><SettingsRow title={session.cloud?.account ?? t('Cloud account', 'Akun cloud')}><Link className="lab-button" href="/account/account#cloud">{t('Manage cloud connection', 'Kelola koneksi cloud')}</Link></SettingsRow></SettingsSection> : <SignInForm key={`login:${session.user.id}`} email={session.user.email} username={account.username ?? ''} onSaved={setAccount} />}</> : !error && <WorkspaceLoading label={t('Loading profile…', 'Memuat profil…')} />)}
@@ -101,7 +111,7 @@ export function AccountExperience({ section = 'profile' }: { section?: AccountSe
       <SettingsSection id="recorded-compute" title={t('Recorded compute', 'Compute tercatat')} description={t('Measured history across your research account.', 'Riwayat terukur pada seluruh akun riset Anda.')} actions={<Link className="lab-button" href="/account/compute">{t('Compute settings', 'Pengaturan compute')}</Link>}><div className="settings-group-content"><ComputeMetrics usage={compute.usage} /></div></SettingsSection>
       <SettingsSection id="job-receipts" title={t('Jobs & receipts', 'Job & rincian biaya')} description={t('Recorded resources stay with each job, even after defaults change.', 'Resource tercatat tetap melekat pada setiap job, meskipun default berubah.')} actions={session.mode !== 'local' ? <Link className="lab-button" href="/billing">{t('Quanta & payments', 'Quanta & pembayaran')}</Link> : undefined}><RecentCalculations measuredAt={compute.usage.measuredAt} /></SettingsSection>
     </>}
-    {section === 'compute' && session.mode === 'local' && <><LocalSettings section="compute" /><MaterialsProjectSettings /></>}
+    {section === 'compute' && session.mode === 'local' && <LocalComputeBudget />}
     {section === 'compute' && session.mode !== 'local' && <>
       {account ? <ComputeDefaults key={session.user.id} account={account} onSaved={setAccount} onNotice={setNotice} /> : !error && <WorkspaceLoading label={t('Loading compute…', 'Memuat compute…')} />}
       <SettingsSection id="your-computer" title={t('Your computer', 'Komputer Anda')} description={t('Connect your worker to run simulations on your own hardware.', 'Hubungkan worker untuk menjalankan simulasi pada perangkat Anda.')} actions={<span className="lab-tag" data-status={account?.computer.status}>{!account ? t('Loading', 'Memuat') : account.computer.status === 'connected' ? t('Connected', 'Terhubung') : account.computer.status === 'offline' ? 'Offline' : t('Not connected', 'Belum terhubung')}</span>}><div className="settings-group-content">
@@ -111,7 +121,7 @@ export function AccountExperience({ section = 'profile' }: { section?: AccountSe
             {account?.computer.enabled && <div className="lab-computer-footer"><p>{t('Disconnecting revokes this worker credential. Queued jobs remain in your account.', 'Memutus koneksi mencabut kredensial worker ini. Job dalam antrean tetap ada di akun Anda.')}</p><button type="button" className="lab-button lab-button-danger" disabled={busy} onClick={() => setConfirmation(true)}>{t('Disconnect computer', 'Putuskan komputer')}</button></div>}
             {confirmation && <div className="lab-confirmation" role="alertdialog" aria-modal="false" aria-labelledby="computer-confirm-title"><h3 id="computer-confirm-title">{t('Disconnect this computer?', 'Putuskan komputer ini?')}</h3><p>{t('Finish or cancel active jobs first. Your saved projects and results remain in your account.', 'Selesaikan atau batalkan job aktif terlebih dahulu. Project dan hasil tersimpan tetap ada di akun Anda.')}</p><div className="lab-actions"><button autoFocus type="button" className="lab-button" onClick={() => setConfirmation(false)}>{t('Keep connection', 'Pertahankan koneksi')}</button><button type="button" className="lab-button lab-button-danger" onClick={() => void revoke()}>{t('Disconnect', 'Putuskan')}</button></div></div>}      </div></SettingsSection>
     </>}
-    {section === 'compute' && <SettingsSection id="hpc-clusters" title={t('HPC Clusters', 'Kluster HPC')} description={session.mode === 'local' ? t('Local-only Slurm/OpenPBS profiles and probes for Quantum ESPRESSO.', 'Profil dan probe Slurm/OpenPBS lokal untuk Quantum ESPRESSO.') : t('Hosted Phynite does not store SSH profiles. Open the local application to use HPC clusters.', 'Phynite hosted tidak menyimpan profil SSH. Buka aplikasi lokal untuk memakai kluster HPC.')}><div className="settings-group-content"><HpcClustersSection localMode={session.mode === 'local'} /></div></SettingsSection>}
+    {section === 'compute' && <SettingsSection id="hpc-clusters" title={t('HPC clusters', 'Kluster HPC')} description={session.mode === 'local' ? undefined : t('Hosted Phynite does not store SSH profiles. Open the local application to use HPC clusters.', 'Phynite hosted tidak menyimpan profil SSH. Buka aplikasi lokal untuk memakai kluster HPC.')}><div className="settings-group-content"><HpcClustersSection localMode={session.mode === 'local'} /></div></SettingsSection>}
     {section === 'privacy' && <>
       {session.mode === 'local' && <SettingsSection id="external-skills"
         title={t('External coding agents', 'Agen pemrograman eksternal')}
@@ -119,7 +129,7 @@ export function AccountExperience({ section = 'profile' }: { section?: AccountSe
         <div className="settings-group-content"><ExternalSkills /></div>
       </SettingsSection>}
       {session.mode === 'local' ? <SettingsSection id="privacy" title={t('Local privacy', 'Privasi lokal')} description={t('Local analytics are disabled. You choose what to share with Phynite Cloud.', 'Analitik lokal dinonaktifkan. Anda memilih apa yang dibagikan ke Phynite Cloud.')}><SettingsRow title="Analytics"><span>{t('Disabled', 'Dinonaktifkan')}</span></SettingsRow></SettingsSection> : <SettingsSection id="privacy" title={t('Browser privacy', 'Privasi browser')} description={t('These choices apply immediately to this browser, including the workspace.', 'Pilihan ini langsung berlaku pada browser ini, termasuk workspace.')}><SettingsRow title={t('Cookies & analytics', 'Cookie & analytics')} description={t('Review or change your consent.', 'Periksa atau ubah persetujuan Anda.')}><button type="button" className="lab-button" data-cookie-preferences onClick={() => window.dispatchEvent(new Event(ANALYTICS_PREFERENCES_EVENT))}>{t('Manage preferences', 'Kelola preferensi')}</button></SettingsRow></SettingsSection>}
-      {session.mode === 'local' ? <SettingsSection id="current-session" title={t('Local workspace', 'Workspace lokal')} description={t('This workspace is available without a Phynite Cloud account. Cloud sign-in and sign-out are managed separately.', 'Workspace ini tersedia tanpa akun Phynite Cloud. Login dan logout cloud dikelola terpisah.')}><SettingsRow title={t('Local runtime & connections', 'Runtime lokal & koneksi')} description={t('Your local projects stay on this computer. Connect or disconnect Phynite Cloud from the local settings page.', 'Project lokal tetap di komputer ini. Hubungkan atau putuskan Phynite Cloud dari halaman pengaturan lokal.')}><Link className="lab-button" href="/account/account">{t('Open local settings', 'Buka pengaturan lokal')}</Link></SettingsRow></SettingsSection> : <SettingsSection id="current-session" title={t('Current session', 'Sesi saat ini')} description={`${t('Signed in as', 'Masuk sebagai')} ${session.user.email}`}><SettingsRow title={t('Sign out of this browser', 'Keluar dari browser ini')} description={t('Saved projects and completed results remain in your account.', 'Project tersimpan dan hasil yang selesai tetap ada di akun Anda.')}><button type="button" className="lab-button" disabled={signOutBusy} onClick={() => void logout()}><LogOut size={14} />{signOutBusy ? t('Signing out…', 'Keluar…') : t('Sign out', 'Keluar')}</button></SettingsRow></SettingsSection>}
+      {session.mode === 'local' ? <SettingsSection id="current-session" title={t('Local workspace', 'Workspace lokal')} description={t('This workspace is available without a Phynite Cloud account. Cloud sign-in and sign-out are managed separately.', 'Workspace ini tersedia tanpa akun Phynite Cloud. Login dan logout cloud dikelola terpisah.')}><SettingsRow title={t('Cloud connection', 'Koneksi cloud')} description={t('Your local projects stay on this computer. Connect or disconnect Phynite Cloud from the local settings page.', 'Project lokal tetap di komputer ini. Hubungkan atau putuskan Phynite Cloud dari halaman pengaturan lokal.')}><Link className="lab-button" href="/account/account">{t('Open account', 'Buka akun')}</Link></SettingsRow></SettingsSection> : <SettingsSection id="current-session" title={t('Current session', 'Sesi saat ini')} description={`${t('Signed in as', 'Masuk sebagai')} ${session.user.email}`}><SettingsRow title={t('Sign out of this browser', 'Keluar dari browser ini')} description={t('Saved projects and completed results remain in your account.', 'Project tersimpan dan hasil yang selesai tetap ada di akun Anda.')}><button type="button" className="lab-button" disabled={signOutBusy} onClick={() => void logout()}><LogOut size={14} />{signOutBusy ? t('Signing out…', 'Keluar…') : t('Sign out', 'Keluar')}</button></SettingsRow></SettingsSection>}
       {signOutError && session.mode !== 'local' && <p className="settings-notice" role="alert">{signOutError}</p>}
     </>}
   </SettingsPage>;
@@ -132,7 +142,7 @@ function AccountOverview({ session, cloudAccount }: { session: NonNullable<Retur
     return <SettingsSection id="account-billing" title={t('Billing', 'Tagihan')}>
       <SettingsRow title={t('Quanta and storage', 'Quanta dan penyimpanan')}
         description={t('Check your Personal balance in Research.', 'Lihat saldo Personal Anda di Research.')}>
-        <a className="lab-button" href="https://research.phynitelab.com/research#personal/billing" target="_blank" rel="noreferrer">
+        <a className="lab-button" href="https://research.phynitelab.com/#personal/billing" target="_blank" rel="noreferrer">
           {t('Open billing', 'Buka billing')}
         </a>
       </SettingsRow>

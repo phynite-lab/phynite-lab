@@ -17,6 +17,7 @@
 }
 .ra .ra-back:hover { text-decoration:underline; }
 .ra-page { padding:7px 16px 24px; }
+.ra-page.ra-compute { max-width:1232px; margin-inline:auto; }
 .ra-tabs { gap:4px; margin-bottom:14px; }
 .ra h2 { margin:15px 0 6px; }
 .ra p { color:var(--v6-muted); padding:12px 0; }
@@ -71,6 +72,8 @@
 }
 @container (max-width:540px) {
   .ra-page { padding-inline:8px; }
+  .ra > header { height:auto; padding-block:5px; }
+  .ra-source { min-height:44px; }
   .ra-table :is(th,td):nth-child(6),.ra-table :is(th,td):last-child { display:none; }
   .ra-table :is(th,td) { padding:0 4px; }
   .ra-table th:nth-child(5) { width:30%; }
@@ -78,3 +81,11 @@
   .ra-stats > div { padding:8px; }
   .ra-stats svg { display:none; }
 }
+.ra .ra-page.ra-cloud { width:min(100%,752px); margin-inline:auto; padding:16px 24px; overflow-wrap:anywhere; }
+.ra .ra-cloud .settings-section-heading p { padding:0; }
+.ra .ra-cloud .settings-section-heading h2 { font-size:16px; }
+.ra .ra-cloud .settings-group-content { padding:12px 16px; }
+.ra .ra-cloud .settings-row p { padding:0; }
+.ra .ra-cloud .local-settings-form { gap:12px; padding:14px; }
+.ra .ra-cloud .local-settings-form label { min-width:0; }
+.ra:has(.ra-cloud) > header a { margin-left:0; }

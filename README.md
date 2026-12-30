@@ -47,13 +47,13 @@ in the same project, then pass the results to an analysis module.
 
 | Work with | What you can do |
 | --- | --- |
-| Crystal structures | Import, inspect and edit structures in 3D; browse crystal databases and prepare primitive cells, conventional cells and supercells. |
+| Crystal structures | Import local files or search Materials Project. Inspect and edit structures in 3D and prepare primitive cells, conventional cells and supercells. |
 | Quantum ESPRESSO | Configure DFT workflows for SCF, relaxation, bands, density of states, phonons and transport. |
 | LAMMPS | Prepare guided or manual molecular dynamics runs, inspect trajectories and connect analysis modules. |
 | Workflow canvas | Connect structures, calculations and analysis with explicit dependencies. |
 | Results & figures | Inspect execution history, logs and artifacts; create scientific figures and export data. |
 | HPC clusters | Submit QE jobs over SSH to Slurm or OpenPBS using your institution's installed scientific environment. |
-| External agents (V6 source preview) | Choose an optional Phynite Lab text guide for Codex, Claude Code or Antigravity. |
+| External agents | Choose an optional Phynite Lab text guide for Codex, Claude Code or Antigravity. |
 
 <table>
   <tr>
@@ -95,16 +95,20 @@ backend. You don't need Docker, a global Python installation, a source checkout
 or a Cloud account. Leave npm optional dependencies enabled; npm uses them to
 select the native package for your platform.
 
-**Before your first calculation:**
+### Before your first calculation
 
-1. Open **Settings → Compute** and install **DFT** and/or **MD & analysis**.
-   Solver runtimes are separate downloads from the application.
-2. Verify the detected platform, required solver capability and isolation probe.
-   Select the required potentials separately under their own licenses. For DFT,
-   install the chosen pseudopotential library or provide the exact UPF files.
-3. Create a small reference calculation, select **Your computer** in the run
-   review and inspect the final state, numerical output, execution log,
-   provenance and checksums before moving to a larger workflow.
+1. In **Modules → Browse**, open **Quantum ESPRESSO** for DFT or **LAMMPS**
+   for molecular dynamics. LAMMPS shares a runtime with **OVITO** for analysis.
+   Where available, choose **Install**, check the target and disk budget, then
+   **Install runtime**. Solver downloads are separate from npm installation.
+2. Check **Modules → Runtimes** for readiness. For manual LAMMPS, verify
+   **Modules → LAMMPS → Manual LAMMPS isolation**. Select potentials under their
+   own licenses. For DFT, install the chosen pseudopotential library or supply
+   the exact UPF files.
+3. Review CPU, RAM and parallel jobs under **Settings → Compute**. Create a
+   small reference calculation, select **Your computer** in the run review
+   and inspect the final state, numerical output, execution log, provenance
+   and checksums before moving to a larger workflow.
 
 For the full setup and troubleshooting path, see
 [install, update and diagnose](https://phynitelab.com/guide/npm-local-app).
@@ -112,8 +116,8 @@ For the full setup and troubleshooting path, see
 <details>
 <summary>Pseudopotentials and failed runs</summary>
 
-For SSSP inputs, install **Precision** or **Efficiency** under **DFT
-pseudopotentials**. Downloads use the pinned official Materials Cloud release,
+For SSSP inputs, open **Modules → Quantum ESPRESSO → DFT pseudopotentials**
+and install **Precision** or **Efficiency**. Downloads use the pinned official Materials Cloud release,
 retain its license notices and are checked before activation. Installing a
 library preserves your selected physical settings. You can also upload UPF files
 without installing a library.
@@ -174,21 +178,21 @@ Projects, inputs and results live on your computer, with SQLite for metadata and
 files for artifacts. Local work needs no login. The hosted control plane is
 maintained separately and is not required to build or run this application.
 
-### V6 source preview
+### Workspace in 0.1.37
 
-After [preparing the backend](#develop-and-contribute), run `npm run dev:local`
-to try the [workspace](docs/workspace-experience.md) from this checkout. The
-published npm package may have a different interface. Open a project on Canvas,
-inspect structures in Materials, check runtime readiness in Modules and follow
-jobs in Runs and Compute. The workspace Labbook is a local board. The Labbook
-tab inside a project opens its existing Notes editor.
+Open a project on Canvas, inspect saved structures in **Materials**, check
+runtime readiness in **Modules** and follow jobs in **Runs** and **Compute**.
+The workspace **Labbook** is a local board. The **Labbook** tab inside a
+project opens its versioned Notes editor. The [workspace guide](docs/workspace-experience.md)
+covers these controls and how to try them from this checkout. Check your
+installed version with `phynite-lab --version` if the menus differ.
 
 The tour lets you select external agents and choose **Install selected** or
 continue without them. You can also install a guide later from **Settings →
 Privacy & session → External coding agents**. Each selected tool gets a text-only
 `SKILL.md`. This grants no project access, configures no MCP server and starts
 no sharing. The earlier AI backend remains for compatibility. There is no
-embedded chat in the V6 workspace.
+embedded chat in this workspace.
 
 ### Optional Research monitoring
 
@@ -197,10 +201,10 @@ In builds that support Research, run `phynite-lab --research` or choose
 workspace at `~/.phynite-lab-research` with its own project database, solver
 installations and credentials. The original directory remains available with
 `phynite-lab`. Use `phynite-lab status --research` and `phynite-lab stop --research`
-for the separate process. For the V6 source preview, run
+for the separate process. For a development checkout, run
 `npm run dev:local -- --research` to use `~/.phynite-lab-research-dev`.
 
-1. In the V6 Research workspace, choose **Continue with Google** on the
+1. In the Research workspace, choose **Continue with Google** on the
    welcome screen and approve the displayed code. Finish account setup at
    [Research](https://research.phynitelab.com/) if prompted.
 2. Open **Settings → Account**. Sign-in alone sends no project data and
@@ -273,9 +277,9 @@ and Indonesian, with downloadable Markdown copies and annotated screenshots.
 | Looking for | Start here |
 | --- | --- |
 | Installation, updates and troubleshooting | [npm local app guide](https://phynitelab.com/guide/npm-local-app) |
-| Crystal databases and structure imports | [Crystal database guide](docs/crystal-database.md) |
+| Materials Project and structure imports | [Structure import guide](docs/crystal-database.md) |
 | SSH, Slurm and OpenPBS configuration | [Local HPC clusters](docs/hpc-clusters.md) |
-| V6 workspace and external agents | [Workspace controls](docs/workspace-experience.md) · [External coding agents](docs/settings-preferences.md#external-coding-agents) |
+| Workspace and external agents | [Workspace controls](docs/workspace-experience.md) · [External coding agents](docs/settings-preferences.md#external-coding-agents) |
 | Preferences and local compute setup | [Settings reference](https://phynitelab.com/guide/settings-reference) |
 | Local backups and optional project sync | [Storage & backup](https://phynitelab.com/guide/storage-backup) · [Cloud Sync](https://phynitelab.com/guide/cloud-sync) |
 | Native packages, solvers and release evidence | [Local distribution](docs/local-distribution.md) · [Native runtimes](docs/native-runtime-releases.md) |

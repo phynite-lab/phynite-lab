@@ -1,5 +1,6 @@
 'use client';
 
+import { SidebarExpand } from './ResearchDestinations';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleX, Clock3, Copy, FolderOpen, FolderTree, Link2, MoreHorizontal, Palette, Pencil, Pin, PinOff, Plus, Search, SlidersHorizontal, Trash2, X } from 'lucide-react';
@@ -173,6 +174,7 @@ export function WorkspaceHome({ projects, owner, canCreate, onCreate, onEdit, on
   const empty = shell.projectsReady && !shell.projectsError && !projects.length;
   return <>
     <header className="p6-heading">
+      <SidebarExpand />
       <h1>{t('Projects', 'Project')}</h1>{shell.projectsReady && <span>{projects.length}</span>}
       <div className="p6-spacer" />
       {!empty && <>

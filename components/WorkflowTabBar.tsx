@@ -1,5 +1,6 @@
 'use client';
 
+import { SidebarExpand } from './ResearchDestinations';
 import { BookOpen, ChevronRight, FlaskConical, Folder, History, MoreHorizontal, Workflow, X } from 'lucide-react';
 import { useId, useRef, type ReactNode } from 'react';
 import { useLocale } from '@/app/locale-provider';
@@ -28,6 +29,7 @@ export function WorkflowTabBar({ active, openTabs, nodes, projectName, color, st
   ];
   const tabs = openTabs.flatMap(id => nodes.filter(node => node.id === id));
   return <header className="canvas-header">
+    <SidebarExpand />
     <button className="canvas-project" disabled={disabled} title={projectName} onClick={() => onOpen('canvas')}>
       <i style={{ backgroundColor: color }} /><span>{projectName}</span><ChevronRight size={12} />
     </button>

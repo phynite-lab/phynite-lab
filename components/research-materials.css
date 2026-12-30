@@ -79,3 +79,15 @@
 @media (pointer:coarse) {
   .research-materials .v6-button, .mat-columns button, .mat-search { min-height: 44px; min-width: 44px; }
 }
+
+.mat-library .mat-connect { margin-top:24px; max-width:530px; }
+.mat-connect #materials-project > header { display:flex; gap:12px; align-items:center; justify-content:space-between; }
+.mat-connect #materials-project h2 { font:500 14px/20px var(--font-ui); }
+.mat-connect #materials-project p { margin:4px 0; }
+.mat-connect #materials-project .lab-tag { font:inherit; color:var(--v6-muted); background:none; border:0; }
+.mat-connect #materials-project .settings-api-key-form { display:grid; gap:8px; padding:14px; margin-top:14px; border:0; border-radius:9px; background:var(--v6-panel); }
+.mat-connect .settings-api-key-field { display:grid; gap:6px; font:inherit; }
+.mat-connect #materials-project input { border:1px solid var(--v6-line); border-radius:6px; width:100%; min-width:0; color:inherit; font:inherit; background:var(--v6-bg); padding:7px 10px; }
+.mat-connect #materials-project input:focus-visible { outline:2px solid var(--v6-focus); outline-offset:1px; }
+.mat-connect #materials-project .settings-api-key-actions { display:flex; gap:6px; flex-wrap:wrap; }
+.mat-connect #materials-project .settings-api-key-feedback[role=status] { color:var(--v6-green); }

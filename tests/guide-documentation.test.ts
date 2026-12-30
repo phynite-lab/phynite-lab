@@ -130,6 +130,23 @@ test('generated guides match their downloads, retain anchors, and include source
   }
 });
 
+test('both guides separate solver setup, hardware limits, cloud transfers and Materials Project access', () => {
+  for (const [index, sections] of guides.entries()) {
+    const [modules, hardware, materials, compute, pseudopotentials] = index === 0
+      ? ['Modules', 'Settings → Compute', 'Materials', 'Compute', 'DFT pseudopotentials']
+      : ['Modul', 'Pengaturan → Komputasi', 'Material', 'Komputasi', 'Pseudopotential DFT'];
+    const text = JSON.stringify(sections);
+    for (const destination of [hardware, modules + ' → Quantum ESPRESSO → ' + pseudopotentials, modules + ' → LAMMPS',
+      modules + ' → OVITO', modules + ' → Runtimes', materials + ' → Materials Project', compute + ' → Phynite Cloud']) {
+      assert.ok(text.includes(destination), 'Missing guide destination ' + destination);
+    }
+    assert.doesNotMatch(text, /Crystallography Open Database|crystallography\.net|compute-runtime-setup|(?:Settings → Compute|Pengaturan → Komputasi) → Materials Project/i);
+    const links = sections.flatMap(section => section.blocks.flatMap(block => block.links?.map(link => link.href) ?? []));
+    assert.ok(links.includes('/workspace?view=materials&tab=materials-project'));
+    assert.ok(links.includes('/workspace?view=modules&tab=runtimes'));
+  }
+});
+
 test('legacy AI guide links now describe optional text skills in both languages', () => {
   for (const sections of guides) {
     const skills = sections.find(section => section.id === 'ai-providers');

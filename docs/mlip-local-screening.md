@@ -1,6 +1,9 @@
 # Local MACE screening
 
-Settings → Compute → MLIP installs a separate isolated environment explicitly.
+Open **Modules → Quantum ESPRESSO → Machine learning potential** after installing
+the DFT runtime. If your platform is eligible, review the model MIT license
+and free disk space, then choose **Install and qualify MACE**. This starts a
+separate isolated setup. Installation alone does not establish readiness.
 The initial exact package lock targets macOS ARM64 with CPython 3.12 from the
 already approved DFT runtime. Other platforms remain unavailable until a reviewed
 lock and actual target qualification exist. The MLIP environment does not replace
@@ -27,7 +30,12 @@ failed because OpenMP shared-memory initialization was denied by the OS sandbox.
 No supported scientific platform is claimed yet; the runtime remains disabled
 until the full local qualification succeeds. Isolation checks stay enforced.
 
-AI `read_mlip_runtime` reports readiness. `run_mlip` reviews an exact saved structure,
+## Compatibility backend
+
+These tools describe the retained backend protocol. The workspace has no
+embedded chat. Installing an external agent guide does not connect these tools.
+
+`read_mlip_runtime` reports readiness. `run_mlip` reviews an exact saved structure,
 its checksum and periodicity, a single point or fixed-cell relaxation, force
 criterion (eV/angstrom), maximum 500 steps and maximum one-hour wall budget. Its
 normal action card requires the existing scientific checks and permission mode.

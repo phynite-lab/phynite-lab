@@ -1,52 +1,43 @@
-# Crystal database imports
+# Materials Project and local structure imports
 
-Open **Crystal database** from a Crystal module, a project structure library or MD
-Lab. Select the source, then search a formula, element list or returned source ID.
-Sources are selected explicitly; a failure never substitutes another database.
-Materials Project alone requires an API key, stored through Settings → Compute.
-Public OPTIMADE requests never receive that key.
+**Materials Project** is the only online database offered in the workspace.
+Create or select a destination project before importing. Local files work
+without a database account.
 
-| Source | Property filters | Sort | Paging |
-| --- | --- | --- | --- |
-| COD | None | Source order | Pages within the returned coordinate-record list |
-| Materials Project | Space group, site counts, band gap, energy above hull | Sites, gap, energy above hull | Offset |
-| OQMD | Space group, site counts, gap, stability distance | Stability distance | Offset |
-| AFLOW | Space group, site counts, gap | Source order | Page number |
-| JARVIS-DFT | Site counts | Source order | Fixed first page; narrow the query |
-| Alexandria PBE | Space group, site counts, gap, energy above hull | Sites, gap, energy above hull | Offset |
-| NOMAD | Space group and site counts | Sites | Offset |
+- For a file, open **Materials → Import → Choose file**. Review the formula,
+  atom count, lattice, periodic axes and SHA-256, choose a project and select
+  **Save to project**.
+- For a database record, open **Materials → Materials Project**, enter your
+  [API key](https://next-gen.materialsproject.org/api) under **Database access**,
+  then choose **Save API key** and **Test connection**. Choose a project and
+  select **Search Materials Project**. The [credential guide](settings-preferences.md#materials-project-api-key)
+  explains local storage and the `MP_API_KEY` fallback.
+- In a Crystal structure editor, choose **Materials Project** to replace the
+  structure in that node while retaining its Canvas connections. Review the
+  selected geometry before choosing **Use structure**.
 
-Provider endpoints come from the [OPTIMADE provider registry](https://providers.optimade.org/).
-The adapters follow the [OPTIMADE specification](https://github.com/Materials-Consortia/OPTIMADE/blob/master/optimade.rst)
-and the source-specific fields advertised by each provider. The UI exposes the
-controls each adapter supports. Page requests rebuild a fixed HTTPS endpoint;
-untrusted `links.next` URLs are never fetched.
+Search by formula, chemical system, element list or a Materials Project ID.
+**Filters and sorting** lets you restrict the space group, number of sites,
+band gap (eV) and energy above hull (eV/atom). Sort by sites, gap or energy
+above hull. The workspace requests up to 12 records per page. A failed lookup
+does not switch databases. **Source notes** explains omitted records.
 
-AFLOW requires element lists such as `Si-O` for compounds; exact formula matching
-is unavailable. Some AFLOW records use bulk composition fractions where per-site
-occupancies are required. Those records are omitted with a source note rather
-than silently changing occupancies. JARVIS ignores paging and sort parameters and
-can match additional elements in an element-list search; its first-page limitation
-is explicit. Outages, rate limits and invalid source records remain visible.
-
-The browser retrieves up to 30 records per page (JARVIS returns up to 20), and
-accepts structures with up to 5,000 sites. Invalid or singular cells, unresolved
-implicit atoms and unsupported assemblies are rejected. Missing properties remain
-unavailable; JARVIS's `-99999` missing-value sentinel is never displayed as a real
-result. Other reported numerical values, including negative stability distances,
-are retained. Band gaps use eV, energy above hull/stability distances use eV/atom,
-densities use g/cm³ and lattice vectors use Å. No stability label is inferred from
-an unreported boolean.
+Imports accept up to 5,000 sites. Invalid or singular cells, unresolved implicit
+atoms and unsupported assemblies are rejected. Missing properties remain
+unavailable. Densities use g/cm³ and lattice vectors use Å. No stability label
+is inferred from an unreported boolean.
 
 ## Inspect and choose the cell
 
 Click a result to preview the exact imported geometry with the shared crystal
 viewport. Inspect its lattice, site count, periodicity, properties, source URL and
-checksum. Check the records to import; the selection applies to the current page.
+checksum. Check the desired record on the current page and choose **Import**
+from the Materials search. In **Materials → Saved**, select a structure to
+review its 3D view and source, then choose **Add to Canvas** or **Open on Canvas**.
 
 **Cell from source** preserves its normalized geometry. **Primitive cell** and
 **Conventional cell** use `spglib.standardize_cell` in the already installed local
-DFT runtime. Install that runtime in Settings → Compute if needed. Conversion
+DFT runtime. Install it in **Modules → Quantum ESPRESSO** if needed. Conversion
 runs in the existing native sandbox, with a displayed symmetry tolerance in Å,
 `angle_tolerance=-1` and `no_idealize=True`. Basis lengths, angles and atomic
 positions are not idealized. The method, spglib version and parameters are saved.
@@ -66,7 +57,7 @@ cell spacing without enabling periodic boundary conditions.
 
 ## Retained evidence
 
-Each import retains the source CIF or serialized JSON record, its SHA-256,
+Each database import retains the source CIF or serialized JSON record, its SHA-256,
 database/source ID, official URL, retrieval time, source modification time when
 reported, normalized source-geometry SHA-256 and terms URL. Source JSON is an
 individual record serialized by the adapter, rather than the entire HTTP response.
@@ -79,6 +70,37 @@ Its source record and transformation history remain attached. Mixed or partially
 occupied structures need an ordered configuration before a derived atomic XYZ
 can be written.
 
-AI search supports the same seven sources and page offsets. It returns source
-IDs and checksums, while importing refetches and checks the chosen record before
-the existing project-owned change/approval flow. An import does not start a solver.
+## Compatibility adapters
+
+Older backend clients and saved provenance may refer to the adapters below.
+These technical limits apply to the underlying adapters. Only Materials Project
+appears in the workspace database browser. The adapter API accepts a maximum
+of 30 records per page. Public OPTIMADE requests never receive the Materials
+Project key.
+
+| Adapter | Property filters | Sort | Paging |
+| --- | --- | --- | --- |
+| COD | None | Source order | Pages within the returned coordinate-record list |
+| Materials Project | Space group, site counts, band gap, energy above hull | Sites, gap, energy above hull | Offset |
+| OQMD | Space group, site counts, gap, stability distance | Stability distance | Offset |
+| AFLOW | Space group, site counts, gap | Source order | Page number |
+| JARVIS-DFT | Site counts | Source order | First page only, up to 20 records |
+| Alexandria PBE | Space group, site counts, gap, energy above hull | Sites, gap, energy above hull | Offset |
+| NOMAD | Space group and site counts | Sites | Offset |
+
+The OPTIMADE adapters use the [provider registry](https://providers.optimade.org/),
+the [OPTIMADE specification](https://github.com/Materials-Consortia/OPTIMADE/blob/master/optimade.rst)
+and provider-specific fields. Page requests rebuild a fixed HTTPS endpoint.
+Untrusted `links.next` URLs are never fetched.
+
+AFLOW requires element lists such as `Si-O` for compounds. Exact formula
+matching is unavailable. Records with bulk composition fractions in place of
+per-site occupancies are omitted with a source note. JARVIS ignores paging
+and sort parameters and can match additional elements in an element-list
+search. Its `-99999` sentinel denotes missing data. Other reported values,
+including negative stability distances in eV/atom, are retained.
+
+The compatibility search tool returns source IDs and checksums. Import refetches
+and checks the selected record before requesting a project change. An import
+does not start a solver. Installing an external agent guide does not enable
+these tools.

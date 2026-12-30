@@ -10,13 +10,12 @@ export function localComputeGuide(locale: Locale): GuideSection {
     group: t('Compute paths', 'Jalur compute'),
     title: t('Local npm compute and hosted workers', 'Compute npm lokal dan worker hosted'),
     intro: t(
-      'The local npm app runs DFT, MD, and analysis through installed native runtimes without Phynite login or Docker. Its setup lives in Settings → Compute. The hosted website uses a separate paired-worker flow, described later in this chapter; it is not a fallback runtime for the npm app.',
-      'Aplikasi npm lokal menjalankan DFT, MD, dan analisis melalui runtime native tanpa login Phynite atau Docker. Setup berada di Pengaturan → Komputasi. Website hosted memakai alur worker terhubung yang berbeda, dijelaskan setelah bagian native; worker hosted bukan fallback runtime untuk aplikasi npm.',
+      'The local npm app runs DFT, MD, and analysis through installed native runtimes without Phynite login or Docker. Use Modules to install solvers and Settings → Compute to set local resource limits. The hosted website uses a separate paired-worker flow, described later in this chapter; it is not a fallback runtime for the npm app.',
+      'Aplikasi npm lokal menjalankan DFT, MD, dan analisis melalui runtime native tanpa login Phynite atau Docker. Gunakan Modul untuk memasang solver dan Pengaturan → Komputasi untuk mengatur batas sumber daya lokal. Website hosted memakai alur worker terhubung yang berbeda, dijelaskan setelah bagian native; worker hosted bukan fallback runtime untuk aplikasi npm.',
     ),
     blocks: [
       {
         title: t('Choose the execution path', 'Pilih jalur eksekusi'),
-        visuals: [{ kind: 'screenshot', src: '/docs/guide/compute-runtime-setup-desktop-dark.png', alt: t('Compute runtime setup page', 'Halaman setup runtime compute'), caption: t('Install and verify DFT or MD runtimes before choosing Your computer.', 'Instal dan verifikasi runtime DFT atau MD sebelum memilih Komputer Anda.') }, { kind: 'diagram', src: '/brand/phynite-mark-light.png', alt: t('Phynite compute path mark', 'Logo jalur compute Phynite'), caption: t('Choose local, hosted worker, or Cloud compute explicitly for each run.', 'Pilih compute lokal, worker hosted, atau Cloud secara eksplisit untuk setiap run.') }],
         table: {
           headings: [t('Path', 'Jalur'), t('Needs', 'Kebutuhan'), t('Data behavior', 'Perilaku data')],
           rows: [
@@ -31,15 +30,15 @@ export function localComputeGuide(locale: Locale): GuideSection {
         code: 'npm install -g phynite-lab\nphynite-lab',
         paragraphs: [
           t('Use Node.js 22.13 or newer. The launcher opens a browser on loopback and stores the database, projects, artifacts, runtimes, and logs under ~/.phynite-lab. A complete published package includes the native core; no source checkout, global Python, Docker, AWS CLI, or Phynite account is required.', 'Gunakan Node.js 22.13 atau lebih baru. Launcher membuka browser pada loopback dan menyimpan database, project, artefak, runtime, serta log di ~/.phynite-lab. Paket publik lengkap menyertakan core native; tidak memerlukan checkout source, Python global, Docker, AWS CLI, atau akun Phynite.'),
-          t('Open Settings → Compute. Inspect the detected platform, CPU/RAM, installed solver capabilities, and isolation probe. Choose DFT, MD/analysis, or both. Internet is needed for initial verified downloads; local scientific execution can work offline once its runtime and required potentials are present.', 'Buka Pengaturan → Komputasi. Periksa platform terdeteksi, CPU/RAM, kemampuan solver terpasang, dan probe isolasi. Pilih DFT, MD/analisis, atau keduanya. Internet diperlukan untuk unduhan terverifikasi pertama; eksekusi ilmiah lokal dapat berjalan offline setelah runtime dan potensial wajib tersedia.'),
+          t('Use Modules → Runtimes to inspect the platform and installed solvers. Choose a module to review the download and disk requirements. Initial downloads need internet access. Once the runtime and required potentials are installed, local runs can work offline.', 'Buka Modul → Runtimes untuk memeriksa platform dan solver terpasang. Pilih modul untuk melihat ukuran unduhan dan kebutuhan ruang disk. Instalasi awal memerlukan internet. Setelah runtime dan potensial tersedia, komputasi lokal dapat berjalan offline.'),
           t('Downloads use pinned versions and checksums, staging, and atomic activation. A failed update retains the previous runtime. Select potential files according to their license, exact identity, checksum, and element mapping.', 'Unduhan memakai versi serta checksum terkunci, staging, dan aktivasi atomik. Pembaruan gagal mempertahankan runtime sebelumnya. Pilih file potensial sesuai lisensi, identitas eksak, checksum, dan pemetaan unsur.'),
         ],
-        links: [{ label: t('Open Compute', 'Buka Komputasi'), href: '/account/compute' }],
+        links: [{ label: t('Open Modules', 'Buka Modul'), href: '/workspace?view=modules' }],
       },
       {
         title: t('Native app: resources, jobs, and recovery', 'Aplikasi native: resource, job, dan pemulihan'),
         steps: [
-          t('Set default CPU, RAM budget, and parallel jobs in Compute. Defaults start at one job, approximately half the logical cores, and at most half physical RAM. New defaults affect future jobs; an explicit job override does not resize an active job.', 'Atur default CPU, anggaran RAM, dan job paralel pada Komputasi. Default mulai dari satu job, sekitar setengah core logis, dan maksimum setengah RAM fisik. Default baru berlaku untuk job berikutnya; override job tidak mengubah job aktif.'),
+          t('Set default CPU, RAM budget, and parallel jobs in Settings → Compute. Defaults start at one job, approximately half the logical cores, and at most half physical RAM. New defaults affect future jobs; an explicit job override does not resize an active job.', 'Atur default CPU, anggaran RAM, dan job paralel di Pengaturan → Komputasi. Default mulai dari satu job, sekitar setengah core logis, dan maksimum setengah RAM fisik. Default baru berlaku untuk job berikutnya; override job tidak mengubah job aktif.'),
           t('Begin with a small reference calculation. Select Your computer and inspect Log through the final state. Verify actual solver success, convergence, inputs, provenance, and numerical output before interpreting the result.', 'Mulai dengan kalkulasi referensi kecil. Pilih Komputer Anda dan periksa Log sampai status akhir. Verifikasi keberhasilan solver, konvergensi, input, provenance, dan output numerik sebelum menafsirkan hasil.'),
           t('Guided and manual LAMMPS preserve the chosen physical settings. Manual input also requires a successful native sandbox probe. If isolation is unavailable, follow the shown remediation; manual execution stays blocked.', 'LAMMPS Guided dan manual mempertahankan pengaturan fisik terpilih. Input manual juga memerlukan probe sandbox native berhasil. Bila isolasi tidak tersedia, ikuti perbaikan yang ditampilkan; eksekusi manual tetap diblokir.'),
           t('Keep the CLI running and the computer awake. Cancel in the job log and wait for the final state. After a crash or restart, inspect interrupted jobs; they are not automatically rerun. A monitored RAM budget is not advertised as an operating-system hard limit.', 'Pertahankan CLI berjalan dan komputer aktif. Batalkan melalui log job dan tunggu status akhir. Setelah crash atau restart, periksa job terinterupsi; job tidak dijalankan ulang otomatis. Anggaran RAM yang dipantau tidak disebut hard limit sistem operasi.'),
@@ -49,15 +48,15 @@ export function localComputeGuide(locale: Locale): GuideSection {
       {
         title: t('First local calculation: the shortest safe path', 'Kalkulasi lokal pertama: alur aman paling singkat'),
         steps: [
-          t('Install and start the app, then open Settings → Compute.', 'Instal dan jalankan aplikasi, lalu buka Pengaturan → Komputasi.'),
-          t('Install DFT or MD/analysis, or both. Wait for the pinned download, checksum verification, and atomic activation to finish.', 'Instal DFT atau MD/analisis, atau keduanya. Tunggu unduhan bertanda versi, verifikasi checksum, dan aktivasi atomik selesai.'),
-          t('Confirm the detected solver capability and a successful native isolation probe. Manual LAMMPS stays unavailable when the probe fails.', 'Pastikan kemampuan solver terdeteksi dan probe isolasi native berhasil. LAMMPS manual tetap tidak tersedia bila probe gagal.'),
+          t('Start the app. Open Modules → Quantum ESPRESSO for DFT, Modules → LAMMPS for molecular dynamics or Modules → OVITO for trajectory analysis.', 'Jalankan aplikasi. Buka Modul → Quantum ESPRESSO untuk DFT, Modul → LAMMPS untuk dinamika molekuler, atau Modul → OVITO untuk analisis trajectory.'),
+          t('Review the selected package and disk requirements. Choose Install runtime and wait for checksum verification and activation to finish.', 'Tinjau paket yang dipilih dan kebutuhan ruang disk. Tekan Pasang runtime dan tunggu verifikasi checksum serta aktivasi selesai.'),
+          t('Check Modules → Runtimes for solver readiness. Check the isolation probe under Modules → LAMMPS. Manual LAMMPS stays unavailable when the probe fails.', 'Periksa kesiapan solver di Modul → Runtimes. Periksa hasil probe isolasi di Modul → LAMMPS. LAMMPS manual tetap tidak tersedia bila probe gagal.'),
           t('Install the pseudopotential or potential files required by the selected elements and record their exact identity and checksum.', 'Instal file pseudopotensial atau potential yang diperlukan unsur terpilih dan catat identitas serta checksum eksaknya.'),
           t('In the run review choose Your computer, submit a small reference calculation, and wait for a final state.', 'Pada tinjauan run pilih Komputer Anda, kirim kalkulasi referensi kecil, dan tunggu status akhir.'),
           t('Read the queue and execution status, the first solver error when one exists, the convergence markers, provenance, checksums, and numerical result before scaling up.', 'Baca status antrean dan eksekusi, error solver pertama bila ada, penanda konvergensi, provenance, checksum, dan hasil numerik sebelum memperbesar kalkulasi.'),
         ],
         links: [
-          { label: t('Compute setup', 'Setup komputasi'), href: '/account/compute' },
+          { label: t('Check runtimes', 'Periksa runtime'), href: '/workspace?view=modules&tab=runtimes' },
           { label: t('Calculation diagnostics', 'Diagnosis kalkulasi'), href: guidePath(locale, 'diagnostics') },
         ],
       },

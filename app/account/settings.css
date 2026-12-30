@@ -421,3 +421,32 @@
   .appearance-contrast { gap: 12px; }
   .appearance-contrast input { width: 115px; }
 }
+
+/* Keep hardware limits independent of scientific module setup. */
+.research-v6 .settings-page .settings-page-heading { margin-bottom:26px; }
+.research-v6 .settings-page .settings-page-heading h1 + p { margin-top:5px; line-height:1.5; }
+.research-v6 .settings-page .settings-section-heading { margin-bottom:8px; align-items:baseline; }
+.research-v6 .settings-page .settings-section-heading h2 { font-size:var(--research-text-base); font-weight:500; }
+.settings-page--hardware .compute-capacity { font-size:var(--research-text-base); color:var(--v6-muted); }
+.settings-page--hardware .compute-budget {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) auto; align-items:end; gap:12px; padding:14px;
+}
+.settings-page--hardware .compute-budget label { display:grid; gap:6px; min-width:0; font-size:var(--research-text-base); }
+.settings-page--hardware .compute-budget input {
+  width:100%; min-width:0; height:30px; padding:4px 9px; border:1px solid var(--v6-line);
+  border-radius:6px; font:inherit; background:var(--v6-bg); color:var(--v6-ink); font-variant-numeric:tabular-nums;
+}
+.settings-page--hardware .compute-budget input:focus-visible { outline:2px solid var(--v6-focus); outline-offset:1px; }
+.settings-page--hardware .compute-budget button { margin-block:3px; }
+.settings-page--hardware .compute-budget p { grid-column:1 / -1; margin:0; line-height:1.5; color:var(--v6-muted); }
+.settings-page--hardware .compute-budget [role=status] { color:var(--v6-green); }
+.settings-page--hardware .settings-group-content { padding:14px; }
+.settings-page--hardware .hpc-section-header h4 { font-size:var(--research-text-base); font-weight:500; }
+.settings-page--hardware .hpc-section-header p { margin:3px 0 0; color:var(--v6-muted); line-height:1.5; }
+.settings-page--hardware .hpc-cluster-list:empty { display:none; }
+@container settings (max-width:590px) {
+  .settings-page--hardware .compute-budget { grid-template-columns:minmax(0,1fr); gap:9px; }
+  .settings-page--hardware .compute-budget label { grid-template-columns:minmax(0,1fr) minmax(86px,38%); align-items:center; }
+  .settings-page--hardware .compute-budget button { justify-self:end; }
+  .settings-page--hardware .compute-budget :is(input,button), .settings-page--hardware .hpc-section-header button { min-height:44px; }
+}

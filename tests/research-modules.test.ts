@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { availableNodeKinds, disabledModules, installableComponent, installedModule, localModuleMissing, moduleIds, moduleNodes, moduleReadiness, type ModuleRuntimeState } from '../lib/research-modules.ts';
+import { availableNodeKinds, disabledModules, installableComponent, installedModule, localModuleMissing, moduleIds, moduleNodes, moduleReadiness, readyModules, runtimeModules, type ModuleRuntimeState } from '../lib/research-modules.ts';
 import { workflowKinds } from '../lib/project-workflow.ts';
 
 const host = (solver: string[], transportAvailable = false): ModuleRuntimeState => ({
@@ -67,4 +67,52 @@ test('runtime install eligibility tracks the current manifest, progress and host
   assert.equal(installableComponent('ovito', host(['md-analysis'])), null);
   state.runtime.availableComponents = [];
   assert.equal(installableComponent('ovito', state), null);
+});
+
+test('runtimes list only installed engines, independent of new-node preferences and install progress', () => {
+  const state = host([]);
+  assert.deepEqual(runtimeModules(null), []);
+  assert.deepEqual(runtimeModules(state), []);
+  state.runtime.progress = { component: 'md', state: 'downloading' };
+  assert.deepEqual(runtimeModules(state), []);
+  state.runtime.progress.state = 'failed';
+  assert.deepEqual(runtimeModules(state), []);
+  state.runtime.installed.md = { version: 'existing' };
+  assert.deepEqual(runtimeModules(state), ['lammps', 'ovito']);
+  assert.deepEqual(kinds(state), kinds(null));
+  const ready = host(['qe', 'md-analysis'], true);
+  assert.deepEqual(runtimeModules(ready), ['qe', 'btp', 'ovito']);
+  assert.deepEqual(kinds(ready, 'qe,ovito'), kinds(null));
+  assert.deepEqual(runtimeModules(ready), ['qe', 'btp', 'ovito']);
+});
+
+test('reinstall is explicit, requires a managed install and rechecks host eligibility', () => {
+  const state = host(['qe']);
+  assert.equal(installableComponent('qe', state, 'reinstall'), null);
+  state.runtime.installed.dft = { version: 'existing' };
+  assert.equal(installableComponent('qe', state), null);
+  assert.equal(installableComponent('qe', state, 'reinstall'), 'dft');
+  state.runtime.installed.md = { version: 'existing' };
+  assert.equal(installableComponent('ovito', state, 'reinstall'), 'md');
+  assert.equal(installableComponent('lammps', state, 'reinstall'), 'md');
+  state.runtime.progress = { component: 'md', state: 'installing' };
+  assert.equal(installableComponent('qe', state, 'reinstall'), null);
+  state.runtime.progress.state = 'failed';
+  assert.equal(installableComponent('ovito', state), null);
+  assert.equal(installableComponent('ovito', state, 'reinstall'), 'md');
+  state.runtime.requirements = { md: { compatible: false } };
+  assert.equal(installableComponent('lammps', state, 'reinstall'), null);
+  state.runtime.downloadAvailable = false;
+  assert.equal(installableComponent('qe', state, 'reinstall'), null);
+});
+
+test('Compute and Add node agree when a dependency is disabled or not yet validated', () => {
+  const state = host(['qe', 'md-analysis'], true);
+  state.runtime.installed.md = { version: 'existing' };
+  assert.deepEqual(readyModules(null, new Set()), []);
+  assert.deepEqual(runtimeModules(state), ['qe', 'btp', 'lammps', 'ovito']);
+  assert.deepEqual(readyModules(state, new Set()), ['qe', 'btp', 'ovito']);
+  assert.deepEqual(readyModules(state, disabledModules('qe')), ['ovito']);
+  assert.deepEqual(readyModules(state, disabledModules('qe,ovito')), []);
+  assert.deepEqual(kinds(state, 'qe,ovito'), kinds(null));
 });

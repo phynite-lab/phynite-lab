@@ -142,6 +142,8 @@
   "frozenModules": [
     "backend/local_api/__init__.py",
     "backend/local_api/archives.py",
+    "backend/local_api/labbook.py",
+    "backend/local_api/external_skills.py",
     "backend/local_api/bundles.py",
     "backend/local_api/cloud_client.py",
     "backend/local_api/cloud_compute.py",

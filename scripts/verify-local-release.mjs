@@ -17,7 +17,7 @@ import { validateNativeInventory } from '../packages/phynite-lab/lib/native-inve
 import { validateBundledNoticeIndex, validateBundledNoticeReport } from '../packages/phynite-lab/lib/bundled-notices.mjs';
 
 export const RELEASE_TARGETS = Object.freeze([...DISTRIBUTION_TARGETS]);
-export const SMOKE_CHECKS = Object.freeze(['clean-install', 'native-core', 'loopback-security', 'local-workspace', 'research-workspace', 'ui-desktop-mobile', 'hpc-download-layout', 'persistence-restart', 'project-import-export', 'local-ai-provider-connections', 'optional-cloud-no-auto-upload']);
+export const SMOKE_CHECKS = Object.freeze(['clean-install', 'native-core', 'loopback-security', 'local-workspace', 'research-workspace', 'ui-desktop-mobile', 'hpc-download-layout', 'persistence-restart', 'project-import-export', 'local-ai-provider-connections', 'external-agent-skills', 'optional-cloud-no-auto-upload']);
 export const SCIENTIFIC_CHECKS = Object.freeze(['runtime-install', 'qe-reference', 'app-qe-queue-reference', 'app-queued-cancel-restart', 'md-guided-reference', 'md-manual-reference', 'analysis-reference', 'sandbox-probe', 'sandbox-denials', 'cancel-resource-recovery', 'installer-failure-recovery']);
 const HASH = /^[a-f0-9]{64}$/;
 const COMMIT = /^[a-f0-9]{40}$/;
@@ -61,13 +61,8 @@ function run(executable, args, input) {
     child.stderr.on('data', value => { stderr += value; });
     child.on('error', reject);
     child.on('close', code => code === 0 ? accept(stdout) : reject(new Error(`Release archive inspection failed (${executable}, exit ${code}): ${stderr.slice(0, 500)}`)));
-    if (input) input(child.stdin).catch(error => {
-      // git needs only the leading archive header and closes stdin early on
-      // larger source bundles. Its exit status still verifies that header;
-      // the complete archive/checksum is validated independently below.
-      const earlyClose = ['EPIPE', 'ERR_STREAM_PREMATURE_CLOSE'].includes(error.code);
-      if (!earlyClose || executable !== 'git' || args[0] !== 'get-tar-commit-id') reject(error);
-    }); else child.stdin.end();
+    child.stdin.on('error', reject);
+    child.stdin.end(input);
   });
 }
 
@@ -285,10 +280,19 @@ async function verifyLocalReleaseInternal(inventoryPath, expected = {}) {
   if (release.schemaVersion !== 1 || release.format !== 'phynite-local-release-candidate' || !VERSION.test(release.version ?? '') || release.source?.repository !== RELEASE_REPOSITORY || !COMMIT.test(release.source?.commit ?? '')) fail('Invalid public release inventory identity.');
   if (expected.version && release.version !== expected.version || expected.sourceCommit && release.source.commit !== expected.sourceCommit) fail('Release evidence does not match the explicitly requested public source commit/version.');
   const archive = await regularFile(root, release.sourceArchive, 'Corresponding source archive');
-  // Git reads only the commit header, and tar can stop before the gzip footer.
-  // Validate through EOF before allowing either consumer to close its pipe early.
-  await pipeline(createReadStream(archive), createGunzip(), new Writable({ write(chunk, encoding, done) { done(); } }));
-  const sourceCommit = (await run('git', ['get-tar-commit-id'], destination => pipeline(createReadStream(archive), createGunzip(), destination))).trim();
+  // git get-tar-commit-id consumes the first two tar blocks. Keep those
+  // bytes while checking the complete gzip stream, so Git cannot close the
+  // pipe mid-write and mask a later validation error on larger archives.
+  const header = Buffer.alloc(1024);
+  let offset = 0;
+  await pipeline(createReadStream(archive), createGunzip(), new Writable({
+    write(chunk, encoding, done) {
+      if (offset < header.length) offset += chunk.copy(header, offset);
+      done();
+    },
+  }));
+  if (offset !== header.length) fail('Incomplete corresponding source archive header.');
+  const sourceCommit = (await run('git', ['get-tar-commit-id'], header)).trim();
   if (sourceCommit !== release.source.commit) fail('The source archive is not a git archive of the exact public source commit.');
   const sourceEntries = (await run('tar', ['-tzf', archive])).trim().split('\n');
   if ((await run('tar', ['-tvzf', archive])).trim().split('\n').some(entry => !/^[-d]/.test(entry))) fail('Corresponding source cannot contain links or special files.');

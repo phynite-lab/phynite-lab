@@ -77,7 +77,19 @@ export function ResearchDestinations({ project, replay, compact = false }: { pro
   </nav>;
 }
 
-export function SidebarHeading({ project, peek, dock, search }: { project: boolean; peek: boolean; dock: () => void; search?: React.ReactNode }) {
+export function SidebarExpand() {
+  const shell = useResearchShell();
+  const { t } = useLocale();
+  if (!shell || shell.preferences.sidebarDocked) return null;
+  const label = t('Expand navigation sidebar', 'Buka navigasi');
+  return <button type="button" className="v6-expand" aria-label={label} title={label} aria-keyshortcuts="["
+    aria-controls="research-navigation" aria-expanded={shell.sidebarOpen} onClick={event => {
+      shell.toggleSidebar(event.currentTarget);
+      if (event.detail === 0) requestAnimationFrame(() => document.querySelector<HTMLElement>('#research-navigation :is(a[href],button:not(:disabled))')?.focus());
+    }}><PanelLeft size={14} aria-hidden="true" /></button>;
+}
+
+export function SidebarHeading({ project, search }: { project: boolean; search?: React.ReactNode }) {
   const shell = useResearchShell()!;
   const { t } = useLocale();
   return <header className="research-sidebar-heading">
@@ -86,7 +98,6 @@ export function SidebarHeading({ project, peek, dock, search }: { project: boole
       event.preventDefault(); shell.navigate('home', '/workspace');
     }}><ArrowLeft size={14}/>{t('Projects','Proyek')}</Link> : <WorkspaceSwitch />}
     {search}
-    {peek && <button type="button" aria-label={t('Keep sidebar open','Pertahankan sidebar')} onClick={dock}><PanelLeft size={15}/></button>}
   </header>;
 }
 

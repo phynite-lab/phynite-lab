@@ -5,8 +5,9 @@ import { ResearchWelcome, ResearchTour } from './ResearchWelcome';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Bell, FolderOpen, Menu, Monitor, PanelLeft, Search, X } from 'lucide-react';
+import { Bell, FolderOpen, Menu, Monitor, Search, X } from 'lucide-react';
 import { useSession } from '@/app/use-session';
+import { hasUserProfile } from '@/app/auth-client';
 import { useLabAccount } from '@/app/use-lab-account';
 import { ResearchAccessGate } from '@/app/research-access-gate';
 import { useLocale } from '@/app/locale-provider';
@@ -103,7 +104,7 @@ function ResearchApplicationShell({ children }: { children: ReactNode }) {
   const [slotSections, setSlotSections] = useState<Record<string, NavigationSection>>({});
   const [preview, setPreview] = useState<NavigationSection | null>(null);
   const [tour, setTour] = useState(false);
-  const expandButton = useRef<HTMLButtonElement>(null);
+  const expandButton = () => document.querySelector<HTMLButtonElement>('.research-v6 .v6-expand');
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mobileLayout, setMobileLayout] = useState(false);
   const [width, setWidth] = useState(() => {
@@ -192,11 +193,12 @@ function ResearchApplicationShell({ children }: { children: ReactNode }) {
       const accountFocused = compactControlFocus.current === 'account';
       const resourceFocused = compactControlFocus.current === 'resources';
       const navigationFocused = navigation.current?.contains(document.activeElement);
+      resizeCleanup.current?.();
       setMobileLayout(media.matches); setMobileOpen(false); setPreview(null);
       requestAnimationFrame(() => {
         if (resourceFocused) document.querySelector<HTMLElement>('.workspace-resources-meter')?.focus({ preventScroll: true });
         else if (accountFocused) document.querySelector<HTMLElement>(media.matches ? '.lab-account-menu--mobile .lab-account-toggle, .lab-local-connection-actions[data-account-variant="mobile"] a' : '.lab-account-menu--sidebar .lab-account-toggle, .lab-local-connection-actions[data-account-variant="sidebar"] a')?.focus({ preventScroll: true });
-        else if (navigationFocused) (media.matches ? document.querySelector<HTMLElement>('.workflow-history-controls button[aria-controls="research-navigation"]') ?? mobileTrigger.current : expandButton.current ?? navigation.current?.querySelector<HTMLElement>('a,button'))?.focus({ preventScroll: true });
+        else if (navigationFocused) (media.matches ? document.querySelector<HTMLElement>('.workflow-history-controls button[aria-controls="research-navigation"]') ?? mobileTrigger.current : expandButton() ?? navigation.current?.querySelector<HTMLElement>('a,button'))?.focus({ preventScroll: true });
       });
     };
     media.addEventListener('change', change);
@@ -229,16 +231,18 @@ function ResearchApplicationShell({ children }: { children: ReactNode }) {
     if (matchMedia('(max-width: 960px)').matches) { mobileOpener.current = document.activeElement as HTMLElement; setMobileOpen(true); } else setPreview(section);
   }, [section, setPreview]);
   const settingsSidebar = section === 'account' || section === 'billing';
-  const docked = settingsSidebar || prefs.preferences.sidebarDocked;
+  const docked = prefs.preferences.sidebarDocked;
   const sidebarOpen = mobileLayout ? mobileOpen : docked || Boolean(preview);
-  const toggleSidebar = (trigger?: HTMLElement) => {
+  const toggleSidebar = useCallback((trigger?: HTMLElement) => {
     if (closeTimer.current) { clearTimeout(closeTimer.current); closeTimer.current = null; }
     setPreview(null);
     if (matchMedia('(max-width: 960px)').matches) {
       if (!mobileOpen) mobileOpener.current = trigger ?? document.activeElement as HTMLElement;
       setMobileOpen(!mobileOpen);
-    } else if (!settingsSidebar) prefs.change({ type: 'dock', docked: !docked });
-  };
+    } else {
+      prefs.change({ type: 'dock', docked: !docked });
+    }
+  }, [mobileOpen, prefs, docked]);
   const closeMobileNavigation = useCallback(() => setMobileOpen(false), []);
   const focusKeepsPreview = useCallback(() => {
     const focused = document.activeElement;
@@ -287,7 +291,7 @@ function ResearchApplicationShell({ children }: { children: ReactNode }) {
   const workflowSidebar = projectWorkspace;
   const canBrowse = !hasSlot && !workflowSidebar && !settingsSidebar;
   const label = (id: NavigationSection) => id === 'home' ? session?.cloud?.research ? t('Personal','Pribadi') : t('Local workspace','Workspace lokal') : id === 'profile' ? t('Profile', 'Profil') : id === 'account' ? t('Settings', 'Pengaturan') : id === 'billing' ? t('Billing', 'Tagihan') : id === 'ai' ? 'Phynite AI' : t(researchFeatures[id].en, researchFeatures[id].id);
-  const leave = useCallback(() => { if (!docked && !mobileOpen) { if (closeTimer.current) clearTimeout(closeTimer.current); closeTimer.current = setTimeout(() => { if (!navigation.current?.matches(':hover') && !focusKeepsPreview() && !document.querySelector('[data-research-sidebar-interaction]')) setPreview(null); }, 180); } }, [docked, mobileOpen, focusKeepsPreview, setPreview]);
+  const leave = useCallback(() => { if (!docked && !mobileOpen) { if (closeTimer.current) clearTimeout(closeTimer.current); closeTimer.current = setTimeout(() => { if (!resizeCleanup.current && !navigation.current?.matches(':hover') && !focusKeepsPreview() && !document.querySelector('[data-research-sidebar-interaction]')) setPreview(null); }, 180); } }, [docked, mobileOpen, focusKeepsPreview, setPreview]);
   useEffect(() => {
     const element = navigation.current;
     if (!element) return;
@@ -304,7 +308,7 @@ function ResearchApplicationShell({ children }: { children: ReactNode }) {
       if (event.key === 'Escape' && (inside || !docked && preview || mobileOpen)) {
         event.preventDefault(); setPreview(null); setMobileOpen(false);
         // Return focus outside the hidden panel without reopening a rail hover preview.
-        (mobileLayout ? mobileTrigger.current : expandButton.current)?.focus();
+        requestAnimationFrame(() => (mobileLayout ? mobileTrigger.current : expandButton())?.focus());
       }
       if (mobileOpen && event.key === 'Tab') {
         const items = Array.from(element.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), input, [tabindex="0"]')).filter(item => item.getClientRects().length);
@@ -330,13 +334,12 @@ function ResearchApplicationShell({ children }: { children: ReactNode }) {
       if (!(event.target instanceof HTMLTextAreaElement) && matchesShortcut(event, 'open-settings')) { event.preventDefault(); navigate('account', '/account/appearance'); }
       else if (!(event.target instanceof HTMLTextAreaElement) && (matchesShortcut(event, 'toggle-sidebar') || event.key === '[' && !event.ctrlKey && !event.metaKey && !event.altKey)) {
         event.preventDefault();
-        if (mobileLayout) setMobileOpen(current => !current);
-        else if (!settingsSidebar) { setPreview(null); prefs.change({ type: 'dock', docked: !docked }); }
+        toggleSidebar();
       }
     };
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
-  }, [navigate, mobileLayout, settingsSidebar, docked, prefs]);
+  }, [navigate, toggleSidebar]);
   const setSidebarWidth = (value: number) => {
     const next = Math.min(400, Math.max(208, Math.round(value)));
     setWidth(next);
@@ -354,18 +357,17 @@ function ResearchApplicationShell({ children }: { children: ReactNode }) {
       <header className="research-mobile-header" inert={mobileOpen}>
         <button ref={mobileTrigger} type="button" aria-label={t('Open navigation', 'Buka navigasi')} aria-expanded={mobileOpen} aria-controls="research-navigation" onClick={() => { mobileOpener.current = mobileTrigger.current; setPreview(null); setMobileOpen(true); }}><Menu size={18} /></button>
         <strong>{label(section)}</strong>
-        {mobileLayout && <div className="research-home-account-actions"><div ref={setWorkspaceResourcesHost} className="research-resources-host" /><AccountMenu session={session!} variant="mobile" /></div>}
+        {mobileLayout && !settingsSidebar && <div className="research-home-account-actions"><div ref={setWorkspaceResourcesHost} className="research-resources-host" /><AccountMenu session={session!} variant="mobile" /></div>}
       </header>
       {mobileLayout && path === '/workspace' && !mobileOpen &&
         <ResearchDestinations project={false} replay={replayTour} compact />}
-      {!docked && !mobileLayout && <>
-        <div className="v6-edge" onPointerEnter={event => { if (event.pointerType === 'mouse' && !event.buttons) openSidebar(); }} />
-        <button type="button" className="v6-expand" title={t('Expand navigation sidebar', 'Buka navigasi')} aria-label={t('Expand navigation sidebar','Buka navigasi')} aria-controls="research-navigation" aria-expanded={sidebarOpen} aria-keyshortcuts="[" ref={expandButton} onClick={() => toggleSidebar()}><PanelLeft size={15}/></button>
-      </>}
+      {!docked && !mobileLayout && <div className="v6-edge"
+        onPointerEnter={event => { if (event.pointerType !== 'touch' && !event.buttons) openSidebar(); }}
+        onPointerLeave={leave} onPointerDown={openSidebar} />}
       {mobileOpen && <button className="research-mobile-backdrop" aria-label={t('Close navigation', 'Tutup navigasi')} onClick={() => setMobileOpen(false)} />}
       <div ref={navigation} id="research-navigation" className="research-navigation" inert={mobileLayout && !mobileOpen} role={mobileOpen ? 'dialog' : undefined} aria-modal={mobileOpen || undefined} aria-label={t('Research navigation', 'Navigasi riset')}>
         <aside className="research-context-sidebar" aria-label={`${label(section)} sidebar`} inert={!sidebarOpen} aria-hidden={!sidebarOpen}>
-          {!settingsSidebar && <SidebarHeading project={projectWorkspace} peek={!docked && !mobileLayout} dock={toggleSidebar} search={searchButton} />}
+          {!settingsSidebar && <SidebarHeading project={projectWorkspace} search={searchButton} />}
           <div ref={setSidebarHeaderHost} className="research-sidebar-lab-header" />
           {canBrowse && <ProjectSearch />}
           <div ref={setSidebarHost} className="research-sidebar-host" hidden={!hasSlot} />
@@ -373,15 +375,15 @@ function ResearchApplicationShell({ children }: { children: ReactNode }) {
           {(canBrowse || projectWorkspace) && <ResearchDestinations project={projectWorkspace} replay={replayTour}/>}
           <div ref={setSidebarStatusHost} className="research-sidebar-lab-status" />
           {prefs.status === 'pending' && <div className="research-preference-notice" role="status"><span>{prefs.preferences.pinnedProjectKeys.length > 256 ? t('Unpin a project to sync.', 'Lepas satu pin untuk sinkronisasi.') : t('Sync pending', 'Menunggu sinkronisasi')}</span><button type="button" onClick={prefs.retry}>{t('Retry', 'Coba lagi')}</button></div>}
-          <footer className="v6-account">
+          {(!settingsSidebar || hasUserProfile(session)) && <footer className="v6-account">
             {!mobileLayout && <div ref={setWorkspaceResourcesHost} className="research-resources-host" />}
             <AccountMenu session={session!} variant="sidebar" onNavigate={closeMobileNavigation} />
-          </footer>
-          {!settingsSidebar && docked && <div role="separator" aria-label={t('Resize sidebar', 'Ubah lebar sidebar')} aria-orientation="vertical" aria-valuemin={208} aria-valuemax={400} aria-valuenow={width} tabIndex={0} className="research-sidebar-resizer" onKeyDown={event => {
+          </footer>}
+          {!mobileLayout && <div role="separator" aria-label={t('Resize sidebar', 'Ubah lebar sidebar')} aria-controls="research-navigation" title={docked ? t('Click to collapse, drag to resize', 'Klik untuk menutup, seret untuk mengubah lebar') : t('Click to keep open, drag to resize', 'Klik agar tetap terbuka, seret untuk mengubah lebar')} aria-orientation="vertical" aria-valuemin={208} aria-valuemax={400} aria-valuenow={width} tabIndex={0} className="research-sidebar-resizer" onKeyDown={event => {
             const step = event.shiftKey ? 32 : 8;
-            if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleSidebar(); requestAnimationFrame(() => expandButton.current?.focus()); return; }
+            if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleSidebar(); if (docked) requestAnimationFrame(() => expandButton()?.focus()); return; }
             const next = ({ ArrowLeft: width - step, ArrowRight: width + step, Home: 208, End: 400 } as Record<string, number>)[event.key];
-            if (next !== undefined) { event.preventDefault(); setSidebarWidth(next); }
+            if (next !== undefined) { event.preventDefault(); if (!docked) toggleSidebar(); setSidebarWidth(next); }
           }} onPointerDown={event => {
             if (event.button !== 0 || !event.isPrimary) return;
             event.preventDefault();
@@ -390,7 +392,10 @@ function ResearchApplicationShell({ children }: { children: ReactNode }) {
             const move = (pointer: PointerEvent) => {
               if (pointer.pointerId !== id) return;
               const delta = pointer.clientX - start;
-              if (Math.abs(delta) > 3) dragging = true;
+              if (!dragging && Math.abs(delta) > 3) {
+                dragging = true;
+                if (!docked) toggleSidebar();
+              }
               if (dragging) setSidebarWidth(initial + delta);
             };
             const stop = () => {

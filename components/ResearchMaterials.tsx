@@ -1,15 +1,17 @@
 'use client';
 
+import { SidebarExpand } from './ResearchDestinations';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { ArrowDown, ArrowLeft, ArrowUp, Bookmark, Database, FileUp, KeyRound, Plus, RotateCcw, Save, Search, Workflow } from 'lucide-react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { ArrowDown, ArrowLeft, ArrowUp, Bookmark, Database, FileUp, Plus, RotateCcw, Save, Search, Workflow } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from '@/app/use-session';
 import { useLocale } from '@/app/locale-provider';
 import { useSiteTheme } from '@/app/use-site-theme';
 import { crystalDatabaseInput } from '@/lib/crystal-database-input';
-import { localRequest } from '@/lib/local-api';
+import { MaterialsProjectSettings } from './MaterialsProjectSettings';
+import { confirmUnsavedSettings } from '@/lib/settings-navigation';
 import { phyniteStructures } from '@/lib/phynite-api';
 import { projectWorkflowApi } from '@/lib/project-workflow-api';
 import { STRUCTURE_FILE_ACCEPT, type ParsedStructure } from '@/lib/structure-parsers';
@@ -140,24 +142,15 @@ function ProjectPicker({ projects, value, onChange, disabled }: { projects: Mate
 
 function ProjectDatabase({ projects, onSaved }: { projects: MaterialProject[]; onSaved: (row: SavedMaterial) => void }) {
   const { t } = useLocale();
-  const [configured,setConfigured] = useState<boolean | null>(null), [failed,setFailed] = useState(false);
-  const [open,setOpen] = useState(false), [target,setTarget] = useState(projects[0]?.id ?? '');
-  const project = projects.find(item => item.id === target);
-  useEffect(() => {
-    let active = true;
-    void localRequest<{ configured: boolean }>('materials-project').then(value => { if (active) setConfigured(value.configured); }).catch(() => { if (active) setFailed(true); });
-    return () => { active = false; };
-  }, []);
+  const [configured, setConfigured] = useState(false);
+  const [open, setOpen] = useState(false), [target, setTarget] = useState<string>();
+  const project = target === undefined ? projects[0] : projects.find(item => item.id === target);
   return <section className="mat-connect">
-    <h2>{configured ? 'Materials Project' : t('Connect Materials Project','Hubungkan Materials Project')}</h2>
-    {failed ? <p role="alert">{t('Could not read API key status.', 'Status API key tidak dapat dibaca.')}</p>
-      : configured === null ? <p role="status">{t('Checking access…','Memeriksa akses…')}</p>
-      : !configured ? <p>{t('Add your API key in Settings to search by formula or Materials Project ID.', 'Tambahkan API key di Pengaturan untuk mencari berdasarkan rumus atau ID Materials Project.')}</p>
-      : projects.length ? <ProjectPicker projects={projects} value={target} onChange={setTarget} disabled={open} /> : <EmptyProjects />}
-    <div className="mat-actions">
-      {configured && project && <button className="v6-button" onClick={() => setOpen(true)}><Search />{t('Search Materials Project','Cari di Materials Project')}</button>}
-      <Link className="v6-button" href="/account/compute#materials-project"><KeyRound />{configured ? t('Manage access','Kelola akses') : t('Set up access','Atur akses')}</Link>
-    </div>
+    <MaterialsProjectSettings onConfigured={setConfigured} />
+    {configured && (projects.length ? <div className="mat-actions">
+      <ProjectPicker projects={projects} value={project?.id ?? ''} onChange={setTarget} disabled={open} />
+      <button className="v6-button" disabled={!project} onClick={() => setOpen(true)}><Search />{t('Search Materials Project','Cari di Materials Project')}</button>
+    </div> : <EmptyProjects />)}
     {open && project && <MaterialsProjectBrowser open databaseName={project.name} target="material" onClose={() => setOpen(false)} onImport={async ([material]) => {
       const input = crystalDatabaseInput(material);
       const { structure } = await phyniteStructures.create(project.id, { ...input, periodic: input.lattice.periodic, spaceGroup: material.spaceGroupSymbol });
@@ -195,7 +188,15 @@ function useMaterialList(projects: MaterialProject[], revision: number) {
 
 export function ResearchMaterials() {
   const shell = useResearchShell(), { session } = useSession(), { t, intlLocale } = useLocale();
-  const [page,setPage] = useState<'saved'|'database'|'import'>('saved');
+  const params = useSearchParams();
+  const router = useRouter();
+  const tab = params.get('tab');
+  const page = tab === 'materials-project' ? 'database' : tab === 'import' ? 'import' : 'saved';
+  function setPage(next: 'database' | 'saved' | 'import') {
+    if (page === next || !confirmUnsavedSettings()) return;
+    const path = '/workspace?view=materials';
+    router.replace(next === 'saved' ? path : path + '&tab=' + (next === 'database' ? 'materials-project' : 'import'), { scroll: false });
+  }
   const [query,setQuery] = useState(''), [choice,setChoice] = useState(''), [revision,setRevision] = useState(0);
   const [sort,setSort] = useState<MaterialSort>({ key: 'updatedAt', descending: true });
   const inventory = JSON.stringify(session?.mode === 'local' ? shell?.projects.flatMap(p => p.remoteId ? [{ id: p.remoteId, href: p.href, name: p.name, updatedAt: p.updatedAt }] : []) ?? [] : []);
@@ -213,7 +214,7 @@ export function ResearchMaterials() {
   const placeholder = t('Search by material, formula or project', 'Cari material, rumus atau proyek');
   const local = session?.mode === 'local';
   return <main className="research-materials">
-    <header><h1>{t('Materials','Material')}</h1>
+    <header><SidebarExpand /><h1>{t('Materials','Material')}</h1>
       {page !== 'import' && <button className="v6-button" disabled={!projects.length} onClick={() => setPage('import')}><Plus />{t('Import','Impor')}</button>}
     </header>
     {!local ? <p>{t('Open Materials in the local app.', 'Buka Material di aplikasi lokal.')}</p> :

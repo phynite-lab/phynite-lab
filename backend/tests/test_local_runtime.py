@@ -456,6 +456,18 @@ class DesktopWorkerTests(unittest.TestCase):
         self.assertEqual(client.post.call_args_list[-1].args[0], "/__local/jobs/test-job/release")
         self.assertEqual(client.post.call_args_list[-1].args[1]["status"], "interrupted")
 
+    def test_missing_dft_interpreter_points_to_quantum_espresso(self):
+        with (
+            mock.patch.object(worker.platform, "system", return_value="Linux"),
+            mock.patch.object(worker.shutil, "which", return_value="/fixture/bin"),
+            mock.patch.object(worker.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "Open MPI", "")),
+            mock.patch.object(worker, "psutil", mock.Mock()),
+            mock.patch.object(worker, "scientific_python", return_value=None),
+            self.assertRaises(worker.WorkerError) as missing,
+        ):
+            worker.validate_native_runtime()
+        self.assertIn("Modules → Quantum ESPRESSO (/workspace?view=modules&module=qe)", str(missing.exception))
+
     def test_md_only_local_install_does_not_advertise_qe(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, {"PHYNITE_APP_MODE": "local"}), mock.patch.object(worker, "validate_native_runtime", side_effect=worker.WorkerError("pw.x missing")), mock.patch.object(worker, "native_md_analysis_available", return_value=True), mock.patch.object(worker.shutil, "which", side_effect=lambda name: "/bin/lmp" if name == "lmp" else None), mock.patch("sys.stdout", new_callable=io.StringIO) as output:
             result = worker.main(["--api-url", "http://127.0.0.1:39217", "--token", "test-only-token-with-32-characters-or-more", "--runtime", "native", "--work-dir", folder, "--check"])

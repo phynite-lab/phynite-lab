@@ -1,13 +1,20 @@
-# Workspace controls in the V6 source preview
+# Workspace controls
 
-Run `npm run dev:local` after [preparing the backend](../README.md#develop-and-contribute).
-The default workspace opens locally without login. For a separate Research
-profile, run `npm run dev:local -- --research` in a second terminal. While both
-are running, **Open Research workspace** connects to that default development
-profile. Choose **Continue with Google**
-on the welcome screen and approve the displayed code. Signing in leaves project
-sharing off. Review the destination and projects in **Settings → Account**
-before enabling monitoring.
+These directions cover the 0.1.37 interface. Check `phynite-lab --version`
+if your installed menus differ.
+
+| Profile | Launcher | From a [prepared checkout](../README.md#develop-and-contribute) |
+| --- | --- | --- |
+| Local | `phynite-lab` | `npm run dev:local` |
+| Research | `phynite-lab --research` | `npm run dev:local -- --research` |
+
+Local work needs no login. **Settings → Account → Open Research workspace**
+opens a separate profile with its own projects, solver installations and
+credentials. In development, start that profile in a second terminal first.
+For Research, choose **Continue with Google** and approve the displayed code.
+Signing in leaves sharing off. Review the projects, destination and metadata
+under **Settings → Account → Live monitoring** before enabling monitoring.
+For details, see [Research monitoring](../README.md#optional-research-monitoring).
 
 ## Find your work
 
@@ -17,12 +24,36 @@ before enabling monitoring.
 - **Runs** shows active and recent jobs plus available latest project records.
   Select a run for its recorded timing and execution details.
 - **Compute** shows local solver readiness, saved HPC profiles and job status.
-  A saved profile alone does not establish a connection to a cluster.
-- **Materials** lets you inspect a saved structure, import a file or search
-  Materials Project with your own key.
-- **Modules** shows the available scientific tools and runtime status.
-  New node choices depend on enabled modules and solver readiness. Existing
-  workflows retain their saved nodes when a runtime is missing.
+  Use **Settings → Compute** for local CPU, RAM and parallel jobs, or to
+  configure and test Slurm and OpenPBS profiles. A saved profile alone does not
+  establish a connection. Where available, **Compute → Phynite Cloud** opens a
+  separate review of inputs for a saved DFT calculation.
+- **Materials → Saved** lists project structures. Select one to inspect it in
+  3D, review cell parameters and check the source file and SHA-256. Choose
+  **Add to Canvas** to link it to its project or **Open on Canvas** if linked.
+  Use **Import** for a local file or **Materials Project** for the workspace's
+  [online database](crystal-database.md). Both paths require a destination project.
+
+## Choose modules
+
+Open **Modules → Browse**. All entries in this catalog are published by
+Phynite Lab. Open a module to inspect its Canvas nodes, accepted inputs,
+outputs and dependencies. **Installed** lists available installations.
+**Runtimes** shows the host platform, installation progress and solver status.
+
+| Module | What it provides |
+| --- | --- |
+| Phynite Lab | Built-in structure, trajectory import and figure nodes |
+| Quantum ESPRESSO | DFT, relaxation, bands, DOS and phonons. Open **DFT pseudopotentials** to manage SSSP libraries. |
+| BoltzTraP2 | Transport from QE bands. Requires QE and the Python package in the DFT runtime. There is no standalone installer. |
+| LAMMPS | MD simulation. Check **Manual LAMMPS isolation** before running manual inputs. |
+| OVITO | MD analysis and frame extraction. Shares the LAMMPS runtime download. |
+
+Where offered, choose **Install**, check the platform, download size and
+disk budget, then choose **Install runtime**. Wait for **Ready**. **Disable
+module** hides its entries in **Add node** without uninstalling the runtime.
+Missing or unready runtimes also hide affected entries. Saved workflows keep
+their nodes. Run review checks the actual destination and required capabilities.
 
 ## Edit a workflow
 
@@ -43,6 +74,5 @@ it on this board. Research monitoring does not publish the board.
 
 Use **Replay product tour** beside **Help & guides**, or open **Settings →
 Privacy & session → External coding agents**. You choose which agents receive
-the [text guide](settings-preferences.md#external-coding-agents). The older
-AI backend remains for compatibility. The preview has no embedded chat, and
-installing a guide neither connects MCP nor grants access to project files.
+the [text guide](local-ai.md). There is no embedded chat. Installing a guide
+grants no project access and does not configure MCP or start sharing.

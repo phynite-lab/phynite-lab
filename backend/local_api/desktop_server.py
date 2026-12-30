@@ -520,9 +520,11 @@ class DesktopApplication:
                     return
             threading.Thread(target=install, daemon=True).start()
             return response(202, {"accepted": True, "component": component})
-        if path == "/__local/resources" and method == "PUT":
+        if path == "/__local/resources" and method in {"GET", "PUT"}:
             if not self.scheduler:
                 raise ApiError(503, "The native scheduler is unavailable.", "RUNTIME_UNAVAILABLE")
+            if method == "GET":
+                return response(200, {"resources": self.scheduler.settings()})
             # A budget below the 1 GiB per-job minimum would admit no job. The scheduler itself keeps
             # accepting smaller budgets, which release qualification uses to test resource recovery.
             minimum = min(1024, int(self.scheduler.capacity()["memoryCapacityMiB"]))

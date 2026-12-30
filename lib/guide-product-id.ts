@@ -19,12 +19,12 @@ export const productGuideSectionsId: GuideSection[] = [
       { title: 'Perintah launcher dan identitas workspace', code: 'phynite-lab --no-open --port 3000 --data-dir /path/to/workspace\nphynite-lab status --data-dir /path/to/workspace\nphynite-lab doctor --data-dir /path/to/workspace\nphynite-lab stop --data-dir /path/to/workspace', paragraphs: [
         'Perintah biasa menjalankan service di foreground. --no-open mencetak URL loopback tanpa membuka browser. --port meminta port tertentu; bila sudah dipakai, launcher memilih port loopback yang tersedia dan mencetak origin aktual. --data-dir memberi setiap workspace database, project, runtime, dan log sendiri.',
         'status melaporkan instance sehat untuk data directory tersebut. stop meminta instance workspace berhenti dengan tertib. doctor memeriksa identitas distribusi, kesiapan service, path data, dan diagnosis startup. Menjalankan workspace yang sama lagi memakai instance sehat yang ada, bukan membuat duplikat.',
-        'Untuk pemantauan opsional di Research, jalankan phynite-lab --research dan buka Pengaturan → Akun. Pilih workspace dan proyek. Tinjau data yang akan dibagikan sebelum mengonfirmasi. Pemasangan skill tidak mengaktifkan pemantauan.',
+        'Untuk pemantauan opsional di Research, jalankan phynite-lab --research, lanjutkan dengan Google, lalu buka Pengaturan → Akun. Pilih workspace dan proyek. Tinjau data yang akan dibagikan sebelum mengonfirmasi. Pemasangan skill tidak mengaktifkan pemantauan.',
       ] },
       { title: 'Perbarui tanpa menghapus project', code: 'npm install -g phynite-lab@latest\nphynite-lab --version', steps: [
         'Selesaikan atau batalkan job aktif lalu hentikan instance.',
         'Jalankan perintah update npm dari instalasi Node yang sama dengan pemilik paket global.',
-        'Buka aplikasi lagi dan cek Pengaturan → Komputasi untuk memastikan kemampuan runtime tetap tersedia.',
+        'Buka kembali aplikasi dan periksa kesiapan solver di Modul → Runtimes.',
         'Jika startup gagal, jalankan phynite-lab doctor dan baca log di data directory; memasang ulang paket tidak menghapus ~/.phynite-lab.',
       ], paragraphs: [
         'Aplikasi lokal dapat menampilkan notifikasi update setelah memeriksa https://registry.npmjs.org/phynite-lab/latest. Pemeriksaan berhasil disimpan maksimal enam jam; response tidak tersedia atau tidak valid dicoba lagi sekitar lima menit. Pemeriksaan tidak mengirim data project atau kredensial, tidak memasang update otomatis, dan tidak memblokir pekerjaan lokal saat offline.',
@@ -64,14 +64,14 @@ export const productGuideSectionsId: GuideSection[] = [
     id: 'cloud-sync', group: 'Phynite Cloud', title: 'Phynite Cloud, Cloud Sync, dan compute online',
     intro: 'Layanan Cloud adalah koneksi opsional di atas workspace lokal yang lengkap. Login tidak mengunggah project lokal atau mengganti identitas lokalnya.',
     blocks: [
-      { title: 'Lokal, Cloud Sync, dan compute cloud', visuals: [{ kind: 'screenshot', src: '/docs/guide/cloud-account-desktop-dark.png', alt: 'Halaman pengaturan akun Phynite Cloud', caption: 'Login Cloud terpisah dari compute lokal dan AI.' }, { kind: 'diagram', src: '/brand/phynite-mark-light.png', alt: 'Logo koneksi Phynite Cloud', caption: 'Layanan Cloud adalah koneksi opsional di atas pekerjaan lokal.' }], table: { headings: ['Pilihan', 'Yang terjadi'], rows: [
+      { title: 'Lokal, Cloud Sync, dan compute cloud', visuals: [{ kind: 'screenshot', src: '/docs/guide/cloud-account-desktop-dark.png', alt: 'Halaman pengaturan akun Phynite Cloud', caption: 'Login Cloud terpisah dari komputasi lokal.' }, { kind: 'diagram', src: '/brand/phynite-mark-light.png', alt: 'Logo koneksi Phynite Cloud', caption: 'Layanan Cloud adalah koneksi opsional di atas pekerjaan lokal.' }], table: { headings: ['Pilihan', 'Yang terjadi'], rows: [
         ['Lokal saja', 'Project, input, hasil, dan runtime tetap di komputer yang dipilih. Login Cloud tidak diperlukan.'],
         ['Login Cloud', 'Membuka fitur akun; project lokal tetap lokal sampai aksi project mengaktifkan sync.'],
         ['Cloud Sync', 'Diaktifkan per project setelah meninjau cakupan, ukuran, dan kuota. Revision serta artefak project yang diizinkan disinkronkan.'],
-        ['Run on cloud', 'Hanya mengunggah input/dependensi job yang sudah ditinjau, membuat eksekusi cloud terpisah, lalu mengunduh hasil terverifikasi. Tidak mengaktifkan sync.'],
+        ['Komputasi → Phynite Cloud', 'Buka Komputasi di workspace untuk memeriksa ketersediaan. Tinjau input dan dependensi job sebelum transfer. Eksekusi cloud tidak mengubah pengaturan sinkronisasi proyek.'],
       ] } },
       { title: 'Siklus sync dan konflik', steps: [
-        'Login dari Pengaturan → Akun dan pertahankan identitas workspace lokal.',
+        'Langkah ini berlaku untuk koneksi Cloud Sync yang sudah ada di Pengaturan → Akun. Membuka profil Research yang terpisah tidak mengaktifkan Cloud Sync.',
         'Buka kontrol sync project, tinjau file, ukuran, kuota, dan retensi yang ditampilkan, lalu aktifkan Cloud Sync secara eksplisit.',
         'Tunggu outbox persisten selesai. Transfer terputus dapat dilanjutkan dengan checksum; revision Cloud baru diterbitkan setelah seluruh artefak snapshot diverifikasi.',
         'Jika perangkat lain mengubah project, bandingkan revision lokal dan Cloud sebelum memilih pakai lokal, pakai Cloud, atau simpan sebagai salinan.',
@@ -114,7 +114,10 @@ export const productGuideSectionsId: GuideSection[] = [
         ['Tampilan & bahasa', 'Tema, aksen, kepadatan, ukuran teks, reduced motion, dan bahasa.', 'Browser/perangkat ini.'],
         ['Pintasan keyboard', 'Binding aplikasi yang didukung.', 'Browser/perangkat ini.'],
         ['Notifikasi', 'Alert job/runtime dan izin desktop.', 'Browser/perangkat ini; delivery hosted mengikuti akun.'],
-        ['Komputasi', 'Instalasi runtime, probe isolasi, default CPU/RAM/job, dan transfer Cloud.', 'Workspace lokal atau akun Cloud sesuai kontrolnya.'],
+        ['Pengaturan → Komputasi', 'Batas CPU, RAM, dan job paralel serta profil kluster HPC.', 'Workspace lokal.'],
+        ['Modul', 'Pasang solver, periksa ketersediaan runtime, dan kelola pseudopotensial.', 'Workspace lokal.'],
+        ['Material → Materials Project', 'Atur atau uji API key Materials Project.', 'Penyimpanan kredensial sistem operasi bila tersedia, atau sesi saat ini.'],
+        ['Komputasi → Phynite Cloud', 'Periksa ketersediaan komputasi jarak jauh dan tinjau transfer job.', 'Akun Cloud bila tersedia.'],
         ['Privasi & sesi', 'Skill opsional untuk agen eksternal.', 'Folder skill lokal yang dipilih.'],
         ['Akun', 'Login/logout Phynite Cloud dan sync per project.', 'Akun Cloud; data lokal tetap lokal.'],
         ['Profil', 'Identitas riset yang tampil setelah login Cloud.', 'Akun Cloud.'],

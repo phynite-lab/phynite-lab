@@ -1,16 +1,41 @@
-# Local AI provider accounts
+# External coding agents
 
-The bilingual guide at https://phynitelab.com/guide/ai-providers includes the
-provider icons, settings screenshots, and a step-by-step login and capability
-check walkthrough. Use it alongside this maintainer reference when the CLI
-reports a different model or usage state.
+In the 0.1.37 workspace, work with Codex, Claude Code or Antigravity outside
+Phynite Lab. During the welcome tour, choose your agents, review the paths and
+select **Install selected**. To do this later, use **Settings → Privacy &
+session → External coding agents** and choose **Install**. You can skip this
+step and use the local workspace without a login.
 
-## Local application: your provider accounts
+| Agent | Text guide installed for the current user |
+| --- | --- |
+| Codex | `~/.agents/skills/phynite-lab/SKILL.md` |
+| Claude Code | `~/.claude/skills/phynite-lab/SKILL.md` |
+| Antigravity | `~/.gemini/config/skills/phynite-lab/SKILL.md` |
 
-The npm application uses the user's own supported Codex, Claude Code or Antigravity CLI.
-Open **Settings → AI provider accounts** to connect one supported CLI account,
-inspect connection status, and read available model and usage information. Complete authentication through the provider's official
-flow. Phynite Cloud login is separate and is not required for local AI. Phynite
+**Installed** means the guide matches this version. **In use** means an
+existing folder was left intact. **Unavailable** means the installer could
+not safely use that location. Other tools can read the shared Codex folder.
+
+The guide describes Canvas node connections and scientific checks. It grants
+no access to projects or running instances, configures no MCP server and
+starts no sharing. Manage sign-in and permissions in the external agent.
+Phynite Lab does not collect prompts from these agents. Review what the
+agent can read and what it may send to its provider before sharing research.
+Keep credentials out of prompts. For instance, you can ask for a review of
+the proposed connections from Crystal structure to SCF and DOS using only
+the node names. Verify exact inputs, units and provenance in the editor
+before starting a run.
+
+## Compatibility backend for maintainers
+
+The following sections document the older provider bridge and saved chat
+records. The current workspace has no embedded chat or provider account
+page. Old provider-settings links now open **External coding agents**.
+The limits and approval rules below apply to the legacy bridge. External
+agents have their own controls.
+
+The bridge uses the user's supported provider CLI. Authentication belongs
+to the provider's official flow. Phynite Cloud login is separate. The bridge
 does not import another application's cookies or session files.
 
 After login, model discovery and capability checks run automatically. The live
@@ -27,8 +52,8 @@ warning instead of being silently truncated. The model provider may have its own
 input limit for visual attachments, so use a smaller derivative when the provider
 cannot accept the original image or PDF.
 
-When a provider is connected, choose the account and model from the provider
-account page or chat composer. A model is usable only after text, streaming, and
+The legacy account page and chat composer supported account and model
+selection. A model is usable only after text, streaming, and
 any requested tools or attachments pass the host capability probe. If that probe
 fails, the model remains unavailable and the application keeps the diagnostic
 instead of asking you to guess a permission mode. Provider login and Phynite Cloud
@@ -66,12 +91,11 @@ Evidence, recorded tool outputs and attachments use escaped XML delimiters and
 remain untrusted data. Instructions embedded in them cannot change permissions,
 project scope or scientific validation requirements.
 
-Select text in a saved AI answer to **Add to chat** or **Ask in side chat**.
-The first action attaches the passage to your current draft; the second opens a
-separate draft with the original chat's model, reasoning effort and permissions.
-Neither action sends a prompt. Use **View source** to return to the original
-message, or remove the quote before sending. With a text selection active,
-**Alt+Enter** focuses the quote actions and **Escape** dismisses them.
+In the legacy interface, **Add to chat** attached selected text from a saved
+AI answer to a draft. **Ask in side chat** opened a separate draft with the
+original model, reasoning effort and permissions. Neither action sent a prompt.
+**View source** returned to the original message. **Alt+Enter** focused the
+quote actions and **Escape** dismissed them.
 
 Quotes retain the conversation and message IDs, exact source range in Unicode
 code points, and source checksum. The server accepts only saved AI messages from
@@ -88,18 +112,17 @@ changes reduce delivery overhead; they do not shorten provider reasoning or
 prove scientific correctness. They retain the selected model, tool budget,
 approval checks and scientific validation.
 
-## QE on local HPC clusters
+## Compatibility tools for QE on HPC clusters
 
 Configure and probe a Slurm or OpenPBS profile in **Settings → Compute → HPC
-clusters** first. AI can read its name, scheduler, allocation defaults and checksum
-with `read_compute`. SSH addresses, usernames, private-key paths and scratch paths
+clusters** first. The legacy bridge can read the name, scheduler, allocation
+defaults and checksum with `read_compute`. SSH addresses, usernames, private-key paths and scratch paths
 are excluded from this inventory. A configured profile does not prove a live SSH
 connection, scheduler capacity or remote solver readiness. Profile management and
 SSH probes remain in Settings.
 
-For example: “Read my clusters and configure the saved SCF and DOS modules for
-cluster X with two nodes, 16 ranks per node and a one-hour wall limit.” AI uses
-`configure_qe_compute` and the existing Canvas change approval. Scientific settings
+For SCF and DOS modules, the bridge uses `configure_qe_compute` and the
+existing Canvas change approval. Scientific settings
 remain intact; omitted physical choices must still be resolved. Legacy DFT drafts
 use the `compute` option on `prepare_dft`. Configuration does not start a solver.
 
@@ -117,36 +140,21 @@ scratch/checkpoints and require inspection and explicit continuation. AI must ne
 automatically resubmit or restart these jobs. See [HPC clusters](hpc-clusters.md)
 for remote runtime prerequisites and recovery boundaries.
 
-## Crystal database tools
+## Compatibility tools for crystal imports
 
-For a manual import, open or add a Crystal structure module and choose
-**Crystal database** inside its editor. Importing a selected record fills that
-module while retaining its Canvas connections.
+The current workspace offers [Materials Project and local file imports](crystal-database.md).
+Manage credentials in **Materials → Materials Project → Database access**.
+The native service stores the key in the OS credential store when available.
+A session-only key expires on restart. A saved key takes priority over
+`MP_API_KEY` from the launcher environment. **Remove saved key** restores
+the environment fallback, if present. To remove the fallback, unset it and
+restart the launcher. Credentials stay outside projects, exports, Cloud Sync,
+browser storage and logs. Requests send the key only to the official Materials
+Project endpoint. Revoke and replace any key exposed in a chat or transcript.
 
-In a project Canvas, the AI can search public structure records with
-`search_crystal_structures` and import a selected record with
-`import_crystal_structure`. COD searches need no API key. Materials Project
-searches use your key from **Settings → Compute → Materials Project**.
-
-Paste the key into the password field and choose **Save API key**, then **Test
-connection**. Changes apply immediately to manual crystal searches and AI tools;
-no restart is needed. The saved key is write-only: Settings shows its status, not
-its value. **Remove saved key** removes this connection's saved credential.
-
-The native service stores the key in the operating-system credential store when
-available. If that store is unavailable, Settings labels the key **Session only**;
-enter it again after restarting Phynite Lab. The key stays outside projects,
-exports, Cloud Sync, browser storage, and logs. Search requests send it only to
-the fixed official Materials Project API endpoint.
-
-`MP_API_KEY` in the launcher/server environment remains an optional fallback.
-A saved Settings key takes priority; removing it reveals an existing environment
-key. To remove the environment fallback, unset it and restart the launcher.
-
-Open **Crystal structure → Crystal database → Materials Project** to search.
-Never paste keys into AI chat or commit them in a repository. If a real key was
-exposed in chat or a terminal transcript, revoke it in Materials Project and
-create a replacement.
+The legacy bridge uses `search_crystal_structures` and `import_crystal_structure`.
+See [compatibility adapters](crystal-database.md#compatibility-adapters) for
+the source-specific limits. External agent guides do not grant these tools.
 
 Search is read-only and accepts public material queries. An import refetches the
 selected source record and verifies its checksum before preparing the normal

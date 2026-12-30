@@ -1,6 +1,6 @@
 # Settings and preferences
 
-This reference covers the V6 source preview. Use the settings sidebar or
+This reference covers the 0.1.37 workspace. Use the settings sidebar or
 search to find device preferences, scientific resources, privacy controls
 and optional cloud connections. On smaller screens, open the Settings
 navigation drawer. **Back to workspace** returns to the app.
@@ -12,7 +12,7 @@ navigation drawer. **Back to workspace** returns to the app.
 | Appearance & language | System/light/dark mode, theme presets, accent, custom colors, per-mode fonts/colors, contrast, density, motion, language | This browser |
 | Keyboard shortcuts | Customize supported application shortcuts; restore defaults | This browser |
 | Notifications | Job/runtime alerts and optional desktop notifications in local mode; hosted notification choices on the website | Browser in local mode; account for hosted delivery settings |
-| Compute | Materials Project API key, native runtime installation, isolation availability, local CPU/RAM/concurrency; hosted worker/default controls on the website | Local workspace or signed-in hosted account |
+| Compute | Local CPU, RAM, parallel jobs and HPC cluster profiles. The website has separate worker controls. | Local workspace or signed-in hosted account |
 | Account | Research monitoring or optional Phynite Cloud connection and project sync | Local connection associated with the signed-in cloud account |
 | Usage | Recorded job time and resources | Execution records |
 | Storage | Measured local artifacts and project archives in local mode; measured cloud inventory on the website | Local workspace or cloud account, clearly labeled |
@@ -76,26 +76,32 @@ and inbox choices remain separate from local desktop alerts.
 
 ## Compute on this computer
 
-In the npm application, open Settings → Compute. Inspect detected OS/architecture,
-CPU and physical RAM, installed runtimes, and isolation status. Install DFT,
-MD/analysis, or both through the web controls. Downloads use pinned manifests and
-checksums with staging before activation; an interrupted or invalid update must
-not replace a working runtime. Potential libraries remain subject to their own
-licenses and input requirements.
-
-Set CPU, RAM budget, and parallel jobs for future jobs. The default is one job,
-about half the logical cores, and at most half the physical RAM. Each job may
+Open **Settings → Compute → This computer**. Review the detected logical cores
+and physical RAM. Set **CPU**, **RAM (MiB)** and **Parallel jobs**, then choose
+**Save budget**. The default is one job, about half the logical cores and at
+most half the physical RAM. Each job may
 request an explicit allocation within scheduler capacity. Allocated resources
 are different from measured utilization; more cores do not guarantee a faster
 solver. Where the platform uses memory monitoring, the RAM budget is a monitored
 limit rather than an OS-enforced hard limit. Changing defaults does not resize
 jobs already running.
 
+Under **HPC clusters**, choose **Add Cluster**, configure a Slurm or OpenPBS
+profile for QE, save it and choose **Test Probe**. Check the connection, scheduler and remote solver before
+a submission. See [HPC clusters](hpc-clusters.md) for prerequisites and recovery.
+
+For solver downloads, return to **Modules → Browse** in the workspace.
+Open **Quantum ESPRESSO** for DFT or **LAMMPS** for the shared LAMMPS and
+OVITO runtime. Check platform and readiness in **Modules → Runtimes**.
+Downloads use pinned manifests and checksums with staging before activation.
+An interrupted or invalid update must preserve a working runtime. Potential
+libraries retain their own licenses and input requirements.
+
 Keep the CLI running and the computer awake. Follow the actual queued/running/
 final state and first solver error in the job log. Cancel stops the owned job;
 after a restart, interrupted jobs require review instead of automatically rerunning.
-Manual LAMMPS input additionally requires a successful native isolation probe;
-missing sandbox support blocks manual execution and shows the remediation.
+Open **Modules → LAMMPS → Manual LAMMPS isolation** for the native probe
+result. Missing sandbox support blocks manual execution and shows the remedy.
 Never lower scientific settings merely to hide a runtime or resource failure.
 
 The hosted website uses a different personal-worker connection. Its download,
@@ -105,14 +111,16 @@ pairing, Docker, a global Python installation, or a Phynite Cloud account.
 
 ## Materials Project API key
 
-In the local app, open **Settings → Compute → Materials Project**. Save your own
-API key, then test the connection. The key field is write-only and clears after
-saving. Materials Project searches use this connection immediately.
+Open **Materials → Materials Project → Database access** in the workspace.
+Enter your own key, choose **Save API key**, then **Test connection**.
+The write-only field clears after saving. Choose a project and select
+**Search Materials Project** to [inspect and import a structure](crystal-database.md).
+This is the only online database in the workspace. Local file imports need no key.
 
 The native service keeps the key in the OS credential store, separate from
-project data. Settings reports **Session only** if secure persistent storage is
-unavailable; that credential is forgotten when the service restarts. Neither the
-status API nor exports, Cloud Sync, browser storage, or logs contain the key.
+project data. If the credential store is unavailable, **Database access**
+explains that the key lasts only until the service restarts. The key stays
+out of the status API, exports, Cloud Sync, browser storage and logs.
 
 A saved key overrides `MP_API_KEY` from the launcher's environment. Removing the
 saved key exposes that environment fallback if present. To clear the fallback,
@@ -135,7 +143,8 @@ use that location.
 Manage login and permissions in the external agent. Installing a guide does
 not configure MCP, grant project access or enable monitoring. Review the
 agent's existing permissions before sharing research. The older backend
-remains for compatibility without an embedded chat in this preview.
+remains for compatibility. There is no embedded chat. See [external agent
+guides](local-ai.md) for installation paths and permissions.
 
 ## Account, sync, usage, and storage
 
@@ -151,7 +160,8 @@ shared prompts when Research acknowledges the update. External CLI prompts
 are never collected by Phynite Lab.
 
 In profiles that support Cloud Sync, enable it per project after reviewing the
-upload scope and size. Cloud compute requires separate input-transfer approval.
+upload scope and size. **Compute → Phynite Cloud** in the workspace requires
+separate input-transfer approval for a saved DFT calculation.
 Availability depends on the service catalog, account, quota and billing.
 
 Usage shows recorded elapsed time, allocation, destination,
@@ -186,10 +196,19 @@ and keep an independent backup before cleanup or migration.
 
 ## Old bookmarks and troubleshooting
 
-`/local#ai` and `/account/ai-providers` redirect to `/account/privacy#external-skills`.
-`/local#cloud` opens Account,
-`/local#storage` opens Storage, and other `/local` setup links open Compute.
-The category sidebar is the single settings navigation.
+Older bookmarks redirect to the matching controls. The setup hashes below
+work after `/local` or `/account/compute`.
+
+| Setup hash | Destination |
+| --- | --- |
+| `#runtime`, `#your-computer` | Modules → Runtimes |
+| `#pseudopotentials`, `#mlip` | Modules → Quantum ESPRESSO |
+| `#materials-project` | Materials → Materials Project |
+| `#cloud-compute` | Compute → Phynite Cloud |
+
+`/local#ai` and `/account/ai-providers` open **Privacy & session → External
+coding agents**. `/local#cloud` opens Account and `/local#storage` opens
+Storage. Other `/local` bookmarks open **Settings → Compute**.
 
 If a control seems missing, confirm the app mode and current page. Native setup
 belongs to the local npm app; hosted worker pairing belongs to the website. Use

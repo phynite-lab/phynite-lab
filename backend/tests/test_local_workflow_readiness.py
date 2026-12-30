@@ -66,7 +66,7 @@ class LocalWorkflowReadinessTests(unittest.TestCase):
             self.assertEqual(len(plan['errors']), 1)
             self.assertEqual(plan['errors'][0]['nodeId'], 'scf')
             self.assertIn('Install the DFT', plan['errors'][0]['message'])
-            self.assertIn('/local#runtime', plan['errors'][0]['message'])
+            self.assertIn('/workspace?view=modules&module=qe', plan['errors'][0]['message'])
             self.assertEqual(plan['nodes'][-1]['error'], plan['errors'][0]['message'])
             with self.assertRaises(ApiError) as rejected:
                 self.call('POST', '/runs', payload)
@@ -89,8 +89,11 @@ class LocalWorkflowReadinessTests(unittest.TestCase):
                 self.assertIn('phynite-lab', message)
                 self.assertNotIn('Install the', message)
                 if not updates.get('capabilities', []):
-                    self.assertIn('/local#runtime', message)
+                    self.assertIn('/workspace?view=modules&module=qe', message)
                     self.assertIn('install it', message)
+                else:
+                    self.assertIn('/workspace?view=modules&tab=runtimes', message)
+                    self.assertNotIn('install it', message)
 
     def test_runtime_readiness_checks_only_new_execution_not_retained_results_or_inputs(self):
         workflow = graph(); workflow['nodes'] = workflow['nodes'][:2]; workflow['edges'] = workflow['edges'][:1]
@@ -116,7 +119,7 @@ class LocalWorkflowReadinessTests(unittest.TestCase):
                 self.services.update_item('user-1', 'PERSONAL_WORKER', 'primary', {'capabilities': ['qe', 'md-simulation']})
                 plan = self.call('POST', '/plan', {'revision': current + 1, 'targets': ['analysis']})['plan']
                 self.assertEqual(len(plan['errors']), 1)
-                self.assertIn('MD and analysis', plan['errors'][0]['message'])
+                self.assertIn('Modules → OVITO (/workspace?view=modules&module=ovito)', plan['errors'][0]['message'])
                 self.services.update_item('user-1', 'PERSONAL_WORKER', 'primary', {'capabilities': ['md-analysis']})
                 self.assertFalse(self.call('POST', '/plan', {'revision': current + 1, 'targets': ['analysis']})['plan']['errors'])
 
@@ -128,7 +131,7 @@ class LocalWorkflowReadinessTests(unittest.TestCase):
         self.services.update_item('user-1', 'PERSONAL_WORKER', 'primary', {'capabilities': ['qe', 'md-analysis']})
         plan = self.call('POST', '/plan', {'revision': 1, 'targets': ['md']})['plan']
         self.assertEqual(len(plan['errors']), 1)
-        self.assertIn('MD and analysis', plan['errors'][0]['message'])
+        self.assertIn('Modules → LAMMPS (/workspace?view=modules&module=lammps)', plan['errors'][0]['message'])
         self.services.update_item('user-1', 'PERSONAL_WORKER', 'primary', {'capabilities': ['md-simulation']})
         self.assertFalse(self.call('POST', '/plan', {'revision': 1, 'targets': ['md']})['plan']['errors'])
         workflow['nodes'][1]['configuration']['execution']['workflow'] = simulation_workflow(mode='manual')
@@ -161,7 +164,7 @@ class LocalWorkflowReadinessTests(unittest.TestCase):
         plan = self.call('POST', '/plan', payload)['plan']
         self.assertEqual(len(plan['errors']), 1)
         self.assertIn('SSSP PBE Precision', plan['errors'][0]['message'])
-        self.assertIn('/local#pseudopotentials', plan['errors'][0]['message'])
+        self.assertIn('/workspace?view=modules&module=qe#pseudopotentials', plan['errors'][0]['message'])
         with self.assertRaises(ApiError):
             self.call('POST', '/runs', payload)
         self.assertFalse(self.services.list_owner_items('user-1', 'PROJECT_RUN'))
