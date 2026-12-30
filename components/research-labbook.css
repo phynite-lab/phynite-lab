@@ -6,7 +6,7 @@
 .v6-labbook :is(input,select,textarea):focus-visible { outline:1px solid var(--v6-focus); }
 .v6-labbook button { cursor:pointer; }
 .v6-labbook button:disabled { cursor:default; opacity:.65; }
-.v6-labbook svg { flex:none; stroke-width:1.65; }
+.v6-labbook svg { flex:none; stroke-width:1.7; }
 .book-tools { padding:14px 16px; flex-wrap:wrap; }
 .book-tools select { max-width:220px; margin-left:auto; }
 .book-tools label { position:relative; color:var(--v6-muted); }

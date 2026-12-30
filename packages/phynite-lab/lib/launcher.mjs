@@ -355,7 +355,7 @@ export async function researchProfile(dataDir, requested) {
 
 export async function prepareProfile(dataDir, research) {
   if (await researchProfile(dataDir, research) !== research) {
-    throw new Error('This directory belongs to Research. Start without --local and sign in with Google.');
+    throw new Error('This directory belongs to Research. Start without --local and connect to Phynite Lab.');
   }
 }
 
@@ -396,7 +396,7 @@ async function startResearch(packageRoot) {
 export async function runCli(args = process.argv.slice(2), { packageRoot = PACKAGE_ROOT } = {}) {
   const options = parseArguments(args);
   if (options.help) {
-    console.log('Usage: phynite-lab [start|status|stop|doctor] [--no-open] [--port PORT] [--research | --local] [--data-dir PATH]\nSign in with Google on first launch (Research, port 3024). Use --local for the separate offline workspace (port 3000). Windows users run this command inside WSL2.');
+    console.log('Usage: phynite-lab [start|status|stop|doctor] [--no-open] [--port PORT] [--research | --local] [--data-dir PATH]\nApprove this computer in your browser on first launch (Research, port 3024). Use --local for the separate offline workspace (port 3000). Windows users run this command inside WSL2.');
     return;
   }
   if (options.version) { console.log((await readJson(join(packageRoot, 'package.json'))).version); return; }

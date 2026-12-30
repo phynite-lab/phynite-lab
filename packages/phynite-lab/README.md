@@ -11,10 +11,16 @@ npm install -g phynite-lab
 phynite-lab
 ```
 
-On first launch, choose **Continue with Google** and enter the displayed code
-in the verification tab. npm installation itself needs no Phynite sign-in.
-The app restores a valid saved session on subsequent launches. Signing out
-locks Research and keeps your files. Signing in starts no sync or monitoring.
+npm installation needs no Phynite sign-in. On first launch, Research opens
+in your browser. Choose **Connect to Phynite Lab** and keep the local tab
+open. If a verification tab doesn’t open, choose **Open verification page**.
+On **phynitelab.com**, enter the code shown in the local tab and approve this
+computer with your Phynite Lab account. The website handles any Google sign-in.
+
+The app restores a valid saved session on subsequent launches. If it expires,
+choose **Reconnect to Phynite Lab** and approve the computer with the same
+account. Signing out locks Research and keeps your files. Connecting leaves
+sync and monitoring off.
 
 **Upgrading?** Run `phynite-lab --local` for your original workspace or to
 work offline without a login. Research opens a separate workspace and leaves
@@ -143,9 +149,10 @@ To share run metadata, open **Settings → Account → Live monitoring** in
 Research. Choose a destination and projects, then review and confirm the
 selection. Files, inputs, results and logs stay on your computer.
 
-The tour and **Settings → Privacy & session → External coding agents** offer
-optional text guides for Codex, Claude Code and Antigravity. Each selected
-agent gets a `phynite-lab/SKILL.md` file. Existing folders are left intact.
+The tour and **Settings → AI agents** offer optional text guides for Codex,
+Claude Code and Antigravity. Each selected agent gets a `phynite-lab/SKILL.md`
+file. In Settings you can read the guide, check its location and disable or
+re-enable it per agent. Modified files stay untouched.
 Manage sign-in and permissions in each agent. Installing a guide grants no
 project access, configures no MCP server and starts no sharing. The workspace
 has no built-in chat.

@@ -17,10 +17,10 @@ the local npm runtime differs from the optional hosted worker.
 ## Launch profiles
 
 Installing with npm needs no Phynite sign-in. Starting the application opens
-Research by default. Follow the local **Web interface** URL in the terminal
-and [sign in with Google](#connect-with-google) on first launch. Later launches
+Research by default. On first launch, open the local URL printed in the
+terminal and [connect this computer](#connect-to-phynite-lab). Later launches
 restore a valid saved session. Signing out locks Research and keeps its files.
-Sign-in alone enables neither monitoring nor project sync.
+Connecting does not enable monitoring or project sync.
 
 | Command | Profile | UI port | Data directory |
 | --- | --- | --- | --- |
@@ -77,7 +77,7 @@ scientific reference tests pass. A cross-platform dependency solve is insufficie
 
 Use Node.js >=22.13 and npm from your preferred user-managed Node installation.
 Install with `npm install -g phynite-lab`, then run `phynite-lab` in the normal
-desktop session. After sign-in, open **Modules → Browse**. Choose
+desktop session. After approving this computer, open **Modules → Browse**. Choose
 **Quantum ESPRESSO** for DFT or **LAMMPS** for the shared LAMMPS and OVITO
 runtime. Where available, choose **Install**, review the target and disk budget,
 then **Install runtime**. Follow progress in **Modules → Runtimes**.
@@ -230,13 +230,16 @@ and the Settings sidebar for device and account preferences.
 | `/account/keyboard` | Supported shortcut bindings in this browser |
 | `/account/notifications` | Job/runtime alerts and optional desktop permission |
 | `/account/compute` | CPU, RAM (MiB), parallel jobs and HPC cluster profiles |
-| `/account/account` | Research monitoring or optional Phynite Cloud connection and per-project sync |
+| `/account` | Profile photo and research identity for a connected account |
+| `/account/account` | Connection, Research monitoring, web billing and per-project sync for eligible Cloud connections |
+| `/account/ai-agents` | AI agents, installation status and management of each external agent’s guide |
 | `/account/usage` | Recorded scientific-job time and resources |
 | `/account/storage` | Local project archives and storage inventory |
-| `/account/privacy` | Local privacy, session information and optional external agent guides |
+| `/account/privacy` | Local privacy and session information |
 
-Profile links are available only for a connected Phynite account. Billing in local
-mode opens `https://phynitelab.com/billing`. Appearance and keyboard are browser
+Profile links are available only for a connected Phynite account. Research
+billing opens `https://research.phynitelab.com/#personal/billing`.
+Appearance and keyboard are browser
 preferences, independent of cloud accounts and workspace data. See [settings
 and preferences](settings-preferences.md#old-bookmarks-and-troubleshooting)
 for legacy bookmarks. Old AI settings links now open external agent guides.
@@ -248,28 +251,37 @@ configuring MCP or enabling monitoring.
 By default the assembler embeds only the public metadata from
 `config/phynite-cloud.public.json`: exactly `apiOrigin`, `region` and `clientId`.
 Use `--offline-only` to omit Cloud and start that build with
-`phynite-lab --local`. Google sign-in is unavailable in this build.
+`phynite-lab --local`. This build cannot connect to Phynite Lab.
 Use `--cloud-config PUBLIC_JSON` to select another reviewed public
 configuration. These options are mutually exclusive. The assembler
 never reads development `.env` files, copies the configuration file, or accepts
 credentials/client secrets. The launcher discards inherited Phynite/AWS settings
-and supplies only verified release metadata server-side. Login does not enable
+and supplies only verified release metadata server-side. Connecting does not enable
 Cloud Sync or upload a local project automatically.
 
-### Connect with Google
+### Connect to Phynite Lab
 
 Run `phynite-lab` to start Research. From the offline profile, **Settings →
 Account → Open Research workspace** opens it separately. In development,
-start the default Research preview first. Choose **Continue with
-Google** on the Research welcome screen. Enter the code shown in
-the app on the verification page at `https://phynitelab.com/auth/device` within
-five minutes. Keep the local tab open while signing in. If the browser blocks
-the new tab, select **Open browser**. Cancel to discard the pending request.
-For an account that needs setup, complete it at [Phynite Lab](https://research.phynitelab.com/)
-and sign in again. In **Settings → Account → Live monitoring**, select a
+start the default Research preview first.
+
+1. Choose **Connect to Phynite Lab** on the Research welcome screen. Keep
+   the local tab open so you can see the code.
+2. If a verification tab doesn’t open, choose **Open verification page**.
+   On **phynitelab.com**, enter the code within five minutes. Keep it private.
+3. Approve this computer with your Phynite Lab account. The website handles
+   any Google sign-in. Return to the local tab to use Research.
+
+Choose **Cancel** to discard a pending request. If the code expires, connect
+again to get a new one. If prompted to finish account setup, do so at
+[Phynite Lab](https://research.phynitelab.com/) and connect again.
+If your session expires, choose **Reconnect to Phynite Lab** and repeat the
+approval with the same account.
+
+To share run metadata, open **Settings → Account → Live monitoring**. Select a
 destination and projects. Choose **Review monitoring**, check the scope and
-confirm with **Enable monitoring**. This shares selected run metadata. Project
-files, inputs, outputs and logs stay local. See [monitoring permissions](../README.md#optional-research-monitoring).
+confirm with **Enable monitoring**. Project files, inputs, outputs and logs
+stay local. See [monitoring permissions](../README.md#optional-research-monitoring).
 Use `phynite-lab stop` to stop Research and `phynite-lab stop --local` to
 stop the offline instance.
 
@@ -277,13 +289,13 @@ The native core creates the PKCE verifier and nonce. It exchanges the one-time
 code directly over HTTPS and checks the token claims and the authenticated
 owner returned by the federated API. The browser never receives cloud tokens
 from the local API. The app uses the OS credential store when available and
-keeps credentials in memory otherwise. In the latter case, sign in again
+keeps credentials in memory otherwise. In the latter case, reconnect
 after restarting. Signing out locks Research, pauses reporting, clears local
 credentials and requests revocation of this client's refresh token. In
 eligible local profiles, signing out also pauses sync. A transfer in progress
-may finish its current chunk before stopping. A rejected
-session pauses transfers until you use **Reconnect with Google**. All local
-project files remain on this computer.
+may finish its current chunk before stopping. If the server rejects a session,
+transfers pause until you reconnect. All local project files remain on this
+computer.
 
 ### Cloud Sync in eligible local profiles
 
@@ -332,8 +344,8 @@ node scripts/smoke-local-distribution.mjs \
 ```
 
 Use `--browser-executable PATH` for a reviewed system Chromium. Browser checks cover
-the default Research sign-in screen, blocked project reads and writes before
-sign-in, `--local` work without login, external guide installation in a
+the default Research welcome screen, blocked project reads and writes before
+device approval, `--local` work without login, external guide installation in a
 disposable home, compute budgets, legacy setup links,
 structure bytes, project/workflow persistence, archive export/import, restart,
 desktop/mobile layouts and same-origin/Host boundaries. Solver references,

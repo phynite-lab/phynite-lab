@@ -103,3 +103,13 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Reveal only the new view. The sidebar, scroll position and live rows stay put. */
+@media (prefers-reduced-motion: no-preference) {
+  .research-v6 .research-app-content > :is(.v6-projects, .v6-labbook, .research-materials, .ra),
+  .research-v6 :is(.rm-page, .settings-main, .ra-detail, .mat-detail),
+  .v6-welcome .local-device-code {
+    animation: workspace-route-enter 200ms var(--workspace-motion-ease);
+  }
+  @keyframes workspace-route-enter { from { opacity: .25; translate: 0 4px; } }
+}

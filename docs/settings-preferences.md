@@ -13,19 +13,21 @@ navigation drawer. **Back to workspace** returns to the app.
 | Keyboard shortcuts | Customize supported application shortcuts; restore defaults | This browser |
 | Notifications | Job/runtime alerts and optional desktop notifications in local mode; hosted notification choices on the website | Browser in local mode; account for hosted delivery settings |
 | Compute | Local CPU, RAM, parallel jobs and HPC cluster profiles. The website has separate worker controls. | Local workspace or signed-in hosted account |
-| Account | Research monitoring or, in eligible local profiles, Phynite Cloud and project sync | Local connection associated with the signed-in cloud account |
+| Account | Computer connection, Research monitoring, web billing and per-project sync for eligible Cloud connections | Local connection associated with the signed-in cloud account |
 | Usage | Recorded job time and resources | Execution records |
 | Storage | Measured local artifacts and project archives in local mode; measured cloud inventory on the website | Local workspace or cloud account, clearly labeled |
-| Research profile | Phynite display identity and photo | Connected Phynite account |
-| Privacy & session | Privacy, current session and optional external agent guides | Session controls are mode-specific. Guides live in selected local skill folders. |
+| Profile | Display name, photo, institution, role and research area | Local workspace in the npm app |
+| AI agents | Install, disable or re-enable guides for external agents | Selected skill folders on this computer |
+| Privacy & session | Privacy and current session | Session controls depend on the current mode. |
 
-The Research profile page requires a connected Phynite account.
+**Profile** requires a connected Phynite account. Manage that connection in **Account**.
 The offline workspace (`phynite-lab --local`) keeps its own stable local
 identity. **Account → Open Research workspace** opens Research separately.
 
-Local Billing opens [the Phynite website](https://phynitelab.com/billing), where
-cloud purchases and invoices are managed. Installing the local application does
-not create a paid subscription or start a billable job.
+In Research, open **Account → Billing** to check your Personal Quanta balance
+and storage [on the web](https://research.phynitelab.com/#personal/billing).
+Installing the local application does not create a paid subscription or start
+a billable job.
 
 ## Appearance and language
 
@@ -132,14 +134,18 @@ separate; the local key is never uploaded to Phynite Cloud.
 
 In the welcome tour, select Codex, Claude Code or Antigravity, check the
 destination paths and choose **Install selected**. You can continue without
-agents. To add a guide later, open **Privacy & session → External coding
-agents** and choose **Install** beside an agent.
+agents. To add a guide later, open **Settings → AI agents**. Review the bundled
+instructions and the destination for each agent, then choose **Install**.
 
 Each installation writes a text-only `phynite-lab/SKILL.md` to the selected
 skill folder. Other tools can read the shared Codex folder. **Installed**
 confirms that the guide matches this version. **In use** means an existing
 folder was left intact. **Unavailable** means the installer could not safely
 use that location.
+
+Open an agent’s details to copy its path. You can disable the matching guide
+and enable it again later. Modified files stay untouched. Refresh to check
+the folders again after a manual change.
 
 Manage login and permissions in the external agent. Installing a guide does
 not configure MCP, grant project access or enable monitoring. Review the
@@ -149,13 +155,19 @@ guides](local-ai.md) for installation paths and permissions.
 
 ## Account, sync, usage, and storage
 
-`phynite-lab` opens Research. On first launch, choose **Continue with Google**
-and complete verification. The app restores a valid saved session on later
-launches. Signing out locks Research and pauses reporting. To work offline
+`phynite-lab` opens Research. On first launch, choose **Connect to Phynite Lab**.
+If the verification tab doesn’t open, choose **Open verification page**.
+On **phynitelab.com**, enter the code shown in the app and approve this computer
+with your Phynite Lab account. The [connection instructions](local-distribution.md#connect-to-phynite-lab)
+cover browser sign-in and account setup.
+
+Research restores a valid saved session on later launches. If it expires,
+choose **Reconnect to Phynite Lab** and repeat the approval with the same
+account. Signing out locks Research and pauses reporting. To work offline
 without signing in, run `phynite-lab --local`. This opens the original local
 workspace and leaves Research data separate.
 
-Signing in alone does not enable monitoring, upload projects or start sync.
+Connecting does not enable monitoring, upload projects or start sync.
 To share run metadata, open **Account → Live monitoring**, select projects
 and a destination, then review and confirm. After signing out, review the
 selection again to resume reporting. Cloud compute is unavailable in Research.
@@ -212,8 +224,9 @@ work after `/local` or `/account/compute`.
 | `#materials-project` | Materials → Materials Project |
 | `#cloud-compute` | Compute → Phynite Cloud |
 
-`/local#ai` and `/account/ai-providers` open **Privacy & session → External
-coding agents**. `/local#cloud` opens Account and `/local#storage` opens
+`/local#ai`, `/account/ai-providers` and `/account/privacy#external-skills`
+open **Settings → AI agents** at `/account/ai-agents#external-skills`.
+`/local#cloud` opens Account and `/local#storage` opens
 Storage. Other `/local` bookmarks open **Settings → Compute**.
 
 If a control seems missing, confirm the app mode and current page. Native setup

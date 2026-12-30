@@ -15,7 +15,7 @@ async function checkWorkspaceAccess() {
       const session = await reply.json() as { mode?: string; user?: { id?: string }; cloud?: WorkspaceAccess } | null;
       if (session?.mode === 'local' && typeof session.user?.id === 'string' && session.user.id && typeof session.cloud?.research === 'boolean') {
         if (canOpenLocalWorkspace(session.cloud)) return;
-        return NextResponse.json({ error: 'Sign in with Google to continue.', code: 'RESEARCH_LOGIN_REQUIRED' }, { status: 401 });
+        return NextResponse.json({ error: 'Connect this computer to Phynite Lab to continue.', code: 'RESEARCH_LOGIN_REQUIRED' }, { status: 401 });
       }
     }
   } catch { /* Never expose a private service error or fall back to a guest. */ }

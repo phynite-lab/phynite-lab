@@ -6,7 +6,7 @@ export const guideSectionsId: GuideSection[] = [
     id: 'workflow', group: 'Mulai di sini', title: 'Dari struktur hingga figur paper',
     intro: 'Project menampung satu studi material: struktur, pengaturan kalkulasi, riwayat eksekusi, dataset numerik, dan figur yang dapat digunakan kembali. Mulai dari pertanyaan fisik, lalu pilih kalkulasi dan perbandingan yang diperlukan untuk menjawabnya.',
     blocks: [
-      { title: 'Alur kerja lengkap', steps: ['Jalankan phynite-lab dan pilih Lanjutkan dengan Google. Login terlebih dahulu untuk membuka tur pengenalan dan workspace. Gunakan phynite-lab --local untuk membuka workspace offline lama.', 'Pilih Project baru, beri nama yang menjelaskan studi, lalu buka project tersebut. Project juga dapat dibuat dari panel Project di DFT Lab.', 'Impor struktur, bangun sel, atau ambil dari Materials Project. Periksa satuan, vektor kisi, spesies, dan jumlah atom.', 'Periksa geometri ruang nyata. Tentukan arah periodik untuk tampilan dan tambahkan vakum secara eksplisit bila model slab, kawat, atau molekul membutuhkannya.', 'Buka Calculate dan tambahkan Total energy atau Structural relaxation. Periksa input, okupansi, pseudopotensial, cutoff, dan mesh k.', 'Pilih tujuan komputasi. Untuk menjalankan job di Komputer Anda pada aplikasi npm, pasang solver dari Modul. Website hosted memakai worker pribadi terhubung. Phynite Cloud opsional memakai Quanta atau grant pilot serta profil CPU/RAM yang tersedia.', 'Jalankan dan ikuti Log. Status Completed tidak otomatis berarti hasil konvergen secara fisik; periksa energi, gaya, konvergensi, dan pesan solver.', 'Tambahkan kalkulasi band, DOS, fonon, atau transport sesuai kebutuhan. Pilih hasil relaksasi yang kompatibel sebagai sumber struktur bila diperlukan.', 'Pada hasil yang memiliki data plot, pilih Open in Figure Lab. Figur aktif yang sudah memakai hasil tersebut dibuka kembali, atau data numeriknya diimpor untuk membuat figur.', 'Atur perbandingan, referensi energi, dimensi fisik, dan tipografi. Tunggu status penyimpanan di editor Figure Lab, lalu ekspor figur dan Source package.'] },
+      { title: 'Alur kerja lengkap', steps: ['Jalankan phynite-lab dan pilih Hubungkan ke Phynite Lab. Masukkan kode dari aplikasi di phynitelab.com dan setujui komputer ini dengan akun Phynite Lab Anda. Gunakan phynite-lab --local untuk membuka workspace offline lama.', 'Pilih Project baru, beri nama yang menjelaskan studi, lalu buka project tersebut. Project juga dapat dibuat dari panel Project di DFT Lab.', 'Impor struktur, bangun sel, atau ambil dari Materials Project. Periksa satuan, vektor kisi, spesies, dan jumlah atom.', 'Periksa geometri ruang nyata. Tentukan arah periodik untuk tampilan dan tambahkan vakum secara eksplisit bila model slab, kawat, atau molekul membutuhkannya.', 'Buka Calculate dan tambahkan Total energy atau Structural relaxation. Periksa input, okupansi, pseudopotensial, cutoff, dan mesh k.', 'Pilih tujuan komputasi. Untuk menjalankan job di Komputer Anda pada aplikasi npm, pasang solver dari Modul. Website hosted memakai worker pribadi terhubung. Phynite Cloud opsional memakai Quanta atau grant pilot serta profil CPU/RAM yang tersedia.', 'Jalankan dan ikuti Log. Status Completed tidak otomatis berarti hasil konvergen secara fisik; periksa energi, gaya, konvergensi, dan pesan solver.', 'Tambahkan kalkulasi band, DOS, fonon, atau transport sesuai kebutuhan. Pilih hasil relaksasi yang kompatibel sebagai sumber struktur bila diperlukan.', 'Pada hasil yang memiliki data plot, pilih Open in Figure Lab. Figur aktif yang sudah memakai hasil tersebut dibuka kembali, atau data numeriknya diimpor untuk membuat figur.', 'Atur perbandingan, referensi energi, dimensi fisik, dan tipografi. Tunggu status penyimpanan di editor Figure Lab, lalu ekspor figur dan Source package.'] },
       { title: 'Pembagian fungsi halaman', table: { headings: ['Halaman', 'Fungsi'], rows: [['Workspace', 'Membuat dan mencari project, melanjutkan studi, membuka alat riset.'], ['DFT Lab / Project', 'Mengatur project, struktur, dan variasi material.'], ['DFT Lab / Inspect', 'Memeriksa dan mengubah geometri.'], ['DFT Lab / Calculate', 'Mengatur kalkulasi, dependensi, eksekusi, dan log.'], ['Figure Lab', 'Membandingkan data, mengatur panel, dan mengekspor figur.'], ['Pengaturan', 'Halaman tampilan, notifikasi, keyboard, compute, Akun, Pemakaian, dan Penyimpanan terpisah.'], ['Tagihan', 'Pembelian cloud serta faktur pada website Phynite; mode lokal membuka situs hosted.']] } },
       { title: 'Sebelum menyebut hasil final', bullets: ['Catat sumber struktur dan sel komputasi untuk setiap run.', 'Uji cutoff, mesh k/q, vakum, smearing, dan toleransi solver terhadap besaran yang akan dilaporkan.', 'Periksa satuan dan titik nol energi sebelum membuat overlay.', 'Simpan input yang benar-benar dieksekusi serta sumber numerik bersama figur.', 'Jelaskan fungsional, keluarga pseudopotensial, perlakuan spin, dan normalisasi dalam metode paper.'] },
     ],
@@ -197,15 +197,19 @@ export const guideSectionsId: GuideSection[] = [
             ],
             [
               "Akun",
-              "Pemantauan Research dan keluar dari akun, atau sinkronisasi per proyek pada koneksi Cloud yang mendukungnya."
+              "Koneksi komputer, pemantauan, tagihan di web dan keluar dari akun, atau sinkronisasi per proyek pada koneksi Cloud yang mendukungnya."
+            ],
+            [
+              "Agen AI",
+              "Pasang, nonaktifkan, atau aktifkan kembali panduan teks untuk setiap agen eksternal."
             ],
             [
               "Pemakaian / Penyimpanan",
               "Pengukuran job / arsip project dan inventaris penyimpanan."
             ],
             [
-              "Profil riset / Privasi & sesi",
-              "Identitas Phynite terhubung / privasi serta sesi sesuai mode."
+              "Profil / Privasi & sesi",
+              "Foto dan identitas riset lokal / pengaturan privasi dan sesi sesuai mode."
             ]
           ]
         }
@@ -214,27 +218,27 @@ export const guideSectionsId: GuideSection[] = [
         "title": "Navigasi tanpa menu ganda",
         "paragraphs": [
           "Pengaturan memakai satu sidebar kategori dan pencarian. Pada mobile, tutup panel navigasi dengan Escape atau ketuk area di luar panel. Menu akun mendukung navigasi keyboard. Bookmark Runtime lokal & cloud lama diarahkan ke kategori yang sesuai.",
-          "Profil offline --local memiliki pengaturan perangkat. Di Research, login dengan Google untuk membuka workspace dan mengedit profil. Saat Anda keluar, Research terkunci dan proyek tetap tersimpan."
+          "Profil offline --local memiliki pengaturan perangkat. Di Research, hubungkan komputer ini ke akun Phynite Lab Anda untuk membuka workspace dan mengedit profil. Saat Anda keluar, Research terkunci dan proyek tetap tersimpan."
         ]
       },
       {
         "title": "Mengedit profil riset terhubung",
         "steps": [
-          "Jalankan phynite-lab, login dengan Google, lalu buka Profil riset.",
-          "Pilih Edit profil lalu isi nama tampilan, institusi, peran, dan bidang riset.",
+          "Jalankan phynite-lab, hubungkan komputer ke akun Phynite Lab Anda, lalu buka Pengaturan → Profil.",
+          "Isi nama tampilan, institusi, peran, dan bidang riset.",
           "Pilih foto JPG, PNG, atau WebP hingga 20 MB. Crop, perbesar, dan putar foto; browser menyimpan gambar 256 piksel terkompresi.",
           "Periksa preview lalu Simpan profil. Penghapusan foto berlaku setelah disimpan. Draft akun yang belum disimpan memerlukan keputusan sebelum navigasi.",
           "Gunakan Tampilan & bahasa untuk tampilan perangkat. Pilihan langsung berlaku dan tidak menjadi default akun cloud."
         ]
       },
       {
-        "title": "Login ke Research dengan Google",
+        "title": "Menghubungkan komputer ini ke Phynite Lab untuk membuka Research",
         "steps": [
-          "Jalankan phynite-lab dan pilih Lanjutkan dengan Google. Biarkan tab lokal tetap terbuka. Jika halaman verifikasi belum muncul, pilih Buka browser.",
-          "Konfirmasi kode perangkat yang ditampilkan di phynitelab.com dalam lima menit. Jika diminta, selesaikan penyiapan akun lalu login kembali.",
+          "Jalankan phynite-lab dan pilih Hubungkan ke Phynite Lab. Biarkan tab lokal tetap terbuka. Jika browser tidak membuka tab baru, pilih Buka halaman verifikasi.",
+          "Di phynitelab.com, login dengan Google melalui browser jika diminta. Masukkan kode dari aplikasi lokal dalam lima menit dan setujui komputer ini dengan akun Phynite Lab Anda. Jika perlu, selesaikan penyiapan akun lalu ulangi proses koneksi di aplikasi.",
           "Saat pertama kali masuk, ikuti atau lewati tur pengenalan. Login tidak mengunggah proyek, mengaktifkan Cloud Sync, atau membagikan status run.",
           "Untuk pemantauan opsional, pilih workspace dan proyek melalui Pengaturan → Akun → Pemantauan langsung. Tinjau dan konfirmasi pilihan Anda.",
-          "Keluar dari akun untuk mengunci Research dan menjeda pelaporan. Login kembali dengan akun Google yang sama untuk membukanya."
+          "Keluar dari akun untuk mengunci Research dan menjeda pelaporan. Untuk membukanya kembali, pilih Hubungkan ulang ke Phynite Lab saat diminta dan setujui komputer ini dengan akun Phynite Lab yang sama."
         ],
         "note": "Rahasiakan kode perangkat. Buka proyek offline lama dengan phynite-lab --local."
       },
@@ -249,7 +253,7 @@ export const guideSectionsId: GuideSection[] = [
       {
         "title": "Skill opsional untuk agen eksternal",
         "paragraphs": [
-          "Di tur pengenalan, pilih Codex, Claude Code, atau Antigravity lalu tekan Pasang pilihan. Panduan teks phynite-lab juga bisa dipasang dari Pengaturan → Privasi & sesi.",
+          "Di tur pengenalan, pilih Codex, Claude Code, atau Antigravity lalu tekan Pasang pilihan. Panduan teks phynite-lab juga bisa dipasang dari Pengaturan → Agen AI.",
           "Gunakan skill di agen eksternal. Panduan ini tidak memberikan akses ke proyek atau menyiapkan MCP."
         ]
       },

@@ -89,12 +89,18 @@ npm install -g phynite-lab
 phynite-lab
 ```
 
-On first launch, the app opens **Research** in your browser. Choose
-**Continue with Google** and enter the displayed code in the verification
-tab. If the browser stays closed, open the URL printed in the terminal. Later
-launches restore a valid saved session. Signing out locks Research and
-keeps your files in `~/.phynite-lab-research`. Signing in alone never
-enables project sync or monitoring.
+On first launch, the app opens **Research** in your browser. If the browser
+stays closed, open the local URL printed in the terminal.
+
+1. Choose **Connect to Phynite Lab**. Keep the local tab open to see your code.
+2. If a verification tab doesn’t open, choose **Open verification page**.
+3. On **phynitelab.com**, enter the code and approve this computer with your
+   Phynite Lab account. The website handles any Google sign-in.
+
+Later launches restore a valid saved session. If it expires, choose
+**Reconnect to Phynite Lab** and approve the computer with the same account.
+Signing out locks Research and keeps your files in `~/.phynite-lab-research`.
+Connecting doesn’t enable project sync or monitoring.
 
 **Upgrading from an earlier version?** Use `phynite-lab --local` to open
 your original workspace in `~/.phynite-lab` or to work offline without a
@@ -208,19 +214,19 @@ covers these controls and how to try them from this checkout. Check your
 installed version with `phynite-lab --version` if the menus differ.
 
 The tour lets you select external agents and choose **Install selected** or
-continue without them. You can also install a guide later from **Settings →
-Privacy & session → External coding agents**. Each selected tool gets a text-only
-`SKILL.md`. This grants no project access, configures no MCP server and starts
-no sharing. The earlier AI backend remains for compatibility. There is no
-embedded chat in this workspace.
+continue without them. Open **Settings → AI agents** to read the bundled
+guide, check each installation path and install, disable or re-enable the guide
+for each tool. Each selected tool gets a text-only `SKILL.md`. This grants no
+project access, configures no MCP server and starts no sharing. The earlier AI
+backend remains for compatibility. There is no embedded chat in this workspace.
 
 ### Optional Research monitoring
 
-1. Launch `phynite-lab` and sign in if prompted. Finish account setup at
-   [Research](https://research.phynitelab.com/) if needed. From the offline
-   workspace, **Settings → Account → Open Research workspace** opens Research
-   separately.
-2. Open **Settings → Account → Live monitoring**. Signing in sends no project
+1. Launch `phynite-lab` and [connect this computer](#get-started) if prompted.
+   Finish account setup at [Research](https://research.phynitelab.com/)
+   if needed. From the offline workspace, **Settings → Account →
+   Open Research workspace** opens Research separately.
+2. Open **Settings → Account → Live monitoring**. Connecting sends no project
    data.
 3. Select a workspace and local projects. **Share compute targets** defaults
    to off for new selections. Choose **Review monitoring**,
@@ -231,7 +237,7 @@ embedded chat in this workspace.
 4. Keep the application running for updates. **Stop sharing** removes the shared
    view after the server acknowledges the change. Offline removal waits for
    reconnection. Signing out pauses reporting and keeps the previous snapshot.
-   Review selections again after sign-in to resume.
+   Review selections again after reconnecting to resume.
 
 The profile is bound to the first Research identity you connect. For a different
 identity, add `--data-dir` with an empty directory. Legacy sync queues and old

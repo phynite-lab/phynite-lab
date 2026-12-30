@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { FcGoogle } from 'react-icons/fc';
 import { Cloud, ExternalLink } from 'lucide-react';
 import { SettingsRow } from '@/components/SettingsPage';
 import { localRequest } from '@/lib/local-api';
@@ -31,7 +30,7 @@ function bytes(value: number, locale: string) {
   return (value / 1024 ** index).toLocaleString(locale, { maximumFractionDigits: 2 }) + ' ' + ['B', 'KiB', 'MiB', 'GiB'][index];
 }
 
-export function GoogleConnection({ configured, reconnect, welcome = false }: { configured: boolean; reconnect?: boolean; welcome?: boolean }) {
+export function DeviceConnection({ configured, reconnect, welcome = false }: { configured: boolean; reconnect?: boolean; welcome?: boolean }) {
   const { t } = useLocale();
   const [flow, setFlow] = useState<Handoff | null>(null);
   const [busy, setBusy] = useState(false);
@@ -75,7 +74,7 @@ export function GoogleConnection({ configured, reconnect, welcome = false }: { c
         setFlow(null);
         if (status === 'approved') notifySessionChange();
         else if (status === 'setup-required') setSetup(true);
-        else if (status === 'expired') setError(t('The code expired. Start sign-in again.', 'Kode kedaluwarsa. Mulai login lagi.'));
+        else if (status === 'expired') setError(t('The code expired. Connect again to get a new code.', 'Kode kedaluwarsa. Hubungkan lagi untuk mendapatkan kode baru.'));
       } catch (reason) {
         if (!active) return;
         setFlow(null);
@@ -88,30 +87,35 @@ export function GoogleConnection({ configured, reconnect, welcome = false }: { c
   }, [flow, busy, t]);
 
   return <div className="local-cloud-login-card">
+    {welcome && !flow && <p>{reconnect
+      ? t('Approve this computer with your original account.', 'Setujui komputer ini dengan akun semula.')
+      : t('Approve this computer in your browser.', 'Setujui komputer ini di browser.')}</p>}
     {!welcome && <header>
       <span className="local-cloud-login-mark"><Cloud size={18} aria-hidden="true" /></span>
       <div>
         <h3>{reconnect ? t('Reconnect this computer', 'Hubungkan ulang komputer ini') : t('Connect this computer', 'Hubungkan komputer ini')}</h3>
-        <p>{reconnect ? t('Sign in again with the same account, then review your monitoring choices.', 'Login lagi dengan akun yang sama, lalu tinjau pilihan pemantauan Anda.') : t('Sign in to unlock this workspace. Your files stay on this computer.', 'Login untuk membuka workspace ini. Berkas tetap di komputer Anda.')}</p>
+        <p>{reconnect ? t('Approve this computer with the same account, then review your monitoring choices.', 'Setujui komputer ini dengan akun yang sama, lalu tinjau pilihan pemantauan Anda.') : t('Approve this computer in your browser. Your files stay here.', 'Setujui komputer ini di browser. Berkas tetap di komputer Anda.')}</p>
       </div>
     </header>}
     <div className="local-settings-actions local-cloud-login-form">
       {flow ? <>
         <div className="local-device-code" role="status">
-          <p>{t('Enter this code at phynitelab.com within 5 minutes. Keep this tab open.', 'Masukkan kode ini di phynitelab.com dalam 5 menit. Biarkan tab ini terbuka.')}</p>
+          <p>{t('Enter this code on phynitelab.com to approve this computer.', 'Masukkan kode ini di phynitelab.com untuk menyetujui komputer ini.')}</p>
           <code>{flow.userCode}</code>
-          <p>{t('Waiting for Google sign-in…', 'Menunggu login Google…')}</p>
+          <p>{t('Waiting for approval… Keep this tab open.', 'Menunggu persetujuan… Biarkan tab ini terbuka.')}</p>
         </div>
-        <a href={flow.verificationUrl} className="lab-button" target="_blank" rel="noopener noreferrer">{t('Open browser', 'Buka browser')}<ExternalLink size={14} /></a>
+        <a href={flow.verificationUrl} className="lab-button" target="_blank" rel="noopener noreferrer">{t('Open verification page', 'Buka halaman verifikasi')}<ExternalLink size={14} aria-hidden="true" /></a>
         <button className="lab-button" disabled={busy} onClick={() => void cancel()}>{t('Cancel', 'Batal')}</button>
       </> : <button className="lab-button lab-button-primary" disabled={busy || !configured} onClick={() => void start()}>
-        {welcome && <FcGoogle size={14} />}
-        {busy ? t('Connecting…', 'Menghubungkan…') : reconnect ? t('Reconnect with Google', 'Hubungkan ulang dengan Google') : welcome ? t('Continue with Google','Lanjutkan dengan Google') : t('Sign in with Google', 'Login dengan Google')}
+        {busy ? t('Connecting…', 'Menghubungkan…') : reconnect
+          ? t('Reconnect to Phynite Lab', 'Hubungkan ulang ke Phynite Lab')
+          : t('Connect to Phynite Lab', 'Hubungkan ke Phynite Lab')}
+        {!busy && <ExternalLink size={14} aria-hidden="true" />}
       </button>}
     </div>
     {setup && <p role="status" className="local-cloud-login-note">
       <a href="https://research.phynitelab.com/" target="_blank" rel="noopener noreferrer">{t('Finish account setup in Phynite Lab', 'Selesaikan pengaturan akun di Phynite Lab')}</a>
-      {t(' and sign in here again.', ' lalu login lagi di sini.')}
+      {t(' and reconnect here.', ' lalu hubungkan kembali di sini.')}
     </p>}
     {error && <p className="local-settings-error" role="alert">{error}</p>}
   </div>;

@@ -14,7 +14,7 @@ from .cloud_client import CloudError
 
 
 def _invalid() -> CloudError:
-    return CloudError(502, "CLOUD_IDENTITY_INVALID", "Could not verify Google sign-in. Start again.")
+    return CloudError(502, "CLOUD_IDENTITY_INVALID", "Could not verify this computer. Start the connection again.")
 
 
 def _matches(pattern: str, value: Any) -> bool:
@@ -135,7 +135,7 @@ class GoogleDevice:
                                 {"Content-Type": "application/x-www-form-urlencoded"})
         except CloudError as exc:
             if exc.status in {400, 401}:
-                raise CloudError(401, "CLOUD_LOGIN_REQUIRED", "Google sign-in expired. Reconnect your account.") from None
+                raise CloudError(401, "CLOUD_LOGIN_REQUIRED", "Your Phynite Lab session expired. Reconnect this computer.") from None
             raise
 
     def revoke(self, saved: dict[str, Any]) -> None:

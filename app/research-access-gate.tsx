@@ -24,7 +24,7 @@ export function ResearchAccessGate({ children }: { children: ReactNode }) {
     </main>;
   }
   if (!ready || !session || session.user.isDeveloper || session.cloud?.restoring) {
-    return <WorkspaceLoading layout="page" label={t('Opening your account…', 'Membuka akun…')} />;
+    return <WorkspaceLoading layout="access" label={t('Opening your account…', 'Membuka akun…')} />;
   }
   return <ResearchSessionContext.Provider value={state}>{children}</ResearchSessionContext.Provider>;
 }

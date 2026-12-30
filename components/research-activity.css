@@ -51,8 +51,7 @@
 .ra-status { gap:5px; }
 .ra [data-status=RUNNING] { color:var(--v6-focus); }
 .ra [data-status=COMPLETED],.ra-event svg { color:var(--v6-green); }
-.ra [data-status=QUEUED] { color:#916200; }
-[data-workspace-theme=dark] .ra [data-status=QUEUED] { color:#ffbe54; }
+.ra [data-status=QUEUED] { color:var(--status-warning); }
 .ra-detail { padding:16px; display:grid; grid-template-columns:minmax(0,1fr) minmax(250px,27%); align-items:start; gap:20px; overflow-wrap:anywhere; }
 .ra-title { flex-wrap:wrap; }
 .ra-title h2 { margin:0; font-size:1.65em; }

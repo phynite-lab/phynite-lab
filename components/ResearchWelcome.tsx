@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Blocks, BookOpen, Database, Folder, Workflow } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Blocks, NotebookText, Database, Folder, Workflow } from 'lucide-react';
 import { useLocale } from '@/app/locale-provider';
-import { GoogleConnection } from '@/app/local/cloud-connection';
+import { DeviceConnection } from '@/app/local/cloud-connection';
 import type { PhyniteSession } from '@/app/auth-client';
 import { ExternalSkills } from './ExternalSkills';
 import { BrandLockup } from './BrandLockup';
@@ -12,9 +12,8 @@ export function ResearchWelcome({ cloud }: { cloud: NonNullable<PhyniteSession['
   const { t } = useLocale();
   return <main className="v6-welcome">
     <BrandLockup />
-    <p>{t('Your research, on this computer.', 'Riset Anda, di komputer ini.')}</p>
-    {cloud.configured ? <GoogleConnection configured reconnect={cloud.reconnectRequired} welcome /> :
-      <p role="alert">{t('Google sign-in is unavailable in this build. Install the official Phynite Lab package to continue.', 'Login Google tidak tersedia di versi ini. Pasang paket resmi Phynite Lab untuk melanjutkan.')}</p>}
+    {cloud.configured ? <DeviceConnection configured reconnect={cloud.reconnectRequired} welcome /> :
+      <p role="alert">{t('Device connection is unavailable in this build. Install the official Phynite Lab package to continue.', 'Koneksi perangkat tidak tersedia di versi ini. Pasang paket resmi Phynite Lab untuk melanjutkan.')}</p>}
     <footer>{['terms', 'privacy', 'contact'].map((page, index) =>
       <a key={page} href={'https://phynitelab.com/' + page} target="_blank" rel="noopener noreferrer">{[t('Terms','Ketentuan'), t('Privacy','Privasi'), t('Contact','Kontak')][index]}</a>)}</footer>
   </main>;
@@ -54,7 +53,7 @@ export function ResearchTour({ owner, replay, onDismiss }: { owner: string; repl
     [Database, t('Check your structure','Periksa struktur'), t('In Materials, review atoms and cell parameters before using a structure in a calculation.', 'Di Material, periksa atom dan parameter sel sebelum melakukan kalkulasi.')],
     [Blocks, t('Choose your modules','Pilih modul'), t('Open Modules to check which solvers are ready. Existing work remains accessible even when a runtime is missing.', 'Buka Modul untuk memeriksa solver yang siap. Proyek lama tetap tersedia saat runtime belum ada.')],
     [Workflow, t('Connect nodes on Canvas','Hubungkan node di Canvas'), t('Add a node, drag between compatible ports, then review the run and its compute target.', 'Tambah node, tarik di antara port yang cocok, lalu tinjau eksekusi dan target komputasi.')],
-    [BookOpen, t('Keep a Labbook','Catat di Labbook'), t('Record questions and decisions alongside your projects. Reopen this tour from the graduation cap in the sidebar.', 'Catat pertanyaan dan keputusan untuk proyek Anda. Ulangi tur lewat ikon topi wisuda di sidebar.')],
+    [NotebookText, t('Keep a Labbook','Catat di Labbook'), t('Record questions and decisions alongside your projects. Reopen this tour from the graduation cap in the sidebar.', 'Catat pertanyaan dan keputusan untuk proyek Anda. Ulangi tur lewat ikon topi wisuda di sidebar.')],
   ] as const;
   const [Icon, title, copy] = steps[step ? step - 1 : 0];
   return <dialog className="v6-tour" data-agents={step === 0} ref={ref} aria-labelledby="v6-tour-title" onCancel={finish}>

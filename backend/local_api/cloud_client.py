@@ -68,7 +68,7 @@ class CloudClient:
                 data = {}
             if "/public/auth/device/" in url or "/oauth2/" in url or url.endswith(("/federated/v1/me", "/federated/v1/research/me")):
                 code = "ACCOUNT_SETUP_REQUIRED" if data.get("code") == "ACCOUNT_SETUP_REQUIRED" else "CLOUD_AUTH_FAILED"
-                raise CloudError(exc.code, code, "Google sign-in could not be completed. Try again.") from None
+                raise CloudError(exc.code, code, "Could not connect to Phynite Lab. Try again.") from None
             raise CloudError(exc.code, str(data.get("code") or "CLOUD_REQUEST_FAILED"), str(data.get("error") or "Cloud request could not be completed.")) from None
         except (OSError, ValueError):
             raise CloudError(502, "CLOUD_UNAVAILABLE", "Cloud connection is unavailable. Local work is saved.") from None
@@ -139,7 +139,7 @@ class CloudClient:
                     or not all(isinstance(space, dict) and space.get("id") and space.get("name") for space in user["spaces"])
                     or type(session.get("expiresAt")) is not int
                     or not all(isinstance(session.get(key), str) and session[key] for key in ("accessToken", "refreshToken"))):
-                raise CloudError(401, "CLOUD_IDENTITY_INVALID", "Reconnect the Google account for this Research workspace.")
+                raise CloudError(401, "CLOUD_IDENTITY_INVALID", "Reconnect this computer with the original Phynite Lab account.")
         if session.get("provider") == "google" and session["user"]["id"] != account:
             raise CloudError(401, "CLOUD_ACCOUNT_CHANGED", "Reconnect this cloud account.")
         return session
@@ -201,7 +201,7 @@ class CloudClient:
     def refresh_access(self, account: str) -> None:
         session = self._session(account)
         if session.get("provider") != "google":
-            raise CloudError(409, "CLOUD_ACCOUNT_CHANGED", "Connect your Google account before refreshing access.")
+            raise CloudError(409, "CLOUD_ACCOUNT_CHANGED", "Connect this computer to Phynite Lab before refreshing access.")
         try:
             user = self.google.user(session["accessToken"], session["user"]["subject"], account)
         except CloudError as exc:

@@ -1,3 +1,4 @@
+:root { --rm-mark-paper: #fff; }
 .research-modules {
   flex: 1;
   height: 100%;
@@ -78,6 +79,18 @@
   border-radius: 9px;
 }
 .rm-mark { display: inline-block; width: 35px; height: 35px; flex: none; background-position: center; background-size: contain; background-repeat: no-repeat; }
+.rm-mark[data-module=phynite] { background-image: var(--phynite-logo-image); }
+.rm-mark[data-module=lammps] { background-image: url("/brand/modules/lammps.webp"); }
+.rm-mark[data-module=ovito] { background-image: url("/brand/modules/ovito.webp"); }
+/* Back the transparent lettering on dark surfaces without tinting the artwork. */
+.rm-mark[data-module=qe] {
+  background-image: url("/brand/modules/espresso.webp"), radial-gradient(circle at 53% 50%, var(--rm-mark-paper) 61%, transparent 63%);
+}
+.rm-mark[data-module=btp] {
+  background-color: var(--rm-mark-paper);
+  background-image: url("/brand/modules/boltztrap2-source.png");
+  border-radius: 11%;
+}
 .rm-entry strong { font: 500 13.5px/21px var(--font-ui); }
 .rm-entry small { display: block; margin-top: 2px; }
 .rm-detail { margin: 28px 0; gap: 17px; }

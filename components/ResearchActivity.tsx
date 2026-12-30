@@ -1,8 +1,11 @@
 'use client';
 
+import { LoadingRows } from './WorkspaceLoading';
+
 import { SidebarExpand } from './ResearchDestinations';
+import { ResearchStatusIcon } from './ResearchStatusIcon';
 import Link from 'next/link';
-import { Activity, ArrowDown, ArrowLeft, ArrowUp, ArrowUpRight, Check, ChevronRight, CircleAlert, CircleDashed, Clock3, Cloud, Cpu, List, Monitor, Server, Settings } from 'lucide-react';
+import { Activity, ArrowDown, ArrowLeft, ArrowUp, ArrowUpRight, Blocks, Check, ChevronRight, Clock3, Cloud, Cpu, List, Monitor, Server, Settings } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useLocale } from '@/app/locale-provider';
 import { useSession } from '@/app/use-session';
@@ -32,8 +35,7 @@ function RunStatus({ status }: { status: string }) {
     FAILED: t('Failed', 'Gagal'), CANCELLED: t('Cancelled', 'Dibatalkan'), CANCEL_REQUESTED: t('Cancelling', 'Membatalkan'),
     COMPLETED: t('Completed', 'Selesai'),
   };
-  const Icon = status === 'RUNNING' ? Activity : status === 'QUEUED' ? Clock3 : status === 'FAILED' ? CircleAlert : status === 'COMPLETED' ? Check : CircleDashed;
-  return <span className="ra-status" data-status={status}><Icon size={12} />{labels[status] ?? status}</span>;
+  return <span className="ra-status" data-status={status}><ResearchStatusIcon status={status} />{labels[status] ?? status}</span>;
 }
 
 type Target = ActivityRun['computer'];
@@ -106,14 +108,15 @@ function RunsTable({ items, owner, open, loading, failed }: {
     return (sort.desc ? -1 : 1) * (sort.key === 'updated' ? Date.parse(x) - Date.parse(y) : x.localeCompare(y, intlLocale, { numeric: true }));
   });
   const title = t('Active, recent and latest project runs', 'Eksekusi aktif dan terbaru per project');
+  const pending = loading && !failed && !rows.length;
   return <>
-    <table aria-label={title} className="ra-table">
+    <table aria-label={title} className="ra-table" aria-busy={pending}>
       <thead><tr>{(Object.keys(headings) as Column[]).map(key => <th key={key}
         aria-sort={sort.key !== key ? 'none' : sort.desc ? 'descending' : 'ascending'}>
         <button onClick={() => setSort({ key, desc: sort.key === key ? !sort.desc : key === 'updated' })}>{headings[key]}
-          {sort.key === key && (sort.desc ? <ArrowDown size={12} /> : <ArrowUp size={12} />)}</button>
+          {sort.key === key && (sort.desc ? <ArrowDown size={13} /> : <ArrowUp size={13} />)}</button>
       </th>)}<th /></tr></thead>
-      <tbody>{rows.map(row => {
+      <tbody>{pending && <LoadingRows columns={Object.keys(headings).length + 1} />}{rows.map(row => {
         const id = row.project?.remoteId ?? row.project?.id ?? row.projectId;
         const project = row.project?.name ?? id ?? '—';
         const name = row.name || row.calculationType;
@@ -124,11 +127,11 @@ function RunsTable({ items, owner, open, loading, failed }: {
           <td title={name}>{name}</td><td title={row.id}>{row.id}</td><td>{target(row.computer)}</td>
           <td><RunStatus status={row.status} /></td>
           <td title={row.updated && new Date(row.updated).toLocaleString(intlLocale)}>{row.updated ? new Date(row.updated).toLocaleString(intlLocale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'}</td>
-          <td><ChevronRight size={12} /></td>
+          <td><ChevronRight size={13} /></td>
         </tr>;
       })}</tbody>
     </table>
-    {!rows.length && !failed && <p role="status">{loading ? t('Loading runs…', 'Memuat eksekusi…') : t('No matching runs.', 'Tidak ada eksekusi yang cocok.')}</p>}
+    {!rows.length && !failed && !loading && <p role="status">{t('No matching runs.', 'Tidak ada eksekusi yang cocok.')}</p>}
   </>;
 }
 
@@ -158,18 +161,18 @@ function ComputeOverview({ running, queued }: { running?: number; queued?: numbe
   const unknown = t('Unavailable', 'Tidak tersedia');
   return <>
     <div className="ra-stats">
-      <div><Monitor size={14} />{t('Ready modules', 'Modul siap')}<strong>{state ? ready.length : '—'}</strong></div>
-      <div><Activity size={14} />{t('Running', 'Berjalan')}<strong>{running ?? '—'}</strong></div>
-      <div><Clock3 size={14} />{t('Queued', 'Dalam antrean')}<strong>{queued ?? '—'}</strong></div>
+      <div><Blocks size={16} />{t('Ready modules', 'Modul siap')}<strong>{state ? ready.length : '—'}</strong></div>
+      <div><Activity size={16} />{t('Running', 'Berjalan')}<strong>{running ?? '—'}</strong></div>
+      <div><Clock3 size={16} />{t('Queued', 'Dalam antrean')}<strong>{queued ?? '—'}</strong></div>
     </div>
     <h2>{t('Computers', 'Komputer')}</h2>
-    <Link className="ra-source" href={ready.length ? settings + '#compute-defaults' : computerSettings}><Monitor size={14} />
+    <Link className="ra-source" href={ready.length ? settings + '#compute-defaults' : computerSettings}><Monitor size={16} />
       <div>{t('This computer', 'Komputer ini')}<small>{state?.runtime.platform}</small></div>
       <span>{!local || error ? unknown : !state ? '…' : ready.length ? ready.join(' · ') : installed.length ? t('Check readiness', 'Periksa kesiapan') : t('No runtimes installed', 'Belum ada runtime')}</span>
-      <ChevronRight size={12} /></Link>
+      <ChevronRight size={14} /></Link>
     {clusters?.map(cluster => <Link className="ra-source" href={clusterSettings} key={cluster.id}>
-      <Server size={14} /><div>{cluster.name}<small>{cluster.scheduler === 'pbs' ? 'PBS' : 'Slurm'}</small></div>
-      <span>{cluster.isDefault ? t('Default profile', 'Profil utama') : t('Saved profile', 'Profil tersimpan')}</span><ChevronRight size={12} />
+      <Server size={16} /><div>{cluster.name}<small>{cluster.scheduler === 'pbs' ? 'PBS' : 'Slurm'}</small></div>
+      <span>{cluster.isDefault ? t('Default profile', 'Profil utama') : t('Saved profile', 'Profil tersimpan')}</span><ChevronRight size={14} />
     </Link>)}
     {clusters === null && <p role="alert">{t('Could not load HPC profiles.', 'Gagal memuat profil HPC.')}</p>}
   </>;
@@ -180,11 +183,11 @@ function ComputeSources() {
   const { t } = useLocale();
   return <div className="ra-sources">
     <h2>{t('Compute sources', 'Sumber komputasi')}</h2>
-    <Link className="ra-source" href={computerSettings}><Monitor size={14} />{t('This computer', 'Komputer ini')}<span>{t('Check readiness', 'Periksa kesiapan')}</span><ChevronRight size={12} /></Link>
-    <Link className="ra-source" href={clusterSettings}><Server size={14} />{t('HPC cluster', 'Kluster HPC')}<span>Slurm · OpenPBS</span><ChevronRight size={12} /></Link>
+    <Link className="ra-source" href={computerSettings}><Monitor size={16} />{t('This computer', 'Komputer ini')}<span>{t('Check readiness', 'Periksa kesiapan')}</span><ChevronRight size={14} /></Link>
+    <Link className="ra-source" href={clusterSettings}><Server size={16} />{t('HPC cluster', 'Kluster HPC')}<span>Slurm · OpenPBS</span><ChevronRight size={14} /></Link>
     {session?.cloud?.research
-      ? <div className="ra-source"><Cloud size={14} />Phynite Cloud<span>{t('Unavailable in Research', 'Tidak tersedia di Research')}</span></div>
-      : <Link className="ra-source" href={cloudSettings}><Cloud size={14} />Phynite Cloud<span>{t('Check availability', 'Periksa ketersediaan')}</span><ChevronRight size={12} /></Link>}
+      ? <div className="ra-source"><Cloud size={16} />Phynite Cloud<span>{t('Unavailable in Research', 'Tidak tersedia di Research')}</span></div>
+      : <Link className="ra-source" href={cloudSettings}><Cloud size={16} />Phynite Cloud<span>{t('Check availability', 'Periksa ketersediaan')}</span><ChevronRight size={14} /></Link>}
   </div>;
 }
 

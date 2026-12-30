@@ -239,3 +239,75 @@ body:has(:is(.analytics-privacy-panel,.analytics-privacy-dialog[open])) .locale-
 .lab-account-menu-group + .lab-account-menu-group { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
 .lab-account-popover .lab-account-menu-group > a { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 8px 10px; border-radius: 7px; color: var(--ink); font: 12px var(--font-ui); text-decoration: none; }
 .lab-account-popover .lab-account-menu-group > a:hover { background: var(--surface-subtle); }
+
+/* The local menu shares the workspace palette, including custom contrast. */
+.lab-account-menu[data-local] {
+  --menu-text: var(--v6-ink, var(--ink));
+  --menu-muted: var(--v6-muted, var(--muted-ink));
+  --menu-line: var(--v6-line, var(--line));
+  --menu-hover: var(--v6-hover, var(--surface-subtle));
+  --menu-bg: var(--v6-pop, var(--raised));
+}
+.lab-account-menu[data-local] .lab-account-sidebar-copy strong { font: 500 12px/16px var(--font-ui); }
+.lab-account-menu[data-local] .lab-account-sidebar-copy small {
+  color: var(--menu-muted); font: 400 11px/14px var(--font-ui);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.lab-account-menu[data-local].lab-account-menu--sidebar .lab-account-toggle { padding: 4px; border: 0; border-radius: 7px; }
+.lab-account-menu[data-local] .lab-account-toggle:is(:hover,[aria-expanded=true]) .lab-avatar { box-shadow: 0 0 0 1px var(--menu-line); }
+.lab-account-menu[data-local] .lab-account-popover {
+  padding: 5px; border-radius: 11px; border: 0; background: var(--menu-bg);
+  box-shadow: var(--v6-shadow); color: var(--menu-text); box-sizing: border-box;
+  font: 400 var(--research-text-base, 12px)/17px var(--font-ui);
+}
+.lab-account-menu[data-local] .lab-account-popover [role=menuitem] {
+  min-height: 31px; padding: 5px 9px; border-radius: 6px; gap: 9px; text-align: start;
+  cursor: pointer; box-sizing: border-box; overflow-wrap: anywhere;
+}
+.lab-account-menu[data-local] .lab-account-popover [role=menuitem] svg { color: var(--v6-mid, currentColor); flex: none; stroke-width: 1.7; }
+.lab-account-menu[data-local] .lab-account-popover .lab-account-identity[role=menuitem] { padding: 8px; border: 0; margin: 0; }
+.lab-account-menu[data-local] .lab-account-identity-text { gap: 1px; }
+.lab-account-menu[data-local] .lab-account-identity-text strong { font: 500 12.5px/17px var(--font-ui); }
+.lab-account-menu[data-local] .lab-account-identity-text span { font: 400 11.5px/16px var(--font-ui); }
+.lab-account-menu[data-local] .lab-avatar { color: var(--menu-text); }
+.lab-account-menu[data-local] .lab-account-outbound { margin-left: auto; }
+.lab-account-menu[data-local] .lab-account-popover .lab-account-logout svg { color: currentColor; }
+.lab-account-menu[data-local] .lab-account-identity + .lab-account-menu-group,
+.lab-account-menu[data-local] .lab-account-logout { margin-top: 4px; border-top: 1px solid var(--menu-line); padding-top: 4px; }
+.lab-account-menu[data-local] .lab-account-logout [role=menuitem] { color: var(--menu-text); }
+.lab-account-menu[data-local] .lab-account-logout [role=menuitem]:is(:hover,:focus-visible) { color: var(--v6-red, var(--status-danger)); }
+.lab-account-theme { position: relative; }
+.lab-account-theme > button > svg:last-child, .lab-account-theme [role=menuitemradio] > svg:nth-child(2) { margin-left: auto; }
+.lab-account-menu[data-local] .lab-account-theme > button[aria-expanded=true] { background: var(--menu-hover); }
+.lab-account-theme > [role=menu] { display: grid; gap: 2px; padding: 7px; border-radius: 12px; }
+.lab-account-theme [role=menuitemradio] {
+  display: flex; align-items: center; gap: 10px; color: var(--menu-text); border: 0; padding: 6px 10px; min-height: 35px;
+  background: transparent; border-radius: 7px; cursor: pointer; font: inherit;
+}
+.lab-account-theme [role=menuitemradio] > svg:first-child { color: var(--menu-muted); }
+.lab-account-theme [role=menuitemradio]:is(:hover,:focus-visible) { background: var(--menu-hover); }
+.lab-account-theme + .lab-account-menu-group { padding-top: 6px; margin-top: 6px; border-top: 1px solid var(--menu-line); }
+@media (min-width: 961px) and (min-height: 510px) and (pointer: fine) {
+  .research-v6 .research-context-sidebar:has(.lab-account-popover) { overflow: visible; }
+  .v6-account .lab-account-menu[data-local] .lab-account-popover {
+    width: max(238px, 100%); max-width: none; max-height: none; overflow: visible; padding: 7px;
+    font-size: calc(13px * var(--ui-text-scale, 1)); transform-origin: left bottom;
+  }
+  .v6-account .lab-account-menu[data-local] .lab-account-popover [role=menuitem] { min-height: 37px; padding: 6px 10px; gap: 10px; border-radius: 7px; }
+  .v6-account .lab-account-menu[data-local] .lab-account-menu-group { display: grid; gap: 2px; }
+  .v6-account .lab-account-theme { margin-top: 2px; }
+  .v6-account .lab-account-theme > [role=menu] {
+    position: absolute; left: calc(100% + 15px); top: -7px; z-index: 1; width: 158px;
+    background: var(--menu-bg); box-shadow: var(--v6-shadow); transform-origin: left top;
+    animation: workspace-surface-enter 160ms var(--workspace-motion-ease);
+  }
+  .v6-account .lab-account-theme > [role=menu]::before { content: ''; position: absolute; inset: 0 100% 0 auto; width: 16px; }
+}
+@media (max-width: 960px), (max-height: 509px), (pointer: coarse) {
+  .lab-account-theme > button[aria-expanded=true] > svg:last-child { transform: rotate(90deg); }
+}
+.lab-account-menu[data-local] .lab-account-popover :is(a,button):focus-visible { outline: 2px solid var(--v6-focus, var(--accent)); outline-offset: -2px; }
+@media (max-width: 960px), (pointer: coarse) {
+  .lab-account-menu[data-local] .lab-account-popover [role=menuitem] { min-height: 44px; }
+  .lab-account-theme [role=menuitemradio] { min-height: 44px; }
+}

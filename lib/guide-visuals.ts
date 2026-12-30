@@ -39,7 +39,7 @@ const failure: Placement = { block: 0, diagram: true, image: 'failure-stages',
   alt: ['Diagnose preflight, solver execution, and result persistence separately', 'Diagnosis preflight, eksekusi solver, dan penyimpanan hasil secara terpisah'],
   caption: ['Concept diagram: investigate the first failing stage before retrying.', 'Diagram konsep: periksa tahap pertama yang gagal sebelum mencoba lagi.'] };
 const shot = (image: string, block: number, alt: Caption, caption: Caption): Placement => ({ image, block, alt, caption });
-const workspace = shot('onboarding-workspace', 0, ['Projects in the offline profile', 'Daftar proyek di profil offline'], ['This example shows the --local profile. Research requires Google sign-in before the first tour and workspace.', 'Contoh ini menampilkan profil --local. Research memerlukan login Google sebelum tur pengenalan dan workspace terbuka.']);
+const workspace = shot('onboarding-workspace', 0, ['Projects in the offline profile', 'Daftar proyek di profil offline'], ['This example shows the --local profile. In Research, approve this computer at phynitelab.com before opening the tour and workspace.', 'Contoh ini menampilkan profil --local. Di Research, setujui komputer ini di phynitelab.com sebelum membuka tur pengenalan dan workspace.']);
 
 const placements: Record<string, Placement[]> = {
   workflow: [workflow],

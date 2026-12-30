@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Activity, ArrowLeft, Blocks, BookOpen, Check, ChevronDown, CircleHelp, Cpu, Database, Folder, GraduationCap, Keyboard, Monitor, PanelLeft, Search } from 'lucide-react';
+import { Activity, ArrowLeft, Blocks, Check, ChevronDown, CircleHelp, Cpu, Database, Folder, GraduationCap, Keyboard, Monitor, NotebookText, PanelLeft, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useLocale } from '@/app/locale-provider';
 import { useSession } from '@/app/use-session';
@@ -32,8 +32,8 @@ export function WorkspaceSwitch() {
     if (open && event.key === 'Escape') { event.stopPropagation(); setOpen(false); trigger.current?.focus(); }
   }}>
     <button type="button" ref={trigger} aria-expanded={open} onClick={() => setOpen(!open)}>
-      {research ? <ProfileAvatar photo={settings.avatarDataUrl} name={settings.displayName || session?.cloud?.account || label} /> : <Monitor size={15} />}
-      <span>{label}</span><ChevronDown size={13} />
+      {research ? <ProfileAvatar photo={settings.avatarDataUrl} name={settings.displayName || session?.cloud?.account || label} /> : <Monitor size={14} />}
+      <span>{label}</span><ChevronDown size={14} />
     </button>
     {open && <div className="v6-switch-menu">
       <div>{label}<Check size={14}/></div>
@@ -51,7 +51,7 @@ export function ResearchDestinations({ project, replay, compact = false }: { pro
     ['projects', t('Projects','Proyek'), Folder],
     ['runs', t('Runs','Eksekusi'), Activity],
     ['compute', t('Compute','Komputasi'), Cpu],
-    ['labbook', 'Labbook', BookOpen],
+    ['labbook', 'Labbook', NotebookText],
     ['materials', t('Materials','Material'), Database],
     ['modules', t('Modules','Modul'), Blocks],
   ] as const;
@@ -72,7 +72,7 @@ export function ResearchDestinations({ project, replay, compact = false }: { pro
     {project ? <button onClick={() => command('phynite:open-canvas-shortcuts')}><Keyboard size={14}/>{t('Keyboard shortcuts','Pintasan keyboard')}</button> :
     <div className="v6-help">
       <a href="/guide" target="_blank" rel="noopener noreferrer"><CircleHelp size={14}/>{t('Help & guides','Bantuan & panduan')}</a>
-      <button title={t('Replay product tour','Ulangi tur aplikasi')} aria-label={t('Replay product tour','Ulangi tur aplikasi')} onClick={replay}><GraduationCap size={15}/></button>
+      <button title={t('Replay product tour','Ulangi tur aplikasi')} aria-label={t('Replay product tour','Ulangi tur aplikasi')} onClick={replay}><GraduationCap size={14}/></button>
     </div>}
   </nav>;
 }
@@ -86,7 +86,7 @@ export function SidebarExpand() {
     aria-controls="research-navigation" aria-expanded={shell.sidebarOpen} onClick={event => {
       shell.toggleSidebar(event.currentTarget);
       if (event.detail === 0) requestAnimationFrame(() => document.querySelector<HTMLElement>('#research-navigation :is(a[href],button:not(:disabled))')?.focus());
-    }}><PanelLeft size={14} aria-hidden="true" /></button>;
+    }}><PanelLeft size={15} aria-hidden="true" /></button>;
 }
 
 export function SidebarHeading({ project, search }: { project: boolean; search?: React.ReactNode }) {

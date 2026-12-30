@@ -2,7 +2,7 @@
 
 import { SidebarExpand } from './ResearchDestinations';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArchiveRestore, CheckCircle2, CircleDashed, CircleDot, Layers, MessageSquare, Plus, Search, Trash2, UserRound, UserRoundMinus, X } from 'lucide-react';
+import { ArchiveRestore, CircleCheck, CircleDashed, Clock3, Layers, MessageSquare, Plus, Search, Trash2, UserRound, UserRoundMinus, X } from 'lucide-react';
 import Link from 'next/link';
 import { useLocale } from '@/app/locale-provider';
 import { useSession } from '@/app/use-session';
@@ -11,6 +11,7 @@ import { projectColor } from '@/lib/project-list';
 import { useResearchShell } from './ResearchShellContext';
 import './research-labbook.css';
 
+const columnIcons = { open: CircleDashed, progress: Clock3, resolved: CircleCheck };
 const columns = ['open', 'progress', 'resolved'] as const;
 type State = typeof columns[number];
 const categories = ['question','issue','decision','observation'] as const;
@@ -131,16 +132,17 @@ export function ResearchLabbook() {
       <button className="v6-button" aria-pressed={trash} aria-label={t('Trash','Sampah')} onClick={() => { setTrash(!trash); setFilter('all'); setQuery(''); setProject(''); }}><Trash2/></button>
     </div>
     {retry}
-    <div className="book-columns" aria-busy={!ready}>
-      {columns.map((state, index) => {
-        const Icon = [CircleDashed, CircleDot, CheckCircle2][index];
+    <div className="book-columns" aria-busy={!ready && !error}>
+      {columns.map(state => {
+        const Icon = columnIcons[state];
         const cards = filtered.filter(entry => entry.state === state);
         return <section key={state} data-state={state}>
-          <header><Icon size={14}/><h2>{states[state]}</h2><span>{cards.length}</span>
+          <header><Icon size={14}/><h2>{states[state]}</h2>{ready && <span>{cards.length}</span>}
           {!trash && <button type="button" aria-label={t('Add entry to ','Tambah catatan ke ') + states[state]} onClick={() => open(state)}><Plus size={14}/></button>}</header>
+          {!ready && !error && <div className="workspace-feedback-notes" aria-hidden="true"><i /><i /></div>}
           {cards.map(entry => <button key={entry.id} type="button" className="book-card" onClick={() => open(state,entry.id)}>
             <span>{entry.project && <i style={{ background:projectColor(session!.user.id, entry.project) }} />}{projectName(entry)}<small>{kinds[entry.category ?? 'question']}</small></span>
-            <strong>{entry.title}</strong><span>{formatTime(entry.updatedAt)}<MessageSquare size={13}/>{entry.replies.length}{entry.assigned && <UserRound aria-label={t('Assigned to me','Ditugaskan kepada saya')} size={13}/>}</span>
+            <strong>{entry.title}</strong><span>{formatTime(entry.updatedAt)}<MessageSquare size={14}/>{entry.replies.length}{entry.assigned && <UserRound aria-label={t('Assigned to me','Ditugaskan kepada saya')} size={14}/>}</span>
           </button>)}
           {ready && !cards.length && <p>{trash ? t('Nothing in Trash','Sampah kosong') : query || project ? t('No matches','Tidak ada hasil') : t('No entries','Belum ada catatan')}</p>}
         </section>;

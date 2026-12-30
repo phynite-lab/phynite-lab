@@ -2,12 +2,11 @@
 
 import { SidebarExpand } from './ResearchDestinations';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Blocks, Check, ChevronDown, ChevronRight, CircleCheck, Cpu, Ellipsis, ListFilter, Plus, RefreshCw, Search, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Blocks, Check, ChevronDown, ChevronRight, CircleCheck, Cpu, Ellipsis, Funnel, Plus, RefreshCw, Search, ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useLocale } from '@/app/locale-provider';
 import { useResearchModules } from '@/app/use-research-modules';
 import { useSession } from '@/app/use-session';
-import { useSiteTheme } from '@/app/use-site-theme';
 import { LocalPseudopotentials } from './LocalPseudopotentials';
 import { MlipSetup } from './MlipSetup';
 import { localRequest } from '@/lib/local-api';
@@ -31,9 +30,7 @@ function moduleVersion(item: unknown) {
 }
 
 function Mark({ id }: { id: ResearchModule }) {
-  const { theme } = useSiteTheme();
-  const backgroundImage = id === 'phynite' ? 'var(--phynite-logo-image)' : 'url(/brand/modules/mark-' + id + '-' + theme + '.png)';
-  return <span aria-hidden="true" className="rm-mark" style={{ backgroundImage }} />;
+  return <span aria-hidden="true" className="rm-mark" data-module={id} />;
 }
 
 export function ResearchModules() {
@@ -242,7 +239,7 @@ export function ResearchModules() {
         </div>
         <nav className="rm-row rm-tabs" aria-label={title}>
           {tabs.map(([key, label, Icon]) => <button key={key} className="v6-button" aria-pressed={tab === key} onClick={() => selectTab(key)}><Icon size={14}/>{label}</button>)}
-          {tab === 'browse' && <button className="rm-icon" aria-pressed={availableOnly} title={installLabel} aria-label={installLabel} onClick={() => setAvailableOnly(!availableOnly)}><ListFilter size={15}/></button>}
+          {tab === 'browse' && <button className="rm-icon" aria-pressed={availableOnly} title={installLabel} aria-label={installLabel} onClick={() => setAvailableOnly(!availableOnly)}><Funnel size={14}/></button>}
         </nav>
         {tab !== 'runtimes' && <p className="rm-caption">{tab === 'browse' && availableOnly ? installLabel : t('Published by Phynite Lab', 'Diterbitkan oleh Phynite Lab')}</p>}
       </>}
@@ -322,7 +319,7 @@ export function ResearchModules() {
                   <span><strong>{titles[id]}</strong><small>{disabled.has(id) ? status(id) : descriptions[id]}</small></span>
                 </button>
                 <button className="rm-icon" title={label} aria-label={label} onClick={() => add ? openReview(id) : open(id)}>
-                  {add ? <Plus size={16}/> : installedModule(id, state) && id !== 'phynite' ? <Ellipsis size={16}/> : <ChevronRight size={15}/>}
+                  {add ? <Plus size={14}/> : installedModule(id, state) && id !== 'phynite' ? <Ellipsis size={14}/> : <ChevronRight size={14}/>}
                 </button>
               </div>;
             })}</div>
