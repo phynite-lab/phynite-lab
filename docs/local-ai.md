@@ -1,6 +1,6 @@
 # External coding agents
 
-In the 0.1.37 workspace, work with Codex, Claude Code or Antigravity outside
+In the 0.1.38 workspace, work with Codex, Claude Code or Antigravity outside
 Phynite Lab. During the welcome tour, choose your agents, review the paths and
 select **Install selected**. To do this later, open **Settings → AI agents**.
 Review the bundled instructions and choose **Install** for each agent you
