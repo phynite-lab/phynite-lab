@@ -204,6 +204,13 @@ stores metadata and files hold the artifacts. The hosted control plane is
 maintained separately. You can build the app and run `phynite-lab --local`
 without a hosted account.
 
+In Research, choose a team workspace before creating a project. All current
+members can open it by name and move numbered nodes together. The team
+service stores the title, update time, node positions and connections so the
+canvas remains available when the creator is offline. Cursors and presence
+are temporary. Node labels, parameters, inputs, files and results stay on the
+originating computer. Team projects require the Research canvas service.
+
 ### Workspace in 0.1.37
 
 Open a project on Canvas, inspect saved structures in **Materials**, check

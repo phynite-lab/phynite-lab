@@ -89,25 +89,27 @@ it on this board. Research monitoring does not publish the board.
 
 ## Live canvas
 
-Select a team in the workspace switcher and create a project, or use the
-**Project workspace** menu on an existing personal canvas to move it to a
-team. Only the assigned team sees the layout. Personal projects stay private.
-Connecting an account alone does not share anything.
+Choose a workspace in the sidebar before creating a project. Access follows
+the workspace. Everyone in the team sees the project by name under **Projects**,
+including when the creator's computer is offline. There is no project-level
+sharing switch. Signing in does not move existing projects to a team.
 
-While the owner's project is open, other members see a canvas listed under
-the owner's display name in that team's **Projects**. Open the row to see
-each other's cursors and drag numbered nodes. Each person can pan and zoom
-independently. Moves go directly into the owner's local workflow and use
-its normal autosave. Only the owner can change connections, open editors
-or launch calculations. Changes to the graph refresh the team's view.
+Open the same project to see each other's pointers and drag nodes. Each person
+can pan and zoom independently. The team sees numbered nodes and connections.
+Only the originating editor can change connections, open scientific editors
+or run calculations. When it reconnects to the same graph, it imports positions
+changed by the team and saves them through the normal local workflow.
 
-The Research relay checks team access. It carries presence, cursor coordinates,
-node positions and numbered connections. Project names, node labels and types,
-parameters, files, results and local identifiers stay on the owner's computer.
-This does not enable monitoring or project sync. Closing the owner's project or
-returning it to **Personal** removes the canvas from the team. Layouts are
-held in memory while connected, with up to 16 people, 256 nodes and 1,024
-connections. A network interruption can delay or discard unacknowledged moves.
+Research checks active membership. The team workspace stores project titles,
+update times, numbered connections and node positions. The service uses opaque
+identifiers to match projects and graph revisions. Presence and cursor positions
+are transient. Node labels and types, parameters, files and results stay local.
+This does not turn on monitoring or project sync.
+
+Team creation, renaming and deletion require an online connection. Reconnecting
+can discard movements the team service did not receive. A workspace supports
+up to 96 shared projects. Each canvas supports up to 16 simultaneous participants,
+256 nodes and 1,024 connections.
 
 ## Optional external agents
 

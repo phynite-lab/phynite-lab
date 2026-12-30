@@ -146,6 +146,13 @@ A missing runtime hides the corresponding new nodes while saved workflows
 keep their existing nodes. **Labbook** holds local discussions.
 The Labbook tab in a project opens its versioned Notes editor.
 
+In Research, choose a team workspace before creating a project. All current
+members can open it by name and move numbered nodes together. The team
+service stores the title, update time, node positions and connections so the
+canvas remains available when the creator is offline. Cursors and presence
+are temporary. Node labels, parameters, inputs, files and results stay on the
+originating computer. Team projects require the Research canvas service.
+
 To share run metadata, open **Settings → Account → Live monitoring** in
 Research. Choose a destination and projects, then review and confirm the
 selection. Files, inputs, results and logs stay on your computer.

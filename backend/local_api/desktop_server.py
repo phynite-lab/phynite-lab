@@ -549,7 +549,7 @@ class DesktopApplication:
                 raise ApiError(400, f"Set RAM to at least {minimum} MiB so a job can start.", "INVALID_RESOURCES")
             return response(200, {"resources": self.scheduler.configure(payload)})
         if path == "/__local/canvas-workspaces":
-            if method not in {"GET", "POST"} or query or len(raw) > 512 or not isinstance(payload, dict):
+            if method != "GET" or query or len(raw) > 512 or payload != {}:
                 raise ApiError(400, "Invalid project workspace request.", "CANVAS_INVALID")
             return self.connections.handle(method, path, payload)
         # Internal loopback route. No /api/local/* proxy exposes the grant.
@@ -602,10 +602,21 @@ class DesktopApplication:
                         os.environ['PHYNITE_LOCAL_AI_MODELS'] = '[]'
                         os.environ['PHYNITE_LOCAL_AI_CAPABILITIES'] = json.dumps({'checkedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'models': {}})
             event = {"rawPath": path, "body": raw.decode(), "headers": dict(headers), "queryStringParameters": query, "requestContext": {"http": {"method": method, "sourceIp": "127.0.0.1"}, "authorizer": {"jwt": {"claims": claims}}}}
-            deletion = re.fullmatch(r'/v1/projects/([A-Za-z0-9_-]+)', path)
-            if deletion and method == 'DELETE':
-                with self.connections.project_deletion(deletion[1]):
-                    return PhyniteApi(self.services).handle(event)
+            project = re.fullmatch(r'/v1/projects/([A-Za-z0-9_-]+)', path)
+            if project and method == 'DELETE':
+                with self.connections.project_deletion(project[1]) as confirm:
+                    return PhyniteApi(self.services, before_project_delete=confirm).handle(event)
+            if path == '/v1/projects' and method == 'POST' and isinstance(payload, dict) and ('canvasWorkspace' in payload or 'canvasCreateId' in payload):
+                workspace = payload.pop('canvasWorkspace', None)
+                create_id = payload.pop('canvasCreateId', None)
+                event['body'] = json.dumps(payload)
+                return self.connections.project_write(lambda: PhyniteApi(self.services).handle(event),
+                                                      workspace=workspace, create_id=create_id, draft=payload)
+            if project and method == 'PATCH' and isinstance(payload, dict):
+                if 'canvasWorkspace' in payload or 'canvasCreateId' in payload:
+                    raise ApiError(400, "Choose a workspace when creating a project.", "CANVAS_INVALID")
+                if 'name' in payload and self.connections.monitor:
+                    return self.connections.project_write(lambda: PhyniteApi(self.services).handle(event), project_id=project[1])
             return PhyniteApi(self.services).handle(event)
 
     def close(self):

@@ -4,7 +4,7 @@ import { localAppMode } from '@/lib/local-runtime';
 import { mutationFailure, readBodyBytes, requestBodyLimit } from '@/lib/request-security';
 import { localAiFetch } from '@/lib/local-ai';
 import { checkLocalUpdate } from '@/lib/local-updates';
-import { closeCanvasStreams, pruneCanvasHosts } from '@/lib/canvas-bridge';
+import { closeCanvasStreams } from '@/lib/canvas-bridge';
 
 async function proxy(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
   if (!localAppMode()) return NextResponse.json({ error: 'Not found.', code: 'NOT_FOUND' }, { status: 404 });
@@ -23,15 +23,9 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
       const upstream = await localAiFetch(`/${path[1]}`, { method: request.method, body, headers: body ? { 'Content-Type': 'application/json' } : undefined, signal: request.signal });
       return new NextResponse(upstream.body, { status: upstream.status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
     }
-    if (path.length === 1 && path[0] === 'canvas-workspaces' && ['GET', 'POST'].includes(request.method) && !request.nextUrl.search) {
-      const changing = request.method === 'POST';
-      const upstream = await backendFetch('/__local/canvas-workspaces', accessTokenFrom(request), {
-        method: request.method, body: changing ? await readBodyBytes(request, 512) : undefined,
-        headers: { 'Content-Type': 'application/json' },
-      }, changing ? 60_000 : 5000);
-      const data = await upstream.json();
-      if (upstream.ok && changing) pruneCanvasHosts(data);
-      return NextResponse.json(data, { status: upstream.status, headers: { 'Cache-Control': 'no-store' } });
+    if (path.length === 1 && path[0] === 'canvas-workspaces' && request.method === 'GET' && !request.nextUrl.search) {
+      const upstream = await backendFetch('/__local/canvas-workspaces', accessTokenFrom(request), { method: 'GET' }, 5000);
+      return NextResponse.json(await upstream.json(), { status: upstream.status, headers: { 'Cache-Control': 'no-store' } });
     }
     if (!path.length || path.some(part => !/^[A-Za-z0-9_-]+$/.test(part)) || !['session', 'labbook', 'external-skills', 'runtime', 'resources', 'cloud', 'sync', 'projects', 'jobs', 'materials-project', 'crystals', 'hpc', 'mlip', 'orchestration'].includes(path[0])) {
       return NextResponse.json({ error: 'Invalid local route.' }, { status: 404 });

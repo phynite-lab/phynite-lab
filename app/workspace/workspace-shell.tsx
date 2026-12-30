@@ -34,7 +34,10 @@ export function WorkspaceShell() {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [createError, setCreateError] = useState('');
+  const [draftWorkspace, setDraftWorkspace] = useState('');
+  const workspaceChanged = Boolean(draftWorkspace && draftWorkspace !== canvas.selected);
   const [creating, setCreating] = useState(false);
+  const createAttempt = useRef<{ key: string; id: string } | null>(null);
   const [createdId, setCreatedId] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
   const editDialog = useRef<HTMLDialogElement>(null);
@@ -75,14 +78,21 @@ export function WorkspaceShell() {
     try { purgeExpiredWorkspaceProjects(session.user.id); }
     catch { /* Cleanup retries after the next successful workspace synchronization. */ }
   }, [cloud.status, session]);
-  const openCreate = () => { setCreateError(''); setName(''); setDescription(''); dialog.current?.showModal(); };
+  const openCreate = () => {
+    createAttempt.current = null;
+    setDraftWorkspace(canvas.selected);
+    setCreateError(''); setName(''); setDescription('');
+    dialog.current?.showModal();
+  };
   useEffect(() => {
-    if (cloud.status !== 'synced') return;
+    if (cloud.status !== 'synced' || !canvas.ready) return;
     const request = projectCreateRequest(window.location.href);
     if (!request.requested) return;
     let cancelled = false;
     queueMicrotask(() => {
       if (cancelled) return;
+      createAttempt.current = null;
+      setDraftWorkspace(canvas.selected);
       setCreateError('');
       setName('');
       setDescription('');
@@ -90,31 +100,33 @@ export function WorkspaceShell() {
       window.history.replaceState(window.history.state, '', request.nextHref);
     });
     return () => { cancelled = true; };
-  }, [cloud.status, search]);
+  }, [canvas.ready, canvas.selected, cloud.status, search]);
   const openProjectFiles = (project: WorkspaceProjectEntry) => {
     setFilesProject({ id: project.id, remoteId: project.remoteId, name: project.name, href: project.href, tags: project.tags, updatedAt: project.updatedAt });
   };
   const create = async (event: FormEvent) => {
     event.preventDefault();
-    if (!session || cloud.status !== 'synced' || !canvas.ready || creating) return;
+    if (!session || cloud.status !== 'synced' || !canvas.ready || workspaceChanged || creating) return;
     setCreating(true); setCreateError('');
     try {
-      const { project } = await phyniteProjects.create({ name, description, tags: [] });
-      setRemoteProjects(items => [project, ...items]);
+      // Reuse one operation for an unchanged draft if the response was lost.
+      // The draft and operation ID never go into browser storage.
+      const key = JSON.stringify([canvas.account, team?.id, name, description]);
+      if (team && createAttempt.current?.key !== key) createAttempt.current = { key, id: crypto.randomUUID() };
+      const { project } = await phyniteProjects.create({
+        name, description, tags: [], ...(team && { canvasWorkspace: team.id, canvasCreateId: createAttempt.current?.id }),
+      });
+      if (team) await canvas.refresh();
+      setRemoteProjects(items => [project, ...items.filter(item => item.id !== project.id)]);
       shell?.refreshProjects();
-      if (team) {
-        try { await canvas.assign(project.id, team.id); }
-        catch {
-          dialog.current?.close();
-          setProjectActionError(t('The project was created, but the team assignment could not be confirmed. Check the workspace before creating another project.',
-            'Project sudah dibuat, tetapi penempatan di tim belum terkonfirmasi. Periksa workspace sebelum membuat project lain.'));
-          return;
-        }
-      }
       dialog.current?.close();
       if (shell) shell.navigate('projects', `/projects/${encodeURIComponent(project.id)}`);
       else window.location.assign(`/projects/${encodeURIComponent(project.id)}`);
-    } catch { setCreateError(t('Project could not be created. Check the connection and device storage before trying again.', 'Project belum dapat dibuat. Periksa koneksi dan penyimpanan perangkat sebelum mencoba lagi.')); }
+    } catch {
+      setCreateError(team ? t(`Could not create a project in ${team.name}. Check your connection and team access.`,
+        `Project gagal dibuat di ${team.name}. Periksa koneksi dan akses tim Anda.`) :
+        t('Project could not be created. Check the connection and device storage before trying again.', 'Project belum dapat dibuat. Periksa koneksi dan penyimpanan perangkat sebelum mencoba lagi.'));
+    }
     finally { setCreating(false); }
   };
   const openEdit = (project: WorkspaceProjectEntry) => {
@@ -127,8 +139,8 @@ export function WorkspaceShell() {
     setSavingDetails(true); setProjectActionError('');
     try {
       const values = { name: editName.trim(), description: editDescription };
+      if (editingProject.remoteId && (team || !editingProject.local)) await phyniteProjects.update(editingProject.remoteId, values);
       if (editingProject.local) updateWorkspaceProject(session.user.id, editingProject.local.id, values);
-      else if (editingProject.remoteId) await phyniteProjects.update(editingProject.remoteId, values);
       editDialog.current?.close(); setEditingProject(null);
     } catch { setProjectActionError(t('Project details could not be saved.', 'Detail project belum dapat disimpan.')); }
     finally { setSavingDetails(false); }
@@ -228,17 +240,19 @@ export function WorkspaceShell() {
     <dialog ref={dialog} className="studio-dialog" aria-labelledby="create-project-title" onCancel={event => { if (creating) event.preventDefault(); }}>
       <form onSubmit={event => void create(event)}>
         <h2 id="create-project-title">{t('New project', 'Project baru')}</h2>
-        <p>{team ? t(`In ${team.name}, teammates can see your display name and cursor and move nodes while the canvas is open. Files and inputs stay local.`,
-          `Di ${team.name}, anggota tim bisa melihat nama tampilan dan kursor Anda serta memindahkan node saat kanvas terbuka. Berkas dan input tetap lokal.`)
+        <p>{team ? t(`${team.name} members can see the project name and edit the canvas layout even when you’re offline. Cursors are live. Files and inputs stay local.`,
+          `Anggota ${team.name} bisa melihat nama project dan mengatur tata letak kanvas meski Anda sedang luring. Kursor terlihat langsung. Berkas dan input tetap lokal.`)
           : t('Choose a name for your local project.', 'Pilih nama untuk project lokal Anda.')}</p>
-        <input aria-label={t('Project name', 'Nama project')} autoFocus required maxLength={100} value={name} onChange={event => setName(event.target.value)} placeholder={t('Project name', 'Nama project')} />
+        <input aria-label={t('Project name', 'Nama project')} autoFocus required disabled={creating} maxLength={100} value={name} onChange={event => setName(event.target.value)} placeholder={t('Project name', 'Nama project')} />
         <details><summary>{t('Description (optional)', 'Deskripsi (opsional)')}</summary>
-          <textarea aria-label={t('Description', 'Deskripsi')} maxLength={500} rows={3} value={description} onChange={event => setDescription(event.target.value)} />
+          <textarea aria-label={t('Description', 'Deskripsi')} maxLength={500} rows={3} disabled={creating} value={description} onChange={event => setDescription(event.target.value)} />
         </details>
-        {createError && <p role="alert" className="lab-notice">{createError}</p>}
+        {(workspaceChanged || createError) && <p role="alert" className="lab-notice">{workspaceChanged
+          ? t('Workspace access changed. Close this form and select a workspace again.', 'Akses workspace berubah. Tutup formulir ini dan pilih kembali workspace.')
+          : createError}</p>}
         <footer>
           <button type="button" className="v6-button" disabled={creating} onClick={() => dialog.current?.close()}>{t('Cancel', 'Batal')}</button>
-          <button className="v6-button" disabled={!name.trim() || !canvas.ready || cloud.status !== 'synced' || creating}>{creating ? t('Creating…', 'Membuat…') : t('Create project', 'Buat project')}</button>
+          <button className="v6-button" disabled={!name.trim() || !canvas.ready || workspaceChanged || cloud.status !== 'synced' || creating}>{creating ? t('Creating…', 'Membuat…') : t('Create project', 'Buat project')}</button>
         </footer>
       </form>
     </dialog>

@@ -4,9 +4,10 @@ export type Point = { x: number; y: number };
 export type Layout = { type: 'layout'; nodes: Point[]; edges: [number, number][] };
 export type Peer = { id: string; name: string; host: boolean };
 export type Join = { workspace: string; code: string; host: boolean };
-export type Outgoing = Layout | ({ type: 'move'; index: number } & Point)
+export type Publication = Layout & { revision: string; name: string };
+export type Outgoing = Publication | ({ type: 'move'; index: number } & Point)
   | ({ type: 'cursor' } & Point) | { type: 'hide' | 'ping' };
-export type TeamProject = { code: string; name: string };
+export type TeamProject = { code: string; name: string; updatedAt: string };
 export type Incoming = { type: 'projects'; projects: TeamProject[] } | Layout | { type: 'peers'; peers: Peer[] } | { type: 'ready' | 'hide'; id: string }
   | ({ type: 'cursor'; id: string } & Point) | ({ type: 'move'; index: number; id: string } & Point)
   | { type: 'closed'; code: number } | { type: 'pong' };
@@ -38,6 +39,31 @@ export function moveNode(expected: string, current: ProjectWorkflow, index: numb
   const nodes = current.nodes.slice();
   nodes[index] = { ...nodes[index], position: { x: point.x, y: point.y } };
   return { ...current, nodes };
+}
+
+// Only the originating editor knows the local node IDs. The relay gets an
+// opaque revision so it can distinguish a new graph from a returning editor.
+export async function layoutRevision(identity: string) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity));
+  return Array.from(new Uint8Array(digest, 0, 16), n => n.toString(16).padStart(2, '0')).join('');
+}
+
+const equal = (a: Point, b: Point) => a.x === b.x && a.y === b.y;
+
+// Recover moves made while the originating computer was offline. Preserve
+// positions edited locally during the handshake and all scientific fields.
+export function reconcilePositions(expected: string, sent: Layout, remote: Layout, current: ProjectWorkflow) {
+  if (topology(current) !== expected || sent.nodes.length !== current.nodes.length ||
+      remote.nodes.length !== current.nodes.length || !remote.nodes.every(validPoint) ||
+      JSON.stringify(sent.edges) !== JSON.stringify(remote.edges)) return null;
+  let changed = false;
+  const nodes = current.nodes.map((node, i) => {
+    const point = remote.nodes[i];
+    if (equal(point, node.position) || !equal(node.position, sent.nodes[i])) return node;
+    changed = true;
+    return { ...node, position: { x: point.x, y: point.y } };
+  });
+  return changed ? { ...current, nodes } : current;
 }
 
 const path = '/api/canvas-live';

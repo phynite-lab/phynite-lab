@@ -20,7 +20,6 @@ function createStore(account: string) {
   const listeners = new Set<() => void>();
   let state = account ? empty : local;
   let version = 0;
-  let generation = 0;
   let channel: BroadcastChannel | undefined;
   const publish = (next: Snapshot) => {
     state = next;
@@ -46,7 +45,10 @@ function createStore(account: string) {
       if (!state.ready) {
         try { selected = sessionStorage.getItem(key) || selected; } catch { /* Storage is optional. */ }
       }
-      if (!spaces.some(team => team.id === selected)) selected = 'personal';
+      if (selected !== 'personal' && !spaces.some(team => team.id === selected)) {
+        selected = 'personal';
+        try { sessionStorage.removeItem(key); } catch { /* Ignore inaccessible storage. */ }
+      }
       publish({ spaces, projects, selected, ready: true, failed: false });
     } catch {
       if (request === version) publish({ ...empty, failed: true });
@@ -54,41 +56,29 @@ function createStore(account: string) {
   };
   const revalidate = () => { void refresh(); };
   const invalidate = () => {
-    generation++;
     publish(empty);
     revalidate();
   };
-  const assign = async (id: string, workspace: string) => {
-    if (!account || !listeners.size || !state.ready ||
-      (workspace !== 'personal' && !state.spaces.some(team => team.id === workspace))) throw Error();
-    const initial = generation;
-    try {
-      const { projects } = await localRequest<{ projects: Assignment[] }>('canvas-workspaces', 'POST', { id, workspace });
-      if (generation !== initial || !state.ready) throw Error();
-      version++;
-      publish({ ...state, projects });
-      channel?.postMessage('refresh');
-    } catch (error) {
-      revalidate();
-      throw error;
-    }
-  };
-  const deleted = (event: Event) => {
-    if ((event as CustomEvent).detail?.removedProjectId) {
-      revalidate();
-      channel?.postMessage('refresh');
-    }
+  const changed = (event: Event) => {
+    // The native API emits CustomEvent on local mutation. A peer sends only
+    // invalidation, so a plain Event refreshes the shell without echoing it.
+    if (!(event instanceof CustomEvent)) return;
+    if (event.detail?.removedProjectId) revalidate();
+    channel?.postMessage('refresh');
   };
   const subscribe = (listener: () => void) => {
     listeners.add(listener);
     if (listeners.size === 1 && account) {
       try {
         channel = new BroadcastChannel('phynite:canvas-workspaces');
-        channel.onmessage = revalidate;
+        channel.onmessage = () => {
+          revalidate();
+          window.dispatchEvent(new Event('phynite:project-inventory-change'));
+        };
       } catch { /* Revalidate on focus when channels are unavailable. */ }
       window.addEventListener('focus', revalidate);
       window.addEventListener(SESSION_EVENT, invalidate);
-      window.addEventListener('phynite:project-inventory-change', deleted);
+      window.addEventListener('phynite:project-inventory-change', changed);
       revalidate();
     }
     return () => {
@@ -98,13 +88,12 @@ function createStore(account: string) {
       channel = undefined;
       window.removeEventListener('focus', revalidate);
       window.removeEventListener(SESSION_EVENT, invalidate);
-      window.removeEventListener('phynite:project-inventory-change', deleted);
+      window.removeEventListener('phynite:project-inventory-change', changed);
       version++;
-      generation++;
       state = empty;
     };
   };
-  return { subscribe, getSnapshot: () => state, assign, select, refresh };
+  return { subscribe, getSnapshot: () => state, select, refresh };
 }
 
 export function useCanvasWorkspace() {
@@ -116,7 +105,7 @@ export function useCanvasWorkspace() {
     stores.set(account, store);
   }
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
-  return { account, ...snapshot, assign: store.assign, select: store.select, refresh: store.refresh };
+  return { account, ...snapshot, select: store.select, refresh: store.refresh };
 }
 
 export function workspaceProjects<T extends StudioProjectItem>(items: T[], { projects, selected, ready }: Snapshot): T[] {

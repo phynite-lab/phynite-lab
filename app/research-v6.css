@@ -100,19 +100,21 @@
 .v6-switch button > span:nth-child(2) { min-width:0; flex:1; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; text-align:left; }
 .v6-switch .lab-avatar { height:18px; width:18px; font-size:10px; }
 .v6-switch-menu { max-height:calc(100dvh - 120px); overflow:auto; grid-template-columns:minmax(0,1fr); position:absolute; top:calc(100% + 4px); left:0; z-index:4; display:grid; width:min(196px,calc(var(--research-sidebar-width) - 24px)); background:var(--v6-pop); padding:4px; box-shadow:var(--v6-shadow); border-radius:9px; }
-.v6-projects-back,.v6-switch-menu > *, .v6-destinations :is(a,button), .v6-quick-search > a { display:flex; align-items:center; text-align:left; gap:8px; cursor:pointer; font:400 var(--research-text-base)/18px var(--font-ui); color:var(--v6-mid); background:transparent; border:0; text-decoration:none; border-radius:7px; padding:4px 9px; min-height:27px; min-width:0; }
+.v6-projects-back,.v6-switch-menu > *, .v6-destinations :is(a,button), .v6-quick-search > :is(a,button) { display:flex; align-items:center; text-align:left; gap:8px; cursor:pointer; font:400 var(--research-text-base)/18px var(--font-ui); color:var(--v6-mid); background:transparent; border:0; text-decoration:none; border-radius:7px; padding:4px 9px; min-height:27px; min-width:0; }
 .research-v6 .v6-switch-menu > button { display:flex; width:100%; border-radius:7px; }
 .research-v6 .v6-switch-menu > button[aria-pressed=true] { color:var(--v6-ink); font-weight:500; }
 .v6-switch-menu > div { justify-content:space-between; cursor:default; }
 .v6-destinations { display:flex; flex-direction:column; flex:1; padding:0 8px; gap:4px; min-height:0; overflow:auto; }
 .v6-destinations svg,.v6-projects-back svg,.v6-quick-search svg { flex:none; stroke-width:1.7; color:var(--v6-muted); }
-.v6-destinations :is(a,button):hover,.v6-switch-menu > a:hover,.v6-projects-back:hover,.v6-quick-search > a:hover { background:var(--v6-panel); color:var(--v6-ink); }
+.v6-destinations :is(a,button):hover,.v6-switch-menu > a:hover,.v6-projects-back:hover,.v6-quick-search > :is(a,button):hover { background:var(--v6-panel); color:var(--v6-ink); }
 .v6-destinations a[aria-current=page] { font-weight:500; color:var(--v6-ink); background:var(--v6-hover); }
 .v6-destinations a[aria-current=page] svg { color:inherit; }
 .v6-help { display:flex; align-items:center; margin-top:auto; gap:2px; }
 .v6-help a { flex:1; }
 .research-v6[data-project-header=true] .v6-destinations { flex:0 1 auto; margin-top:auto; }
 .v6-quick-search { max-height:34%; overflow:auto; padding:0 10px 8px; }
+.v6-quick-search > :is(a,button) { width:100%; }
+.v6-quick-search > :is(a,button) > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .research-v6 .v6-quick-search label { margin:0; padding:6px 9px; background:var(--v6-panel); }
 .v6-account { margin-top:10px; padding:0 12px 8px; flex:none; }
 .v6-account .lab-local-connection-actions a { display:flex; align-items:center; justify-content:flex-start; gap:8px; width:100%; text-decoration:none; padding:6px; color:var(--v6-mid); min-height:32px; font-size:12px; }

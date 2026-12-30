@@ -2,18 +2,18 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, ChevronRight, Maximize2, Workflow } from 'lucide-react';
+import { ArrowLeft, Maximize2 } from 'lucide-react';
 import { Background, MarkerType, Position, ReactFlow, ReactFlowProvider, useReactFlow, useViewport, type Node } from '@xyflow/react';
 import { useLocale } from '@/app/locale-provider';
 import { useSiteTheme } from '@/app/use-site-theme';
-import { followCanvas, moveNode, projectLayout, topology, validPoint, type Join, type Layout, type Peer, type Point, type TeamProject } from '@/lib/live-layout';
+import { followCanvas, layoutRevision, moveNode, projectLayout, reconcilePositions, topology, validPoint, type Join, type Layout, type Peer, type Point, type TeamProject } from '@/lib/live-layout';
 import type { ProjectWorkflow } from '@/lib/project-workflow';
 import { useCanvasWorkspace } from './CanvasWorkspace';
-import { UiSelect } from './UiSelect';
 import '@xyflow/react/dist/style.css';
 import './live-canvas.css';
 
 type Source = {
+  name: string;
   graph: ProjectWorkflow;
   latest: RefObject<ProjectWorkflow>;
   transient: Record<string, Point>;
@@ -42,7 +42,7 @@ function Participants({ peers, tones }: { peers: Peer[]; tones: Map<string,strin
 
 const same = (a: Point | undefined, b: Point) => a?.x === b.x && a.y === b.y;
 
-function useLiveBoard({ workspace, code, host }: Join, area: Area, source?: Source, enabled = true) {
+function useLiveBoard({ workspace, code, host }: Join, area: Area, source?: Source) {
   const [peers, setPeers] = useState<Peer[]>([]);
   const [layout, setLayout] = useState<Layout>();
   const [self, setSelf] = useState('');
@@ -56,21 +56,40 @@ function useLiveBoard({ workspace, code, host }: Join, area: Area, source?: Sour
   const current = useRef(source);
   useLayoutEffect(() => { current.current = source; });
   useEffect(() => {
-    if (!enabled) return;
     const base = current.current && topology(current.current.graph);
     let id = '', visible = false, undoGroup = '', lastMove = 0;
+    let initial: Layout | null = null, ready = false;
+    const fail = () => {
+      link.close();
+      setLayout(undefined);
+      pointers.current.clear();
+      setOffline(1008);
+    };
     const link = followCanvas({ workspace, code, host }, frame => {
       if (frame.type === 'ready') {
         id = frame.id;
         setSelf(id);
-        if (host && current.current) {
-          const initial = projectLayout(current.current.latest.current);
-          if (initial && base === topology(current.current.latest.current)) link.publish(initial);
+        if (host && current.current && base) {
+          const local = current.current;
+          initial = projectLayout(local.latest.current);
+          if (!initial || base !== topology(local.latest.current)) return fail();
+          void layoutRevision(base).then(revision => {
+            if (id === frame.id && initial && socket.current === link) {
+              link.publish({ ...initial, revision, name:local.name });
+            }
+          }).catch(fail);
         }
       } else if (frame.type === 'peers') {
         for (const key of pointers.current.keys()) if (!frame.peers.some(peer => peer.id === key)) pointers.current.delete(key);
         setPeers(frame.peers);
       } else if (frame.type === 'layout') {
+        const local = current.current;
+        if (host && base && local) {
+          const graph = local.latest.current;
+          const merged = initial && reconcilePositions(base, initial, frame, graph);
+          if (!merged || (merged !== graph && !local.change(merged, false))) return fail();
+        }
+        ready = true;
         lastPositions.current = frame.nodes.slice();
         setLayout(frame);
         setOffline(0);
@@ -100,6 +119,8 @@ function useLiveBoard({ workspace, code, host }: Join, area: Area, source?: Sour
         } else if (!host) setLayout(prev => prev && moved(prev, frame.index, frame));
       } else if (frame.type === 'closed') {
         id = '';
+        ready = false;
+        initial = null;
         visible = false;
         pointers.current.clear();
         pending.current.clear();
@@ -114,7 +135,7 @@ function useLiveBoard({ workspace, code, host }: Join, area: Area, source?: Sour
       visible = false;
     };
     const move = (event: PointerEvent) => {
-      if (!id || !(event.target instanceof Element) || !event.target.closest('.react-flow__pane,.react-flow__node,.react-flow__edge')
+      if (!id || !ready || !(event.target instanceof Element) || !event.target.closest('.react-flow__pane,.react-flow__node,.react-flow__edge')
           || event.target.closest('button,input,textarea,select,[role=dialog],[contenteditable=true]')) return hide();
       const { x, y } = screenToFlowPosition({ x:event.clientX, y:event.clientY }, { snapToGrid:false });
       if (!validPoint({ x,y })) return hide();
@@ -134,7 +155,7 @@ function useLiveBoard({ workspace, code, host }: Join, area: Area, source?: Sour
       link.close();
       socket.current = null;
     };
-  }, [workspace, code, host, area, screenToFlowPosition, enabled]);
+  }, [workspace, code, host, area, screenToFlowPosition]);
 
   function send(index: number, { x,y }: Point) {
     lastPositions.current[index] = { x,y };
@@ -166,32 +187,13 @@ function useLiveBoard({ workspace, code, host }: Join, area: Area, source?: Sour
 
 export function LiveCanvas({ source, area }: { source: Source; area: Area }) {
   const { t } = useLocale();
-  const { spaces, projects, account, assign, select, ready } = useCanvasWorkspace();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
-  const assignment = projects.find(project => project.id === source.graph.projectId);
-  if (!account || !ready || !spaces.length) return null;
-  const workspace = assignment?.workspace ?? 'personal';
-  return <>
-    <div className="live-workspace">
-      {error && <span role="alert">{t('Could not change workspace', 'Gagal mengganti workspace')}</span>}
-      <UiSelect compact ariaLabel={t('Project workspace','Workspace proyek')} disabled={busy} value={workspace}
-        options={[{ label:t('Personal','Pribadi'), value:'personal', detail:t('Only you', 'Hanya Anda') },
-          ...spaces.map(team => ({ label:team.name, value:team.id, detail:t('Team can move nodes and see connections', 'Tim bisa memindahkan node dan melihat koneksi') }))]}
-        onChange={async next => {
-          if (next === workspace) return;
-          setBusy(true);
-          setError(false);
-          try { await assign(source.graph.projectId, next); select(next); }
-          catch { setError(true); }
-          finally { setBusy(false); }
-        }}/>
-    </div>
-    {assignment && (projectLayout(source.graph)
-      ? <SharedEditor key={JSON.stringify([account, workspace, assignment.code, topology(source.graph)])}
-          source={source} area={area} workspace={workspace} code={assignment.code} />
-      : <span className="live-presence" role="status">{t('Outside live canvas limits','Di luar batas kanvas bersama')}</span>)}
-  </>;
+  const { projects, account, ready } = useCanvasWorkspace();
+  const team = projects.find(project => project.id === source.graph.projectId);
+  if (!account || !ready || !team) return null;
+  if (!projectLayout(source.graph)) return <span className="live-presence" role="status">
+    {t('Outside live canvas limits','Di luar batas kanvas bersama')}</span>;
+  return <SharedEditor key={JSON.stringify([account, team.workspace, team.code, topology(source.graph)])}
+    source={source} area={area} workspace={team.workspace} code={team.code} />;
 }
 
 function SharedEditor({ source, area, workspace, code }: { source: Source; area: Area; workspace: string; code: string }) {
@@ -204,39 +206,39 @@ function SharedEditor({ source, area, workspace, code }: { source: Source; area:
   </>;
 }
 
-export function TeamProjects({ workspace, name, exclude }: { workspace: string; name: string; exclude: string[] }) {
-  const { t } = useLocale();
-  const [projects, update] = useState<TeamProject[]>([]);
-  const [selected, select] = useState<TeamProject>();
-  const [offline, setOffline] = useState(false);
+export function useTeamProjects(workspace: string, exclude: string[]) {
+  const { account, spaces } = useCanvasWorkspace();
+  const team = spaces.find(space => space.id === workspace);
+  const scope = account && team ? JSON.stringify([account, workspace]) : '';
+  const [snapshot, update] = useState<{ scope: string; items: TeamProject[]; offline: boolean }>();
+  const [selected, select] = useState<{ scope: string; code: string }>();
   useEffect(() => {
+    if (!scope) return;
     const link = followCanvas({ workspace, code:'000000000000', host:false }, frame => {
       if (frame.type === 'projects') {
-        update(frame.projects);
-        setOffline(false);
+        update({ scope, items:frame.projects, offline:false });
+        select(item => item && frame.projects.some(p => p.code === item.code) ? item : undefined);
       } else if (frame.type === 'closed') {
-        update([]);
-        setOffline(true);
+        update({ scope, items:[], offline:true });
         if (frame.code === 4003) select(undefined);
       }
     });
     return () => link.close();
-  }, [workspace]);
-  const active = projects.filter(item => !exclude.includes(item.code));
-  const open = active.some(item => item.code === selected?.code);
-  return <>
-    {!!active.length && <section className="live-projects" aria-label={t('Team canvases','Kanvas tim')}>
-      {active.map(({ code, name }, index) => <button key={code} onClick={() => select({ code,name })}>
-        <Workflow size={15}/><span>{t('Canvas','Kanvas')} {index + 1}</span><span>{name}</span>
-        <small>Live</small><ChevronRight size={14}/>
-      </button>)}
-    </section>}
-    {offline && <p className="p6-message" role="status">{t('Team canvases are offline.', 'Kanvas tim sedang luring.')}</p>}
-    {selected && createPortal(<GuestCanvas workspace={workspace} team={name} project={selected} open={open} back={() => select(undefined)}/>, document.body)}
-  </>;
+  }, [scope, workspace]);
+  const matching = scope && snapshot?.scope === scope ? snapshot : undefined;
+  const projects = useMemo(() => matching?.items.filter(item => !exclude.includes(item.code)) ?? [], [matching, exclude]);
+  const selectedProject = selected?.scope === scope && projects.find(item => item.code === selected.code);
+  return {
+    projects,
+    loading: !!scope && !matching,
+    offline: matching?.offline ?? false,
+    open: (item:TeamProject) => select({ scope, code:item.code }),
+    board: selectedProject && team && createPortal(<GuestCanvas key={scope + selectedProject.code}
+      workspace={workspace} team={team.name} project={selectedProject} back={() => select(undefined)}/>, document.body),
+  };
 }
 
-function GuestCanvas({ workspace, team, project, back, open }: { workspace:string; team:string; project:TeamProject; back:()=>void; open:boolean }) {
+function GuestCanvas({ workspace, team, project, back }: { workspace:string; team:string; project:TeamProject; back:()=>void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const { t } = useLocale();
   useEffect(() => {
@@ -247,17 +249,17 @@ function GuestCanvas({ workspace, team, project, back, open }: { workspace:strin
   return <dialog ref={ref} className="live-dialog" aria-label={t('Team canvas','Kanvas tim')}
     onCancel={event => { event.preventDefault(); back(); }} onKeyDown={event => event.stopPropagation()}>
     <ReactFlowProvider>
-      <GuestBoard key={String(open)} workspace={workspace} project={project} team={team} open={open} back={back}/>
+      <GuestBoard workspace={workspace} project={project} team={team} back={back}/>
     </ReactFlowProvider>
   </dialog>;
 }
 
-function GuestBoard({ workspace, team, project, back, open }: { workspace:string; team:string; project:TeamProject; back:()=>void; open:boolean }) {
+function GuestBoard({ workspace, team, project, back }: { workspace:string; team:string; project:TeamProject; back:()=>void }) {
   const { t } = useLocale();
   const { theme } = useSiteTheme();
   const area = useRef<HTMLDivElement>(null);
   const flow = useReactFlow();
-  const { layout, offline, people, cursors, move } = useLiveBoard({ workspace, code:project.code, host:false }, area, undefined, open);
+  const { layout, offline, people, cursors, move } = useLiveBoard({ workspace, code:project.code, host:false }, area);
   return <>
     <header>
       <button type="button" className="v6-button" onClick={back}><ArrowLeft size={14}/>{t('Projects','Proyek')}</button>
@@ -266,7 +268,7 @@ function GuestBoard({ workspace, team, project, back, open }: { workspace:string
         onClick={() => void flow.fitView({ padding:.2, maxZoom:1.2 })}><Maximize2 size={14}/></button>}
     </header>
     <div className="live-stage" ref={area}>
-      {!layout ? <div role="status" className="live-status">{offline || !open ? t('Canvas offline','Kanvas luring') : t('Connecting…', 'Menghubungkan…')}</div>
+      {!layout ? <div role="status" className="live-status">{offline ? t('Canvas offline','Kanvas luring') : t('Connecting…', 'Menghubungkan…')}</div>
         : <ReactFlow<Node> colorMode={theme} fitView fitViewOptions={{ padding:.2, maxZoom:1.2 }} minZoom={.01} maxZoom={2}
             nodes={layout.nodes.map((position, i) => ({ id:String(i), position, sourcePosition:Position.Right, targetPosition:Position.Left,
               data:{ label:'Node ' + String(i + 1).padStart(2, '0') } }))}

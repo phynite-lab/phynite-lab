@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { moveNode, projectLayout, topology } from '../lib/live-layout.ts';
+import { layoutRevision, moveNode, projectLayout, reconcilePositions, topology } from '../lib/live-layout.ts';
 import type { ProjectWorkflow } from '../lib/project-workflow.ts';
 
 const original: ProjectWorkflow = {
@@ -38,4 +38,28 @@ test('team movements are incremental and preserve local scientific changes', () 
   assert.equal(moveNode(base, { ...current, projectId: 'other' }, 0, moved), null);
   assert.equal(moveNode(base, { ...current, edges: [] }, 0, moved), null);
   assert.equal(moveNode(base, { ...current, nodes: [...current.nodes].reverse() }, 0, moved), null);
+});
+
+test('a returning editor reuses the topology revision and keeps offline team movements', async () => {
+  const identity = topology(original);
+  const revision = await layoutRevision(identity);
+  assert.match(revision, /^[0-9a-f]{32}$/);
+  const sent = projectLayout(original)!;
+  const incoming = structuredClone(sent);
+  incoming.nodes[0] = { x: 101, y: 202 };
+  incoming.nodes[1] = { x: 131, y: 232 };
+  const current = structuredClone(original);
+  current.nodes[1].position.x = 135;
+  current.nodes[0].configuration.formula = 'GaN';
+  assert.equal(await layoutRevision(topology(current)), revision);
+  const next = reconcilePositions(identity, sent, incoming, current)!;
+  assert.deepEqual(next.nodes[0].position, incoming.nodes[0]);
+  assert.equal(next.nodes[0].configuration.formula, 'GaN');
+  assert.equal(next.nodes[1], current.nodes[1]);
+  assert.equal(next.edges, current.edges);
+  assert.equal(reconcilePositions(identity, sent, { ...incoming, edges: [] }, current), null);
+  assert.equal(reconcilePositions(identity, sent, { ...incoming, nodes: [] }, current), null);
+  const changed = { ...current, nodes:[...current.nodes].reverse() };
+  assert.notEqual(await layoutRevision(topology(changed)), revision);
+  assert.equal(reconcilePositions(identity, sent, incoming, changed), null);
 });

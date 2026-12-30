@@ -1,32 +1,14 @@
 /* Use the workspace palette for both sides of a shared project. */
-.live-workspace, .live-presence {
+.live-presence {
   position:absolute; z-index:5; top:12px; display:flex; gap:8px; align-items:center;
   font:var(--v6-button-font); color:var(--v6-mid);
 }
-.live-workspace { right:14px; }
-.live-workspace [role=alert] { color:var(--v6-red); }
-.project-workflow .live-workspace .ui-select-trigger {
-  display:flex; align-items:center; height:27px; min-height:27px; max-width:min(160px,42vw);
-  padding:3px 11px !important; gap:6px; border:0 !important; border-radius:20px !important; background:var(--v6-panel) !important;
-  font:var(--v6-button-font) !important; color:var(--v6-ink); box-shadow:none !important;
-}
-.project-workflow .live-workspace .ui-select-trigger:hover { background:var(--v6-hover) !important; }
-.live-workspace .ui-select-trigger > span { min-width:0; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
 .live-presence { left:15px; min-height:27px; pointer-events:none; }
 .live-people { display:flex; align-items:center; margin-left:4px; }
 .live-people span {
   display:grid; place-items:center; color:white; width:24px; height:24px; border-radius:50%; background:#505264;
   border:2px solid var(--v6-bg); font:500 10px/14px var(--font-ui); margin-left:-4px;
 }
-.live-projects { margin:10px 0; display:grid; gap:4px; }
-.live-projects > button {
-  display:flex; align-items:center; gap:10px; background:none; border:0; width:100%; padding:8px 10px;
-  text-align:left; font:var(--v6-button-font); color:var(--v6-ink); border-radius:8px; cursor:pointer;
-}
-.live-projects > button:hover { background:var(--v6-hover); }
-.live-projects > button span:last-of-type { color:var(--v6-mid); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
-.live-projects small { display:flex; align-items:center; gap:6px; margin-left:auto; color:var(--v6-mid); font-size:11px; }
-.live-projects small::before { content:''; background:#299770; width:6px; height:6px; border-radius:50%; }
 .live-dialog {
   color:var(--v6-ink); background:var(--v6-bg); border:0; padding:0; margin:0;
   width:100vw; height:100dvh; max-width:none; max-height:none; font:400 12px/18px var(--font-ui);

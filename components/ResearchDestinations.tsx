@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Activity, ArrowLeft, Check, ChevronDown, CircleHelp, Cpu, Database, FlaskConical, Folder, GraduationCap, Keyboard, Monitor, NotebookText, PanelLeft, RefreshCw, Search, UsersRound } from 'lucide-react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useLocale } from '@/app/locale-provider';
 import { useSession } from '@/app/use-session';
 import { useAccountSettings } from '@/app/use-account-settings';
@@ -123,17 +124,25 @@ export function SidebarHeading({ project, search }: { project: boolean; search?:
   </header>;
 }
 
+const TeamProjectSearch = dynamic(() => import('./TeamProjectSearch').then(module => module.TeamProjectSearch));
+
 export function ProjectSearch() {
   const shell = useResearchShell()!;
   const { t } = useLocale();
   const workspace = useCanvasWorkspace();
   if (!shell.projectSearchOpen) return null;
   const browse = new URLSearchParams(shell.location.split('?')[1]).get('view');
-  const matches = browse && browse !== 'projects' ? workspaceProjects(shell.projects, workspace).filter(item => item.name.toLocaleLowerCase().includes(shell.projectQuery.toLocaleLowerCase())) : [];
+  const showMatches = browse && browse !== 'projects';
+  const team = showMatches && workspace.selected !== 'personal';
+  const matches = showMatches && !team ? workspaceProjects(shell.projects, workspace)
+    .filter(item => item.name.toLocaleLowerCase().includes(shell.projectQuery.trim().toLocaleLowerCase())) : [];
   return <div className="v6-quick-search"><label id="research-project-search" className="research-sidebar-search">
     <Search size={14} /><input autoFocus type="search" aria-label={t('Search projects', 'Cari proyek')} placeholder={t('Search projects', 'Cari proyek')} value={shell.projectQuery} onChange={event => shell.setProjectQuery(event.target.value)} onKeyDown={event => {
       if (event.key === 'Escape') { event.stopPropagation(); shell.setProjectQuery(''); shell.closeSidebarSearch(); }
-      if (event.key === 'Enter' && matches.length) shell.navigate('projects',matches[0].href);
+      if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+        event.currentTarget.closest('.v6-quick-search')?.querySelector<HTMLElement>('a,button')?.click();
+      }
     }} />
-  </label>{matches.slice(0,6).map(item => <Link key={item.key} href={item.href}>{item.name}</Link>)}</div>;
+  </label>{team ? <TeamProjectSearch key={workspace.selected} /> : matches.slice(0,6).map(item =>
+    <Link key={item.key} href={item.href} title={item.name}><span>{item.name}</span></Link>)}</div>;
 }

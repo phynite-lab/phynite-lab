@@ -4,7 +4,7 @@ import { readJsonBody, RequestSecurityError } from './request-security.ts';
 
 type Fields = Record<string, unknown>;
 type Room = { workspace: string; code: string; host: boolean };
-type LiveStream = { room: Room; close: (code: number) => void; send: (message: unknown) => number };
+type LiveStream = { close: (code: number) => void; send: (message: unknown) => number };
 const directoryCode = '000000000000';
 const frameLimit = 64 * 1024;
 const maxStreams = 4;
@@ -23,14 +23,6 @@ function assigned(data: unknown, room: Room) {
     exact(item, 'workspace', 'id', 'code') && item.workspace === room.workspace && item.code === room.code);
 }
 
-// Called after a local assignment change. Do not drop unrelated guests or
-// other projects being shared from the same computer.
-export function pruneCanvasHosts(data: unknown) {
-  for (const stream of streams.values()) {
-    if (stream.room.host && !assigned(data, stream.room)) stream.close(4003);
-  }
-}
-
 function exact(value: unknown, ...keys: string[]): value is Fields {
   return !!value && typeof value === 'object' && !Array.isArray(value)
     && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
@@ -40,9 +32,16 @@ const id = (value: unknown) => typeof value === 'string' && /^[a-f0-9]{32}$/.tes
 const coord = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= 100_000;
 const index = (n: unknown, count: number) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < count;
 
-function layoutSize(frame: Fields) {
+function title(value: unknown) {
+  return typeof value === 'string' && !!value.trim() && Array.from(value).length <= 120 && !/[\p{Cc}\p{Cs}]/u.test(value);
+}
+
+function layoutSize(frame: Fields, publish = false) {
   const { nodes, edges } = frame;
-  if (!exact(frame, 'type', 'nodes', 'edges') || !Array.isArray(nodes) || nodes.length > 256
+  // The relay uses the topology revision to keep positions across reconnects.
+  // Readers only receive the graph, never the revision or local identifiers.
+  if (publish && (!id(frame.revision) || !title(frame.name))) return -1;
+  if (!exact(frame, 'type', 'nodes', 'edges', ...(publish ? ['revision', 'name'] : [])) || !Array.isArray(nodes) || nodes.length > 256
     || !nodes.every(node => exact(node, 'x', 'y') && coord(node.x) && coord(node.y))
     || !Array.isArray(edges) || edges.length > 1024
     || !edges.every(edge => Array.isArray(edge) && edge.length === 2 && edge[0] !== edge[1] && edge.every(i => index(i, nodes.length)))) return -1;
@@ -58,14 +57,19 @@ function movement(frame: Fields, count: number, remote: boolean) {
   return frame.type === 'move' && exact(frame, ...keys, 'index', 'x', 'y') && index(frame.index, count);
 }
 
+function utcTimestamp(value: unknown) {
+  return typeof value === 'string' && value.length === 24 && Number.isFinite(Date.parse(value))
+    && new Date(value).toISOString() === value;
+}
+
 const projectCode = (value: unknown): value is string => typeof value === 'string' && /^[0-9A-F]{12}$/.test(value);
 
 function serverFrame(frame: Fields, count: number, directory: boolean) {
   if (directory && frame.type !== 'ready' && frame.type !== 'pong') {
     return frame.type === 'projects' && exact(frame, 'type', 'projects') && Array.isArray(frame.projects)
-      && frame.projects.length <= 96 && frame.projects.every(project => exact(project, 'code', 'name')
+      && frame.projects.length <= 96 && frame.projects.every(project => exact(project, 'code', 'name', 'updatedAt')
         && projectCode(project.code) && project.code !== directoryCode
-        && typeof project.name === 'string' && project.name.length > 0 && project.name.length <= 48);
+        && title(project.name) && utcTimestamp(project.updatedAt));
   }
   switch (frame.type) {
     case 'ready': return exact(frame, 'type', 'id') && id(frame.id);
@@ -129,7 +133,7 @@ function openStream(request: Request, stream: string, room: Room) {
     const frame = message as Fields;
     if (directory && frame.type !== 'ping') return 400;
     const layout = frame.type === 'layout';
-    if (layout ? !room.host || hostLayoutSent || layoutSize(frame) < 0
+    if (layout ? !room.host || hostLayoutSent || layoutSize(frame, true) < 0
       : frame.type === 'ping' ? !exact(frame, 'type') : !movement(frame, nodeCount, false)) return 400;
     // A slow first grant may overlap the browser's first heartbeat.
     if (!socket || socket.readyState === WebSocket.CONNECTING) return frame.type === 'ping' ? 204 : 409;
@@ -201,7 +205,7 @@ function openStream(request: Request, stream: string, room: Room) {
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
       output = controller;
-      streams.set(stream, { room, send, close });
+      streams.set(stream, { send, close });
       if (request.signal.aborted) return abort();
       request.signal.addEventListener('abort', abort, { once: true });
       timer = setInterval(() => void check(), 5000);

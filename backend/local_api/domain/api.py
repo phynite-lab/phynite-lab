@@ -19,7 +19,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 from backend.local_api.domain.dft_validation import dft_convergence_summary, dependency_dft_error, dft_result_error, validate_band_postprocessor_input, validate_relaxation_input, validate_transport_settings
 from backend.local_api.domain.result_artifacts import MAX_RESULT_MANIFEST_BYTES, artifact_page, read_result_manifest
 from backend.local_api.domain.research_documents import DOCUMENT_PATH, ResearchDocuments
@@ -1024,8 +1024,9 @@ def normalize_md_studio_settings(value: Any) -> dict[str, Any]:
 
 class PhyniteApi:
 
-    def __init__(self, services: MetadataServices):
+    def __init__(self, services: MetadataServices, *, before_project_delete: Callable[[], None] | None = None):
         self.services = services
+        self.before_project_delete = before_project_delete
         self.worker_owner = None
 
     def is_developer(self, claims):
@@ -1936,6 +1937,8 @@ class PhyniteApi:
             children = [item for item in self.services.list_project_items(project_id) if item.get('ownerId') == user_id]
             if any((item.get('entityType') in {'CALCULATION', 'MD_ANALYSIS', 'MD_SIMULATION', 'MLIP_JOB', 'AI_DISCOVERY', 'AI_CAMPAIGN'} and item.get('status') in {'QUEUED', 'RUNNING', 'CANCEL_REQUESTED', 'PREPARING', 'queued', 'running', 'executing'} for item in children)):
                 raise ApiError(409, 'Cancel active jobs and wait for the worker to finish before deleting this project.', 'PROJECT_COMPUTE_ACTIVE')
+            if self.before_project_delete:
+                self.before_project_delete()
             self.services.delete_s3_prefix(f'users/{storage_owner(user_id)}/projects/{project_id}/')
             self.services.delete_project(user_id, project_id, children)
         return response(200, {'deleted': True, 'projectId': project_id})

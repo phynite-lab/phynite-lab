@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { type IncomingMessage } from 'node:http';
 import { type EventEmitter, once } from 'node:events';
 import { createRequire } from 'node:module';
-import { canvasRequest, closeCanvasStreams, pruneCanvasHosts } from '../lib/canvas-bridge.ts';
+import { canvasRequest, closeCanvasStreams } from '../lib/canvas-bridge.ts';
 
 const origin = 'http://127.0.0.1:3011';
 const room = { code: '123456789ABC', workspace: 'lab-1', host: true };
 const layout = { type: 'layout', nodes: [{ x: 0, y: 0 }, { x: 50, y: 15 }], edges: [[0, 1]] };
+const publish = { ...layout, revision: 'a'.repeat(32), name: '硅 lattice @ 4 K' };
 function call(method: string, data: object, source = origin) {
   return canvasRequest(new Request(origin + '/api/canvas-live', {
     method, headers: { origin: source, 'content-type': 'application/json' }, body: JSON.stringify(data),
@@ -97,7 +98,8 @@ test('two canvas streams exchange only layout, moves and cursors and close on lo
     socket.on('message', (raw: Buffer) => {
       const data = JSON.parse(raw.toString());
       outgoing.push(data.type);
-      for (const target of peers) target.send(JSON.stringify(data.type === 'layout' ? data : { ...data, id }));
+      if (data.type === 'layout') assert.deepEqual(data, publish);
+      for (const target of peers) target.send(JSON.stringify(data.type === 'layout' ? layout : { ...data, id }));
     });
   });
 
@@ -121,27 +123,24 @@ test('two canvas streams exchange only layout, moves and cursors and close on lo
   const host = await join(true);
   const guest = await join(false);
   assert.equal((await call('POST', { ...room, stream: host.stream })).status, 409);
-  assert.equal(await guest.put(layout), 400);
+  assert.equal(await guest.put(publish), 400);
   for (const invalid of [
-    { ...layout, nodes: [{ x: 0, y: 0, name: 'private' }] }, { ...layout, edges: [[0, 2]] },
-    { ...layout, edges: Array(1025).fill([0, 1]) }, { ...layout, nodes: Array(257).fill({ x: 1, y: 1 }) },
+    layout, { ...publish, revision: 'xyz' }, { ...publish, revision: 'F'.repeat(32) },
+    { ...publish, name: '   ' }, { ...publish, name: 'a\nb' }, { ...publish, name: 'a'.repeat(121) },
+    { ...publish, nodes: [{ x: 0, y: 0, name: 'private' }] }, { ...publish, edges: [[0, 2]] },
+    { ...publish, edges: Array(1025).fill([0, 1]) }, { ...publish, nodes: Array(257).fill({ x: 1, y: 1 }) },
     { type: 'cursor', x: 0, y: 100001 }, { type: 'cursor', x: 1, y: 1, project: 'private' },
     { type: 'renew', ticket: 'forbidden' }, { type: 'hide', name: 'private' }, { type: 'ping', id: 'fake' },
   ]) assert.equal(await host.put(invalid), 400);
-  assert.equal(await host.put(layout), 204);
+  assert.equal(await host.put(publish), 204);
   for (const tab of [host, guest]) assert.deepEqual(await tab.read(), layout);
-  assert.equal(await host.put(layout), 400);
+  assert.equal(await host.put(publish), 400);
   assert.equal(await guest.put({ type: 'move', index: 2, x: 1, y: 1 }), 400);
   for (const message of [{ type: 'move', index: 1, x: 5, y: -1 }, { type: 'cursor', x: 0.2, y: -3 }, { type: 'hide' }]) {
     assert.equal(await guest.put(message), 204);
     for (const tab of [host, guest]) assert.deepEqual(await tab.read(), { ...message, id: '2'.repeat(32) });
   }
   assert.deepEqual(outgoing, ['layout', 'move', 'cursor', 'hide']);
-  pruneCanvasHosts({ projects: [{ workspace: room.workspace, id: 'project-id', code: room.code }] });
-  assert.equal(await host.put(layout), 400);
-  pruneCanvasHosts({ projects: [] });
-  assert.equal(await host.put({ type: 'ping' }), 404);
-  assert.equal(await guest.put(layout), 400);
   closeCanvasStreams();
   for (const tab of [host, guest]) {
     assert.deepEqual(await tab.read(), { type: 'closed', code: 4003 });
@@ -180,8 +179,8 @@ test('renewal stays in the bridge, and a session losing team access stops the st
   const response = await call('POST', { ...room, stream });
   const pause = () => new Promise<void>(done => setImmediate(done));
   await pause();
-  assert.equal((await call('PUT', { stream, message: { ...layout, nodes: [] } })).status, 400);
-  assert.equal((await call('PUT', { stream, message: { ...layout, nodes: [], edges: [] } })).status, 204);
+  assert.equal((await call('PUT', { stream, message: { ...publish, nodes: [] } })).status, 400);
+  assert.equal((await call('PUT', { stream, message: { ...publish, nodes: [], edges: [] } })).status, 204);
   for (let i = 0; i < 24; i++) {
     current += 10000;
     assert.equal((await call('PUT', { stream, message: { type: 'ping' } })).status, 204);
@@ -194,7 +193,7 @@ test('renewal stays in the bridge, and a session losing team access stops the st
   assert.equal(await response.text(), '{"type":"pong"}\n'.repeat(26) + '{"type":"closed","code":4003}\n');
 });
 
-test('the team directory is read-only and only exposes active host display names and internal references', async t => {
+test('the team directory is read-only and only exposes project names and internal references', async t => {
   fixture(t);
   const original = globalThis.WebSocket;
   t.after(() => { globalThis.WebSocket = original; });
@@ -222,11 +221,17 @@ test('the team directory is read-only and only exposes active host display names
   for (const message of [layout, { type: 'cursor', x: 4, y: 2 }, { type: 'hide' }]) {
     assert.equal((await call('PUT', { stream, message })).status, 400);
   }
-  const project = { code: room.code, name: 'Researcher' };
+  const project = { code: room.code, name: '🧪'.repeat(120), updatedAt: '2026-12-30T12:21:00.012Z' };
   const frame = { type: 'projects', projects: [project] };
   emit(frame);
   assert.equal((await call('PUT', { stream, message: { type: 'ping' } })).status, 204);
   emit({ type: 'projects', projects: [{ ...project, path: '/private' }] });
   assert.deepEqual((await response.text()).trim().split('\n').map(line => JSON.parse(line)),
     [frame, { type: 'pong' }, { type: 'closed', code: 1008 }]);
+  for (const invalid of [{ updatedAt: '2026-02-30T00:00:00.000Z' }, { updatedAt: 123 }, { name: 'x'.repeat(121) }]) {
+    const rejected = await call('POST', { ...directory, host: false });
+    await new Promise<void>(done => setImmediate(done));
+    emit({ type: 'projects', projects: [{ ...project, ...invalid }] });
+    assert.deepEqual(JSON.parse(await rejected.text()), { type: 'closed', code: 1008 });
+  }
 });
