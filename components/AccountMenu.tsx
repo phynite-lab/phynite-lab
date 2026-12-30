@@ -6,7 +6,7 @@ import '@/app/workspace-utilities.css';
 
 import { useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowUpRight, Bell, BookOpen, Bot, Check, ChevronRight, CircleHelp, ChevronUp, ChevronsUpDown, Cpu, CreditCard, Gauge, HardDrive, LogOut, Monitor, Moon, Palette, Settings, SlidersHorizontal, Sun, Tags } from 'lucide-react';
+import { ArrowUpRight, Bell, BookOpen, Check, ChevronRight, ChevronUp, ChevronsUpDown, CreditCard, HardDrive, LogOut, Monitor, Moon, Palette, Settings, SlidersHorizontal, Sun, Tags } from 'lucide-react';
 import { useSiteTheme } from '@/app/use-site-theme';
 import { applySiteTheme } from '@/lib/site-theme';
 import { useResearchShell } from './ResearchShellContext';
@@ -17,18 +17,12 @@ import { useLocale } from '@/app/locale-provider';
 import { useInboxUnread } from '@/app/use-inbox-unread';
 
 export function ProfileAvatar({ photo, name, large = false }: { photo?: string; name: string; large?: boolean }) {
-  return <span className={`lab-avatar${large ? ' lab-avatar-large' : ''}`}>{photo
+  const [failed, setFailed] = useState<string>();
+  return <span className={`lab-avatar${large ? ' lab-avatar-large' : ''}`} aria-hidden="true">{photo && failed !== photo
     // Profile photos are validated, resized data URLs; no remote image request is needed.
     // eslint-disable-next-line @next/next/no-img-element
-    ? <img src={photo} alt="" /> : name.split(/\s+/).map(part => part[0]).slice(0, 2).join('').toUpperCase()}</span>;
+    ? <img src={photo} alt="" onError={() => setFailed(photo)} /> : name.split(/\s+/).map(part => part[0]).slice(0, 2).join('').toUpperCase()}</span>;
 }
-
-const localShortcuts = [
-  ['/account', 'Settings', 'Pengaturan', Settings],
-  ['/account/ai-agents', 'AI agents', 'Agen AI', Bot],
-  ['/account/compute', 'Compute', 'Komputasi', Cpu],
-  ['/account/usage', 'Usage', 'Pemakaian', Gauge],
-] as const;
 
 function AccountTheme({ onSelect }: { onSelect: () => void }) {
   const { preference } = useSiteTheme();
@@ -72,7 +66,7 @@ function AccountTheme({ onSelect }: { onSelect: () => void }) {
         if (expanded && event.detail && !window.matchMedia('(hover:hover)').matches) setExpanded(false);
         else reveal(event.detail === 0);
       }}>
-      <Palette size={16} aria-hidden="true" />{label}<ChevronRight size={16} aria-hidden="true" />
+      <Palette size={14} aria-hidden="true" />{label}<ChevronRight size={14} aria-hidden="true" />
     </button>
     {expanded && <div id={id} ref={panel} role="menu" aria-label={label} onKeyDown={event => {
       if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
@@ -84,7 +78,7 @@ function AccountTheme({ onSelect }: { onSelect: () => void }) {
     }}>
       {modes.map(([value, name, Icon]) => <button key={value} type="button" role="menuitemradio"
         aria-checked={value === preference} onClick={() => { applySiteTheme(value); onSelect(); }}>
-        <Icon size={16} aria-hidden="true" />{name}{preference === value && <Check size={16} aria-hidden="true" />}
+        <Icon size={14} aria-hidden="true" />{name}{preference === value && <Check size={14} aria-hidden="true" />}
       </button>)}
     </div>}
   </div>;
@@ -92,7 +86,7 @@ function AccountTheme({ onSelect }: { onSelect: () => void }) {
 
 export function AccountMenu({ session, variant = 'header', onNavigate }: { session: PhyniteSession; variant?: 'header' | 'sidebar' | 'rail' | 'mobile'; onNavigate?: () => void }) {
   const shell = useResearchShell();
-  const { settings } = useAccountSettings(session.user.email, session.user.id);
+  const { settings, photo, email } = useAccountSettings(session);
   const { t } = useLocale();
   const local = session.mode === 'local';
   const cloudConnected = session.cloud?.authenticated === true;
@@ -104,7 +98,7 @@ export function AccountMenu({ session, variant = 'header', onNavigate }: { sessi
   const container = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const focusMenu = useRef<'first' | 'last' | null>(null);
-  const address = local ? session.cloud?.account || t('Phynite Lab connected', 'Phynite Lab terhubung') : session.user.email;
+  const address = email || (local ? t('Phynite Lab connected', 'Phynite Lab terhubung') : '');
   const menuGroups = [
     [{ id: 'inbox', href: '/inbox', en: 'Inbox', idn: 'Kotak masuk', Icon: Bell }, { id: 'account', href: '/account', en: 'Settings', idn: 'Pengaturan', Icon: SlidersHorizontal }, { id: 'usage', href: '/account/usage', en: 'Usage', idn: 'Pemakaian', Icon: HardDrive }, { id: 'billing', href: '/billing', en: 'Billing', idn: 'Tagihan', Icon: CreditCard }],
     [{ id: 'pricing', href: '/pricing', en: 'Pricing', idn: 'Harga', Icon: Tags }, { id: 'guide', href: '/guide#account', en: 'Help', idn: 'Bantuan', Icon: BookOpen }],
@@ -128,6 +122,10 @@ export function AccountMenu({ session, variant = 'header', onNavigate }: { sessi
   // Local workspaces always expose device settings, including without a
   // Cloud profile. Cloud connections remain available inside Settings.
   if (!hasUserProfile(session)) return local ? localConnections : null;
+  const identityLabel = <div className="lab-account-identity-text">
+    <strong title={settings.displayName}>{settings.displayName}</strong>
+    <span title={address}>{address}</span>
+  </div>;
   return <div data-local={local || undefined} className={`lab-account-menu${variant === 'sidebar' ? ' lab-account-menu--sidebar' : variant === 'rail' ? ' lab-account-menu--rail' : variant === 'mobile' ? ' lab-account-menu--mobile' : ''}`} ref={container} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }} onKeyDown={event => {
     if (event.key === 'Escape' && open) { event.preventDefault(); setOpen(false); toggle.current?.focus(); return; }
     if (!open) {
@@ -150,47 +148,34 @@ export function AccountMenu({ session, variant = 'header', onNavigate }: { sessi
     }
   }}>
     <button ref={toggle} className="lab-account-toggle" type="button" aria-label={t('Account menu', 'Menu akun')} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(value => !value)}>
-      <ProfileAvatar photo={settings.avatarDataUrl} name={settings.displayName} />
+      <ProfileAvatar photo={photo} name={settings.displayName} />
       {hasUnread && <span className="lab-account-unread-dot" aria-label={t('Unread messages', 'Pesan belum dibaca')} />}
       {variant === 'sidebar' && <>
-        <span className="lab-account-sidebar-copy"><strong>{settings.displayName}</strong>{local && <small title={address}>{address}</small>}</span>
+        <span className="lab-account-sidebar-copy"><strong title={settings.displayName}>{settings.displayName}</strong>{local && <small title={address}>{address}</small>}</span>
         {local ? <ChevronsUpDown className="lab-account-sidebar-chevron" size={14} aria-hidden="true" /> : <ChevronUp className="lab-account-sidebar-chevron" size={14} aria-hidden="true" />}
       </>}
     </button>
     {open && (
       <div className="lab-account-popover" role="menu" aria-label={t('Account settings', 'Pengaturan akun')}>
-        {(!local || variant !== 'sidebar') && <a className="lab-account-identity" role="menuitem" href="/profile" onClick={event => {
+        {local ? variant !== 'sidebar' && <div className="lab-account-identity" role="presentation">
+          <ProfileAvatar photo={photo} name={settings.displayName} />
+          {identityLabel}
+        </div> : <a className="lab-account-identity" role="menuitem" href="/profile" onClick={event => {
           if (shell && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); shell.navigate('profile', '/profile'); }
           close();
-        }}>
-          {local && <ProfileAvatar photo={settings.avatarDataUrl} name={settings.displayName} />}
-          <div className="lab-account-identity-text">
-            <strong title={settings.displayName}>{settings.displayName}</strong>
-            <span title={address}>{address}</span>
-          </div>
-        </a>}
-        {local && <>
-          <div className="lab-account-menu-group" role="group">
-            {localShortcuts.map(([href, en, idn, Icon]) => <Link key={href} role="menuitem" href={href} onClick={event => {
-              if (shell && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
-                event.preventDefault(); shell.navigate('account', href);
-              }
-              close();
-            }}><Icon size={16} aria-hidden="true" />{t(en, idn)}</Link>)}
-            {session.cloud?.research && <a role="menuitem" href="https://research.phynitelab.com/#personal/billing" target="_blank" rel="noopener noreferrer" onClick={close}>
-              <CreditCard size={16} aria-hidden="true" />{t('Billing', 'Tagihan')}<ArrowUpRight className="lab-account-outbound" size={13} aria-hidden="true" />
-            </a>}
-          </div>
+        }}>{identityLabel}</a>}
+        {local && <div className="lab-account-menu-group" role="group">
+          <Link role="menuitem" href="/account" onClick={event => {
+            if (shell && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+              event.preventDefault(); shell.navigate('account', '/account');
+            }
+            close();
+          }}><Settings size={14} aria-hidden="true" />{t('Settings', 'Pengaturan')}</Link>
           <AccountTheme onSelect={() => { setOpen(false); toggle.current?.focus(); }} />
-          <div className="lab-account-menu-group" role="group">
-            <a role="menuitem" href="/guide#account" target="_blank" rel="noopener noreferrer" onClick={close}>
-              <CircleHelp size={16} aria-hidden="true" />{t('Help', 'Bantuan')}<ArrowUpRight className="lab-account-outbound" size={13} aria-hidden="true" />
-            </a>
-            <a role="menuitem" href="https://phynitelab.com/contact" target="_blank" rel="noopener noreferrer" onClick={close}>
-              <ArrowUpRight size={16} aria-hidden="true" />{t('Talk to us', 'Hubungi kami')}
-            </a>
-          </div>
-        </>}
+          <a role="menuitem" href="https://phynitelab.com/contact" target="_blank" rel="noopener noreferrer" onClick={close}>
+            <ArrowUpRight size={14} aria-hidden="true" />{t('Talk to us', 'Hubungi kami')}
+          </a>
+        </div>}
         {!local && !session.user.isDeveloper && menuGroups.map((items, index) => <div className="lab-account-menu-group" role="group" key={index}>{items.map(item => <a role="menuitem" href={item.href} key={item.id} onClick={event => {
           if (shell && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); shell.navigate(item.id === 'inbox' ? 'inbox' : item.id === 'guide' || item.id === 'pricing' ? 'home' : item.id === 'billing' ? 'billing' : 'account', item.href); }
           close();
@@ -209,7 +194,7 @@ export function AccountMenu({ session, variant = 'header', onNavigate }: { sessi
             } finally {
               setBusy(false);
             }
-          }}><LogOut size={16} />{session.cloud?.research ? (busy ? t('Signing out…', 'Sedang keluar…') : t('Sign out', 'Keluar')) : busy ? t('Disconnecting cloud…', 'Memutus cloud…') : t('Sign out of Phynite Cloud', 'Keluar dari Phynite Cloud')}</button> : <Link role="menuitem" href="/account/account#cloud" onClick={close}><SlidersHorizontal size={16} /><span>{t('Connect Phynite Cloud', 'Hubungkan Phynite Cloud')}</span></Link> : <button role="menuitem" aria-disabled={busy} onClick={async () => {
+          }}><LogOut size={14} aria-hidden="true" />{session.cloud?.research ? (busy ? t('Signing out…', 'Sedang keluar…') : t('Sign out', 'Keluar')) : busy ? t('Disconnecting cloud…', 'Memutus cloud…') : t('Sign out of Phynite Cloud', 'Keluar dari Phynite Cloud')}</button> : <Link role="menuitem" href="/account#cloud" onClick={close}><SlidersHorizontal size={16} /><span>{t('Connect Phynite Cloud', 'Hubungkan Phynite Cloud')}</span></Link> : <button role="menuitem" aria-disabled={busy} onClick={async () => {
             // Keep focus in the menu so a failed request leaves its error visible.
             if (busy || !confirmUnsavedSettings()) return;
             setBusy(true);

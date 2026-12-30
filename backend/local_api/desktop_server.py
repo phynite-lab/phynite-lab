@@ -401,6 +401,11 @@ class DesktopApplication:
             if cloud["research"] and not cloud["authenticated"]:
                 session["user"]["name"] = "Local Researcher"
             return response(200, {**session, "cloud": cloud})
+        if path == "/__local/cloud/photo" and method == "GET":
+            if query or json.loads(raw or b"{}") != {}:
+                raise ApiError(400, "Account photos do not accept parameters.", "INVALID_REQUEST")
+            # This read has its own owner/expiry check and cannot refresh tokens.
+            return response(200, self.connections.account_photo())
         handoff = method == "POST" and path in {
             "/__local/cloud/google/start", "/__local/cloud/google/status",
             "/__local/cloud/google/cancel", "/__local/cloud/logout",

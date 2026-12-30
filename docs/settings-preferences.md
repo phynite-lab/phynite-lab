@@ -1,6 +1,6 @@
 # Settings and preferences
 
-This reference covers the 0.1.37 workspace. Use the settings sidebar or
+Use the settings sidebar or
 search to find device preferences, scientific resources, privacy controls
 and sharing controls. On smaller screens, open the Settings
 navigation drawer. **Back to workspace** returns to the app.
@@ -13,16 +13,20 @@ navigation drawer. **Back to workspace** returns to the app.
 | Keyboard shortcuts | Customize supported application shortcuts; restore defaults | This browser |
 | Notifications | Job/runtime alerts and optional desktop notifications in local mode; hosted notification choices on the website | Browser in local mode; account for hosted delivery settings |
 | Compute | Local CPU, RAM, parallel jobs and HPC cluster profiles. The website has separate worker controls. | Local workspace or signed-in hosted account |
-| Account | Computer connection, Research monitoring, web billing and per-project sync for eligible Cloud connections | Local connection associated with the signed-in cloud account |
+| Account | Profile, connection, monitoring, billing and sign-out | Google name, Personal photo and local research details |
 | Usage | Recorded job time and resources | Execution records |
 | Storage | Measured local artifacts and project archives in local mode; measured cloud inventory on the website | Local workspace or cloud account, clearly labeled |
-| Profile | Display name, photo, institution, role and research area | Local workspace in the npm app |
 | Tools | Open the scientific tools catalog in the workspace | Local workspace |
 | AI agents | Install, disable or re-enable the Phynite Lab guide for each agent | Selected skill folders on this computer |
 | Skills | Browse or create skills and switch each one on or off for all agents at once | Local library and all three agent folders |
 | Privacy & session | Privacy and current session | Session controls depend on the current mode. |
 
-**Profile** requires a connected Phynite account. Manage that connection in **Account**.
+Open **Settings → Account** to see your Google name and email. The account
+menu and Personal workspace use your Research photo, then your Google
+photo or initials. On desktop, **Change photo** opens Research. Choose
+**Edit** beside **Research details** to update your institution, role and
+research area on this computer.
+
 The offline workspace (`phynite-lab --local`) keeps its own stable local
 identity. **Account → Open Research workspace** opens Research separately.
 
@@ -236,7 +240,7 @@ and keep an independent backup before cleanup or migration.
 
 ## Old bookmarks and troubleshooting
 
-Older bookmarks redirect to the matching controls. The setup hashes below
+Old links to `/profile`, `/account/profile` and `/account/account` open **Account** at `/account`. The setup hashes below
 work after `/local` or `/account/compute`.
 
 | Setup hash | Destination |

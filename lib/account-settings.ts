@@ -1,3 +1,5 @@
+import type { PhyniteSession } from '../app/auth-client.ts';
+
 export const ACCOUNT_SETTINGS_KEY = "phynite:account-settings:v1";
 export const ACCOUNT_SETTINGS_EVENT = "phynite:account-settings-change";
 export const ACCOUNT_SETTINGS_OWNER_KEY = "phynite:account-settings-owner:v1";
@@ -40,8 +42,8 @@ export function subscribeToAccountSettings(listener: () => void) {
   };
 }
 
-export function parseAccountSettings(raw: string, email: string): AccountSettings {
-  const fallbackName = email
+export function parseAccountSettings(raw: string, email: string, name = ''): AccountSettings {
+  const fallbackName = name || email
     .split("@")[0]
     .split(/[._-]+/)
     .filter(Boolean)
@@ -75,6 +77,32 @@ export function parseAccountSettings(raw: string, email: string): AccountSetting
     researchArea: "",
     workspaceTheme: "light",
   };
+}
+
+// The local session's top-level user identifies a device, not the person
+// who approved it. Only use the identity bound to the connected account.
+export function connectedIdentity(session?: PhyniteSession | null) {
+  const cloud = session?.mode === 'local' && session.cloud?.authenticated ? session.cloud : undefined;
+  const user = cloud?.accountId && cloud.user?.id === cloud.accountId ? cloud.user : undefined;
+  const email = user?.email?.trim() || cloud?.account?.trim() || session?.user.email || '';
+  const name = user?.name?.trim() || '';
+  return {
+    email,
+    name: name === email ? '' : name,
+    research: cloud?.research === true,
+    photoOwner: cloud?.research && cloud.provider === 'google' && user ? user.id : '',
+  };
+}
+
+export function resolveProfile(raw: string, identity: ReturnType<typeof connectedIdentity>, profile?: AccountSettings | null) {
+  const { email, name, research } = identity;
+  const settings = profile ?? parseAccountSettings(raw, email, name);
+  // Research owns the identity. Keep the local research details intact,
+  // including when a legacy profile contains a different name or photo.
+  if (research) {
+    return { ...settings, displayName: name || parseAccountSettings('', email).displayName, avatarDataUrl: undefined };
+  }
+  return settings;
 }
 
 function currentOwner() {

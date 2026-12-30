@@ -20,11 +20,11 @@ Panduan ini menjelaskan antarmuka yang diimplementasikan. Gunakan bersama dokume
 - [Alur MD: Simple, Advanced, dan analisis trajectory](#md-workflows)
 - [Menggunakan Phynite Lab dengan agen AI eksternal](#ai-providers)
 - [Phynite Cloud, Cloud Sync, dan compute online](#cloud-sync)
-- [Pengaturan, akun, profil, dan pemakaian](#account)
+- [Pengaturan, akun, dan pemakaian](#account)
 - [Penyimpanan otomatis dan banyak perangkat](#saving)
 - [Mengelola paket, tagihan, dan pemakaian](#billing)
 - [Storage, ekspor, backup, dan state QE besar](#storage-backup)
-- [Pengaturan, preferensi, profil, dan pemakaian](#settings-reference)
+- [Pengaturan, preferensi, akun, dan pemakaian](#settings-reference)
 - [Tampilan, bahasa, dan aksesibilitas](#language)
 - [Membuka dan menafsirkan hasil](#results)
 - [Histori run, konteks riset, dan bukti](#research-history)
@@ -174,7 +174,7 @@ Diagram konsep: simpan setiap tahap; proses selesai tetap memerlukan pemeriksaan
 | DFT Lab / Calculate | Mengatur kalkulasi, dependensi, eksekusi, dan log. |
 | Figure Lab | Membandingkan data, mengatur panel, dan mengekspor figur. |
 | Pengaturan | Halaman tampilan, notifikasi, keyboard, compute, Akun, Pemakaian, dan Penyimpanan terpisah. |
-| Tagihan | Pembelian cloud serta faktur pada website Phynite; mode lokal membuka situs hosted. |
+| Tagihan | Buka Pengaturan → Akun → Tagihan untuk melihat saldo Quanta dan penyimpanan di Research. |
 
 <a id="docs-workflow-3"></a>
 
@@ -250,7 +250,7 @@ status melaporkan instance sehat untuk data directory tersebut. stop meminta ins
 
 Untuk profil offline, tambahkan --local pada setiap perintah, misalnya phynite-lab status --local. Gunakan --data-dir yang sama jika memilih lokasi khusus. Gunakan folder kosong untuk profil Research baru. Folder Research tidak dapat dibuka dengan --local.
 
-Untuk mengaktifkan pemantauan opsional, buka Pengaturan → Akun → Pemantauan langsung di Research. Pilih workspace tujuan dan proyek. Tinjau metadata yang dibagikan, lalu konfirmasi pilihan. Pemasangan skill tidak mengaktifkan pemantauan.
+Untuk mengaktifkan pemantauan, buka Pengaturan → Akun di aplikasi. Pilih workspace tujuan dan proyek. Tinjau metadata yang dibagikan, lalu konfirmasi pilihan. Pemasangan skill tidak mengaktifkan pemantauan.
 
 ```text
 phynite-lab status
@@ -1383,27 +1383,26 @@ Login ke Research tidak mengaktifkan sinkronisasi proyek.
 
 Antrean sync dan mapping akun terikat pada akun Cloud yang sedang login. Berganti akun tidak melanjutkan upload milik akun lain.
 
-Kuota Cloud, retensi artefak, Trash, dan allowance Free hosted terpisah dari ruang disk lokal. Billing dan perubahan paket tersedia di website hosted; pembelian tidak otomatis menjalankan job.
+Buka Pengaturan → Akun → Tagihan untuk melihat saldo Quanta dan penyimpanan di Research. Kuota dan retensi cloud terpisah dari ruang disk lokal. Pembelian tidak menjalankan job secara otomatis.
 
 MD Cloud belum tersedia sampai service yang didukung muncul di katalog aktif. Jangan menyimpulkan ketersediaannya dari runtime MD lokal.
 
-- [Pengaturan akun Cloud](<https://phynitelab.com/account/account>)
+- [Pengaturan akun](<https://phynitelab.com/account>)
 - [Pemakaian dan kuota](<https://phynitelab.com/account/usage>)
-- [Billing hosted](<https://phynitelab.com/billing>)
 
 <a id="docs-cloud-sync-4"></a>
 
 ### Topik terkait
 
 - [Penyimpanan otomatis dan banyak perangkat](<#saving>)
-- [Pengaturan, akun, profil, dan pemakaian](<#account>)
+- [Pengaturan, akun, dan pemakaian](<#account>)
 - [Mengelola paket, tagihan, dan pemakaian](<#billing>)
 
 <a id="account"></a>
 
-## Pengaturan, akun, profil, dan pemakaian
+## Pengaturan, akun, dan pemakaian
 
-Pengaturan memisahkan preferensi browser, komputasi ilmiah, dan kontrol akun. Pemakaian berasal dari record eksekusi nyata; pengukuran yang tidak ada tidak dibuat-buat.
+Kelola detail riset dan komputer yang terhubung di halaman Akun. Pemakaian menampilkan hasil pengukuran dari job yang tercatat.
 
 <a id="docs-account-1"></a>
 
@@ -1419,12 +1418,12 @@ Profil baru muncul setelah autentikasi Cloud.
 | Pintasan keyboard | Binding aplikasi yang didukung dan disimpan pada browser ini. |
 | Notifikasi | Alert job/runtime lokal dan izin desktop; preferensi pengiriman hosted pada website. |
 | Komputasi | Batas CPU, RAM, job paralel lokal, dan profil kluster HPC. Website hosted mengelola worker dan pengaturan komputasi akun. |
-| Akun | Koneksi komputer, pemantauan, tagihan di web dan keluar dari akun, atau sinkronisasi per proyek pada koneksi Cloud yang mendukungnya. |
+| Akun | Nama, foto, detail riset, pemantauan, tagihan, dan opsi keluar dari akun di komputer ini. |
 | Alat | Buka katalog di workspace untuk memasang solver dan memeriksa status runtime. |
 | Agen AI | Pasang, nonaktifkan, atau aktifkan kembali panduan Phynite Lab untuk setiap agen eksternal. |
 | Skill | Cari atau buat skill ilmu material, lalu aktifkan atau nonaktifkan tiap skill untuk semua agen sekaligus. |
 | Pemakaian / Penyimpanan | Pengukuran job / arsip project dan inventaris penyimpanan. |
-| Profil / Privasi & sesi | Foto dan identitas riset lokal / pengaturan privasi dan sesi sesuai mode. |
+| Privasi & sesi | Informasi privasi dan sesi di komputer ini. |
 
 <a id="docs-account-2"></a>
 
@@ -1432,17 +1431,17 @@ Profil baru muncul setelah autentikasi Cloud.
 
 Pengaturan memakai satu sidebar kategori dan pencarian. Pada mobile, tutup panel navigasi dengan Escape atau ketuk area di luar panel. Menu akun mendukung navigasi keyboard. Bookmark Runtime lokal & cloud lama diarahkan ke kategori yang sesuai.
 
-Profil offline --local memiliki pengaturan perangkat. Di Research, hubungkan komputer ini ke akun Phynite Lab Anda untuk membuka workspace dan mengedit profil. Saat Anda keluar, Research terkunci dan proyek tetap tersimpan.
+Pilih Pengaturan di menu akun untuk membuka halaman Akun. Workspace --local yang terpisah juga menyediakan pengaturan perangkat saat Anda bekerja secara luring.
 
 <a id="docs-account-3"></a>
 
-### Mengedit profil riset terhubung
+### Mengelola foto dan detail riset
 
-1. Jalankan phynite-lab, hubungkan komputer ke akun Phynite Lab Anda, lalu buka Pengaturan → Profil.
-2. Isi nama tampilan, institusi, peran, dan bidang riset.
-3. Pilih foto JPG, PNG, atau WebP hingga 20 MB. Crop, perbesar, dan putar foto; browser menyimpan gambar 256 piksel terkompresi.
-4. Periksa preview lalu Simpan profil. Penghapusan foto berlaku setelah disimpan. Draft akun yang belum disimpan memerlukan keputusan sebelum navigasi.
-5. Gunakan Tampilan & bahasa untuk tampilan perangkat. Pilihan langsung berlaku dan tidak menjadi default akun cloud.
+1. Buka Pengaturan → Akun di aplikasi. Nama Anda otomatis mengikuti akun Google yang terhubung ke Research.
+2. Menu akun dan workspace Pribadi memakai foto yang sama. Jika Anda belum mengatur foto di Research, aplikasi memakai foto Google atau inisial Anda.
+3. Di desktop, pilih Ganti foto untuk membuka Research di browser. Perbarui foto di sana, lalu kembali ke aplikasi.
+4. Pilih Edit di samping Detail riset, lalu isi institusi, peran, dan bidang riset. Pilih Simpan perubahan untuk menyimpan detail ini di komputer Anda.
+5. Di halaman Akun yang sama, Anda dapat mengatur pemantauan, membuka Tagihan, atau memilih Keluar.
 
 <a id="docs-account-4"></a>
 
@@ -1451,7 +1450,7 @@ Profil offline --local memiliki pengaturan perangkat. Di Research, hubungkan kom
 1. Jalankan phynite-lab dan pilih Hubungkan ke Phynite Lab. Biarkan tab lokal tetap terbuka. Jika browser tidak membuka tab baru, pilih Buka halaman verifikasi.
 2. Di phynitelab.com, login dengan Google melalui browser jika diminta. Masukkan kode dari aplikasi lokal dalam lima menit dan setujui komputer ini dengan akun Phynite Lab Anda. Jika perlu, selesaikan penyiapan akun lalu ulangi proses koneksi di aplikasi.
 3. Saat pertama kali masuk, ikuti atau lewati tur pengenalan. Login tidak mengunggah proyek, mengaktifkan Cloud Sync, atau membagikan status run.
-4. Untuk pemantauan opsional, pilih workspace dan proyek melalui Pengaturan → Akun → Pemantauan langsung. Tinjau dan konfirmasi pilihan Anda.
+4. Untuk mengaktifkan pemantauan, buka Pengaturan → Akun lalu pilih workspace dan proyek. Tinjau informasi yang akan dibagikan sebelum mengonfirmasi.
 5. Keluar dari akun untuk mengunci Research dan menjeda pelaporan. Untuk membukanya kembali, pilih Hubungkan ulang ke Phynite Lab saat diminta dan setujui komputer ini dengan akun Phynite Lab yang sama.
 
 > Rahasiakan kode perangkat. Buka proyek offline lama dengan phynite-lab --local.
@@ -1505,9 +1504,9 @@ Penyimpanan memuat ekspor/impor arsip project native. Simpan struktur asli, inpu
 
 ### Cloud opsional dan tagihan website
 
-Akun menghubungkan atau memutus Phynite Cloud. Login mempertahankan identitas lokal dan tidak mengunggah project. Aktifkan Cloud Sync per project setelah meninjau cakupan transfer; compute cloud meninjau transfer input terpisah tanpa mengaktifkan sync. Logout mempertahankan data lokal dan menghentikan sync.
+Jika koneksi Anda mendukung Cloud Sync, tinjau detail transfer setiap proyek sebelum mengaktifkannya. Komputasi cloud memiliki tahap peninjauan input job tersendiri. Saat Anda keluar, sinkronisasi berhenti dan data lokal tetap tersimpan.
 
-Tagihan pada mode lokal membuka https://phynitelab.com/billing. Akses, harga, kuota, dan kapasitas Cloud mengikuti katalog hosted serta akun saat ini. Pembelian tidak menjalankan job otomatis. MD Cloud belum tersedia sampai layanannya didukung.
+Di aplikasi, buka Pengaturan → Akun → Tagihan untuk melihat saldo dan penyimpanan di Research. Periksa harga dan kapasitas yang tersedia di sana. Pembelian tidak menjalankan job secara otomatis.
 
 > Eksekusi lokal memakai perangkat, listrik, dan disk sendiri. Setelah runtime serta potensial wajib terpasang, sains lokal dapat berjalan offline. Cloud opsional, pencarian data eksternal, dan unduhan baru memerlukan koneksi masing-masing.
 
@@ -1606,7 +1605,7 @@ Tidak ada tombol Save revision yang wajib. Ctrl/Cmd+S merupakan checkpoint histo
 
 ### Topik terkait
 
-- [Pengaturan, akun, profil, dan pemakaian](<#account>)
+- [Pengaturan, akun, dan pemakaian](<#account>)
 - [Mengelola paket, tagihan, dan pemakaian](<#billing>)
 - [Phynite Cloud, Cloud Sync, dan compute online](<#cloud-sync>)
 
@@ -1667,7 +1666,7 @@ Akun early access memakai workflow Cloud yang tersedia pada katalog saat ini den
 ### Topik terkait
 
 - [Penyimpanan otomatis dan banyak perangkat](<#saving>)
-- [Pengaturan, akun, profil, dan pemakaian](<#account>)
+- [Pengaturan, akun, dan pemakaian](<#account>)
 - [Phynite Cloud, Cloud Sync, dan compute online](<#cloud-sync>)
 
 <a id="storage-backup"></a>
@@ -1726,7 +1725,7 @@ Ekspor project penting dan verifikasi backup terpisah.
 
 <a id="settings-reference"></a>
 
-## Pengaturan, preferensi, profil, dan pemakaian
+## Pengaturan, preferensi, akun, dan pemakaian
 
 Pengaturan memisahkan preferensi perangkat, compute scientific, status akun Cloud, pemakaian, storage, dan privasi.
 
@@ -1749,8 +1748,7 @@ Preferensi perangkat terpisah dari pengaturan akun Cloud.
 | Komputasi → Phynite Cloud | Periksa ketersediaan komputasi jarak jauh dan tinjau transfer job. | Akun Cloud bila tersedia. |
 | Agen AI | Pasang, nonaktifkan, atau aktifkan kembali panduan Phynite Lab. | Folder skill lokal yang dipilih. |
 | Skill | Telusuri atau buat skill, lalu aktifkan atau nonaktifkan tiap skill untuk semua agen sekaligus. | Pustaka lokal dan ketiga folder agen. |
-| Akun | Koneksi komputer, pemantauan, tagihan di web, serta sinkronisasi pada koneksi Cloud yang mendukungnya. | Koneksi di komputer ini. |
-| Profil | Foto dan identitas riset. | Workspace lokal di aplikasi npm. |
+| Akun | Nama, foto, detail riset, pemantauan, tagihan, dan opsi keluar. | Foto dikelola di Research. Detail riset tetap di komputer ini. |
 | Pemakaian | Job ilmiah yang tercatat. | Catatan eksekusi. |
 | Penyimpanan / Privasi | Inventaris project, arsip, session, dan batas data lokal. | Workspace lokal dan browser. |
 
@@ -1766,9 +1764,13 @@ Perubahan keyboard berlaku untuk binding aplikasi yang didukung pada browser ini
 
 <a id="docs-settings-reference-3"></a>
 
-### Profil dan visibilitas login
+### Akun Anda di komputer ini
 
-Hubungkan komputer ini ke akun Phynite Lab Anda untuk membuka workspace dan profil Research. Saat Anda keluar, Research terkunci dan proyek tetap tersimpan. Workspace --local yang terpisah dapat dibuka tanpa akun.
+Buka Pengaturan → Akun. Nama Anda otomatis mengikuti akun Google yang terhubung. Di desktop, pilih Ganti foto untuk membuka Research dan memperbarui foto di menu akun dan workspace Pribadi.
+
+Ubah institusi, peran, dan bidang riset, lalu pilih Simpan perubahan. Detail ini tetap tersimpan di komputer Anda.
+
+Di halaman yang sama, Anda dapat mengatur pemantauan, membuka Tagihan, atau memilih Keluar. Saat Anda keluar, Research terkunci dan proyek tetap tersimpan. Workspace --local yang terpisah dapat dibuka tanpa akun.
 
 Kelola akun agen eksternal di agen masing-masing.
 
@@ -1837,7 +1839,7 @@ Dokumentasi English memakai /guide/topik dan Indonesia /id/guide/topik. Perganti
 
 ### Topik terkait
 
-- [Pengaturan, preferensi, profil, dan pemakaian](<#settings-reference>)
+- [Pengaturan, preferensi, akun, dan pemakaian](<#settings-reference>)
 
 <a id="results"></a>
 

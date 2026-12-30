@@ -7,8 +7,10 @@ import json
 import re
 import secrets
 import time
+from http.client import HTTPException
 from typing import Any, Callable
 from urllib.parse import urlencode
+from urllib.request import Request
 
 from .cloud_client import CloudError
 
@@ -19,6 +21,21 @@ def _invalid() -> CloudError:
 
 def _matches(pattern: str, value: Any) -> bool:
     return isinstance(value, str) and bool(re.fullmatch(pattern, value))
+
+
+def _picture_url(value: Any) -> str:
+    return value if _matches(r"https://lh3\.googleusercontent\.com/a-?/[A-Za-z0-9_=-]{1,512}", value) else ""
+
+
+def _workspace_photo(value: Any) -> str:
+    prefix = "data:image/png;base64,"
+    if isinstance(value, str) and len(value) <= 300_000 and value.startswith(prefix):
+        try:
+            if base64.b64decode(value[len(prefix):], validate=True).startswith(b"\x89PNG\r\n\x1a\n"):
+                return value
+        except ValueError:
+            pass
+    return ""
 
 
 def _claims(token: Any, use: str, issuer: str, client: str) -> dict[str, Any]:
@@ -141,6 +158,48 @@ class GoogleDevice:
     def revoke(self, saved: dict[str, Any]) -> None:
         self._oauth(self._config(saved), "revoke", token=saved["refreshToken"])
 
+    def account_photo(self, session: dict[str, Any], opener: Any, active: Callable[[], bool]) -> str:
+        """An optional read. Never refresh, write a credential or expose a remote URL."""
+        user = session["user"]
+        headers = {"Authorization": "Bearer " + session["accessToken"]}
+        try:
+            me = self.request(self.origin + "/federated/v1/research/me?include=accountPhoto", "GET",
+                              headers=headers, timeout=3)
+            owner = me.get("user")
+            if (not isinstance(owner, dict) or owner.get("id") != user["id"]
+                    or owner.get("subject") != user["subject"] or me.get("onboarded") is not True):
+                return ""
+            photo = _workspace_photo(me.get("accountPhoto"))
+            if photo or not active():
+                return photo
+            picture = session.get("picture")
+            if picture is None:
+                # Pre-upgrade sessions did not retain the ID token's picture.
+                issuer = self._config(session)["hostedUi"]
+                info = self.request(issuer + "/oauth2/userInfo", "GET", headers=headers, timeout=3)
+                if info.get("sub") != user["subject"]:
+                    return ""
+                picture = info.get("picture")
+            url = _picture_url(picture)
+            if not url or not active():
+                return ""
+            # Same no-redirect TLS opener as device login, with a fresh, anonymous request.
+            with opener.open(Request(url), timeout=3) as reply:
+                if reply.status != 200:
+                    return ""
+                mime = reply.headers.get("Content-Type", "").split(";")[0].strip().lower()
+                data = reply.read(128 * 1024 + 1)
+                if len(data) <= 128 * 1024 and (
+                    mime == "image/jpeg" and data.startswith(b"\xff\xd8\xff")
+                    or mime == "image/png" and data.startswith(b"\x89PNG\r\n\x1a\n")
+                    or mime == "image/webp" and data.startswith(b"RIFF") and data[8:12] == b"WEBP"
+                ):
+                    return "data:" + mime + ";base64," + base64.b64encode(data).decode("ascii")
+        except (CloudError, OSError, HTTPException, ValueError, RecursionError):
+            # An offline device or missing picture must not interrupt a valid session.
+            pass
+        return ""
+
     def user(self, token: str, subject: str, owner: str | None = None) -> dict[str, Any]:
         endpoint = "/federated/v1/research/me" if self.research else "/federated/v1/me"
         me = self.request(self.origin + endpoint, "GET", headers={"Authorization": "Bearer " + token})
@@ -184,5 +243,7 @@ class GoogleDevice:
                 or not code and access["sub"] != saved["user"]["subject"]):
             raise _invalid()
         user = self.user(result["access_token"], access["sub"], None if code else saved["user"]["id"])
-        return {**config, "provider": "google", "user": user, "accessToken": result["access_token"],
+        # Keep any approved URL outside the public user and status objects.
+        picture = {"picture": _picture_url(identity.get("picture"))} if self.research else {}
+        return {**config, **picture, "provider": "google", "user": user, "accessToken": result["access_token"],
                 "refreshToken": refresh, "expiresAt": min(access["exp"], identity["exp"])}

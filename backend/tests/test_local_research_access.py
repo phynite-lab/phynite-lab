@@ -1,16 +1,19 @@
 """Research locks browser operations, including streams, without stopping a worker."""
 from __future__ import annotations
 
+import base64
 import io
 import json
 import os
 import tempfile
 import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import Mock, patch
+from urllib.error import HTTPError
 from urllib.parse import urlsplit
 
 from backend.local_api.desktop_server import DesktopApplication, handler_for
@@ -19,6 +22,15 @@ from backend.tests import test_local_google as google
 
 
 ACCOUNT = "r_" + "1" * 32
+PHOTO = "/__local/cloud/photo"
+PICTURE = "https://lh3.googleusercontent.com/a-/example=s96-c"
+PNG = b"\x89PNG\r\n\x1a\nfixture"
+
+
+def image_response(mime="image/png", data=PNG, status=200):
+    image = io.BytesIO(data)
+    image.headers, image.status = {"Content-Type": mime}, status
+    return image
 
 
 class ResearchAccessTests(unittest.TestCase):
@@ -52,7 +64,8 @@ class ResearchAccessTests(unittest.TestCase):
         self.conn.cloud.opener.open.side_effect = self.open
 
     def open(self, request, timeout):
-        if request.full_url == google.API + "/federated/v1/research/me":
+        if request.full_url in (google.API + "/federated/v1/research/me",
+                                google.API + "/federated/v1/research/me?include=accountPhoto"):
             self.assertEqual(request.get_header("Authorization"), "Bearer " + self.fixture.access)
             return io.BytesIO(json.dumps(self.me).encode())
         return self.fixture.open(request, timeout)
@@ -85,7 +98,7 @@ class ResearchAccessTests(unittest.TestCase):
         self.assertIsNone(session["cloud"]["accountId"])
         self.assertEqual(session["user"]["name"], "Local Researcher")
         for method, path in [
-            ("GET", "/v1/me"), ("GET", "/v1/projects"), ("POST", "/v1/projects"),
+            ("GET", PHOTO), ("GET", "/v1/me"), ("GET", "/v1/projects"), ("POST", "/v1/projects"),
             ("GET", "/__local/hpc/clusters"), ("GET", "/__local/labbook"),
             ("GET", "/__local/jobs/example/recovery"), ("POST", "/__local/jobs/example/recover"),
             ("GET", "/__local/runtime"), ("POST", "/__local/external-skills"),
@@ -98,6 +111,140 @@ class ResearchAccessTests(unittest.TestCase):
                 self.call(method, path)
             self.assertEqual((blocked.exception.status, blocked.exception.code), (401, "RESEARCH_LOGIN_REQUIRED"))
         self.assertEqual(self.transfer("GET", "/__local/projects/exports/" + "0"*32), 401)
+
+    def test_personal_photo_is_an_optional_read_only_for_the_verified_owner(self):
+        self.fixture.overrides["picture"] = PICTURE
+        self.login()
+        photo = "data:image/png;base64," + base64.b64encode(PNG).decode()
+        self.me["accountPhoto"] = photo
+        for path in ("/__local/session", "/__local/cloud"):
+            status = json.dumps(self.call("GET", path))
+            self.assertNotIn(PICTURE, status)
+            self.assertNotIn(photo, status)
+        opener = self.conn.cloud.opener.open
+        opener.reset_mock()
+        result = self.app.dispatch("GET", PHOTO, b"", self.headers, {})
+        self.assertEqual(result["headers"]["Cache-Control"], "no-store")
+        self.assertEqual(json.loads(result["body"]), {"userId": ACCOUNT, "photo": photo})
+        self.assertEqual(opener.call_count, 1)
+        self.assertEqual(opener.call_args.args[0].full_url, google.API + "/federated/v1/research/me?include=accountPhoto")
+        self.assertNotIn(photo, json.dumps(self.conn.vault.memory))
+        for invalid in ({"id": "r_" + "2" * 32}, {"subject": "another-subject"}):
+            with patch.dict(self.me["user"], invalid):
+                self.assertEqual(self.call("GET", PHOTO), {"userId": ACCOUNT, "photo": ""})
+        with self.assertRaises(ApiError):
+            self.call("GET", PHOTO, headers={})
+        with self.assertRaises(ApiError):
+            self.call("GET", PHOTO, {"url": PICTURE})
+        with self.assertRaises(ApiError):
+            self.app.dispatch("GET", PHOTO, b"", self.headers, {"url": PICTURE})
+        self.assertEqual(opener.call_count, 3)
+
+    def test_account_photo_validates_custom_png_and_google_response_and_never_sends_credentials_to_google(self):
+        self.fixture.overrides["picture"] = PICTURE
+        self.login()
+
+        def read(mime, data, status=200):
+            def open_photo(request, timeout):
+                self.assertEqual(timeout, 3)
+                if request.full_url != PICTURE:
+                    return self.open(request, timeout)
+                self.assertFalse(request.header_items())
+                self.assertIsNone(request.data)
+                return image_response(mime, data, status)
+
+            self.conn.cloud.opener.open.side_effect = open_photo
+            return self.call("GET", PHOTO)["photo"]
+
+        for mime, data in (("image/png", PNG), ("image/jpeg", b"\xff\xd8\xffabc"), ("image/webp", b"RIFF1234WEBP")):
+            self.assertEqual(read(mime + "; charset=binary", data), "data:" + mime + ";base64," + base64.b64encode(data).decode())
+        for mime, data in (("image/svg+xml", b"<svg/>"), ("image/jpeg", PNG), ("image/webp", b"RIFF"),
+                           ("image/png", PNG + b"x" * (128 * 1024))):
+            self.assertEqual(read(mime, data), "")
+        self.assertEqual(read("image/png", PNG, 302), "")
+        for value in (PICTURE, "data:image/png;base64,%%%", "data:image/png;base64,PHN2Zy8+",
+                      "data:image/png;base64," + base64.b64encode(PNG + b"x" * 225000).decode()):
+            self.me["accountPhoto"] = value
+            self.assertTrue(read("image/jpeg", b"\xff\xd8\xffabc").startswith("data:image/jpeg;"))
+
+    def test_account_photo_supports_prior_credentials_and_rejects_untrusted_claims(self):
+        self.fixture.overrides["picture"] = "https://example.invalid/avatar"
+        self.login()
+        credential = self.conn.vault.memory[f"cloud:{google.API}:{ACCOUNT}"]
+        self.assertNotIn("example.invalid", json.dumps(credential))
+        self.assertEqual(self.call("GET", PHOTO)["photo"], "")
+        credential.pop("picture")
+        info = {"sub": self.me["user"]["subject"], "picture": PICTURE}
+
+        def legacy(request, timeout):
+            if request.full_url == google.HOSTED + "/oauth2/userInfo":
+                self.assertEqual(request.get_header("Authorization"), "Bearer " + self.fixture.access)
+                return io.BytesIO(json.dumps(info).encode())
+            if request.full_url == PICTURE:
+                self.assertFalse(request.header_items())
+                return image_response()
+            return self.open(request, timeout)
+
+        self.conn.cloud.opener.open.side_effect = legacy
+        self.assertTrue(self.call("GET", PHOTO)["photo"].startswith("data:image/png;"))
+        self.assertNotIn("picture", credential)
+        for invalid in ({"sub": "unrelated"}, {"picture": PICTURE + "?id=1"}, {"picture": PICTURE + "/extra"},
+                        {"picture": PICTURE.replace("com/", "com.invalid/")}, {"picture": 42}):
+            with patch.dict(info, invalid):
+                self.assertEqual(self.call("GET", PHOTO)["photo"], "")
+
+    def test_photo_errors_do_not_mutate_login_or_refresh_expired_sessions(self):
+        self.fixture.overrides["picture"] = PICTURE
+        self.login()
+        opener = self.conn.cloud.opener.open
+        opener.reset_mock()
+        for failure in (TimeoutError(), HTTPError(PICTURE, 401, "private", {}, io.BytesIO(b"private"))):
+            opener.side_effect = failure
+            self.assertEqual(self.call("GET", PHOTO), {"userId": ACCOUNT, "photo": ""})
+            self.assertTrue(self.call("GET", "/__local/session")["cloud"]["authenticated"])
+        self.conn.vault.memory[f"cloud:{google.API}:{ACCOUNT}"]["expiresAt"] = 1
+        with self.assertRaises(ApiError) as denied:
+            self.call("GET", PHOTO)
+        self.assertEqual(denied.exception.status, 401)
+        self.assertEqual(opener.call_count, 2)
+
+    def test_account_photo_rechecks_credential_when_data_arrives(self):
+        self.login()
+        self.me["accountPhoto"] = "data:image/png;base64," + base64.b64encode(PNG).decode()
+
+        def replaced(request, timeout):
+            self.conn.vault.memory[f"cloud:{google.API}:{ACCOUNT}"]["accessToken"] = "new-session"
+            return self.open(request, timeout)
+
+        self.conn.cloud.opener.open.side_effect = replaced
+        with self.assertRaises(ApiError) as denied:
+            self.call("GET", PHOTO)
+        self.assertEqual(denied.exception.status, 401)
+
+    def test_logout_interrupts_inflight_photo_without_waiting_on_network(self):
+        self.fixture.overrides["picture"] = PICTURE
+        self.login()
+        waiting, release = threading.Event(), threading.Event()
+
+        def slow(request, timeout):
+            if request.full_url == PICTURE:
+                waiting.set()
+                self.assertTrue(release.wait(5))
+                return image_response()
+            return self.open(request, timeout)
+
+        self.conn.cloud.opener.open.side_effect = slow
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            pending = pool.submit(self.call, "GET", PHOTO)
+            try:
+                self.assertTrue(waiting.wait(3))
+                logout = pool.submit(self.call, "POST", "/__local/cloud/logout", {"accountId": ACCOUNT})
+                self.assertFalse(logout.result(timeout=2)["connected"])
+            finally:
+                release.set()
+            with self.assertRaises(ApiError) as denied:
+                pending.result(timeout=3)
+            self.assertEqual(denied.exception.status, 401)
 
     def test_device_auth_only_unlocks_bound_research_owner_and_logout_keeps_projects(self):
         self.locked()

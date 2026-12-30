@@ -10,6 +10,41 @@ test('settings search finds researcher tasks in either language and requires eac
   assert.deepEqual(searchSettingsSections('compute storage'), []);
 });
 
+test('local Settings has one personal destination, including searches for the former profile', () => {
+  const local = searchSettingsSections('', 'local');
+  assert.deepEqual(local.filter(item => item.group === 'personal').map(item => [item.id, item.href]), [['account', '/account']]);
+  assert.ok(!local.some(item => item.href === '/billing' || item.href === '/account/account'));
+  for (const query of ['profile', 'profil riset', 'Google', 'nama tampilan', 'account', 'akun']) {
+    assert.deepEqual(searchSettingsSections(query, 'local').map(item => item.href), ['/account'], query);
+  }
+  assert.deepEqual(searchSettingsSections('', 'hosted').filter(item => item.group === 'personal').map(item => item.href), ['/account', '/account/account']);
+});
+
+test('local personal settings link to their exact controls on Account', () => {
+  for (const [query, anchor] of [
+    ['photo', 'profile-photo'], ['foto profil', 'profile-photo'], ['institution', 'research-identity'],
+    ['bidang riset', 'research-identity'], ['monitoring', 'monitoring'], ['pemantauan', 'monitoring'],
+    ['billing', 'account-billing'], ['saldo', 'account-billing'], ['login', 'account-identity'],
+  ]) {
+    assert.deepEqual(searchSettingsControls(query, 'local').map(item => item.href), [`/account#${anchor}`], query);
+  }
+  assert.deepEqual(searchSettingsControls('username', 'local'), []);
+  assert.deepEqual(searchSettingsControls('username', 'hosted').map(item => item.href), ['/account#sign-in-details']);
+  assert.deepEqual(searchSettingsControls('saldo', 'hosted').map(item => item.href), ['/billing#payments']);
+  assert.deepEqual(searchSettingsControls('monitoring', 'hosted'), []);
+});
+
+test('local aliases preserve fragments without intercepting hosted Account bookmarks', () => {
+  for (const [section, hash] of [['account', '#cloud'], ['account', '#monitoring'], ['profile', '#profile-photo'], ['profile', '']]) {
+    assert.deepEqual(legacyAccountDestination(section, hash, 'local'), { pathname: '/account', hash });
+    assert.equal(legacyAccountDestination(section, hash, 'hosted'), null);
+  }
+  for (const section of ['subscription', 'billing']) {
+    assert.deepEqual(legacyAccountDestination(section, '', 'local'), { pathname: '/account', hash: '#account-billing' });
+  }
+  assert.deepEqual(legacyAccountDestination('subscription', '#payments'), { pathname: '/billing', hash: '#payments' });
+});
+
 test('legacy settings links preserve intended destination and fragments', () => {
   assert.deepEqual(legacyAccountDestination('computer'), { pathname: '/account/compute', hash: '#your-computer' });
   assert.deepEqual(legacyAccountDestination('computer', '#worker'), { pathname: '/account/compute', hash: '#worker' });

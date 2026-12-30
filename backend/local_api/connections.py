@@ -147,6 +147,31 @@ class DesktopConnections:
         if self.monitor and not self._research_user():
             raise ApiError(401, "Connect this computer to Phynite Lab to open this workspace.", "RESEARCH_LOGIN_REQUIRED")
 
+    def account_photo(self) -> dict[str, str]:
+        # A photo never initiates a login or refresh. Don't hold the monitoring
+        # and logout lock while waiting for the identity service or the image.
+        cloud, monitor, account = self.cloud, self.monitor, self._research_owner
+        denied = ApiError(401, "Connect this computer to Research first.", "RESEARCH_LOGIN_REQUIRED")
+        if not cloud or not monitor or not account or not cloud.google.research:
+            raise denied
+
+        def active() -> bool:
+            return (account == self._research_owner == monitor.saved.get("account") == cloud.account
+                    and session["expiresAt"] > time.time() + 30 and not self._stopping(account))
+
+        try:
+            session = cloud._cached_session(account)
+            if not active():
+                raise denied
+            photo = cloud.google.account_photo(session, cloud.opener, active)
+            current = cloud._cached_session(account)
+        except CloudError:
+            raise denied from None
+        if (not active() or session["accessToken"] != current["accessToken"]
+                or session["user"]["subject"] != current["user"]["subject"]):
+            raise denied
+        return {"userId": account, "photo": photo}
+
     def _canvas_key(self, account: str) -> dict[str, str]:
         # Outside the owner partition scanned by exports, sync and monitoring.
         return {"PK": "LOCAL#CANVAS#" + self.services.owner, "SK": account}

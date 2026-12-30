@@ -82,7 +82,7 @@ function PromptSharingNotice({ projectId }: { projectId: string }) {
   return <div className="ai-editing ai-prompt-sharing" role="status">
     <span>{workspace ? t(`New prompts are shared with ${workspace}.`, `Prompt baru dibagikan ke ${workspace}.`)
       : t('Unable to check prompt sharing.', 'Status berbagi prompt belum tersedia.')}</span>
-    <Link href="/account/account#cloud">{t('Settings', 'Pengaturan')}</Link>
+    <Link href="/account#cloud">{t('Settings', 'Pengaturan')}</Link>
   </div>;
 }
 

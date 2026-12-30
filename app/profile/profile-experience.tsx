@@ -17,13 +17,13 @@ import { ComputeMetrics, ProfileRecentRuns } from '../account/resource-views';
 export function ProfileExperience() {
   const { session, ready } = useSession();
   const { t, intlLocale } = useLocale();
-  const { settings } = useAccountSettings(session?.user.email ?? 'researcher', session?.user.id);
+  const { settings } = useAccountSettings(session);
   const { profile } = useLabAccount(session?.user.id);
   const stats = useAccountComputeUsage(session?.user.id);
   const identity = profile ?? settings;
   const profileAvailable = hasUserProfile(session);
   useEffect(() => {
-    if (ready && session && !profileAvailable) window.location.replace('/account/account');
+    if (ready && session && !profileAvailable) window.location.replace('/account');
   }, [profileAvailable, ready, session]);
   if (!ready || !session || !profileAvailable) return <WorkspaceLoading layout="page" label={t('Opening local settings…', 'Membuka pengaturan lokal…')} />;
   return <SettingsPage session={session} eyebrow={t('Your account', 'Akun Anda')} title={t('Research profile', 'Profil riset')} description={t('Your identity and recorded research, visible only to you.', 'Identitas dan riset tercatat Anda, hanya terlihat oleh Anda.')} actions={<Link className="lab-button" href="/account">{t('Edit profile', 'Edit profil')}</Link>}>

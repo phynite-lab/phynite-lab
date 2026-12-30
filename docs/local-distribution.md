@@ -230,15 +230,14 @@ and the Settings sidebar for device and account preferences.
 | `/account/keyboard` | Supported shortcut bindings in this browser |
 | `/account/notifications` | Job/runtime alerts and optional desktop permission |
 | `/account/compute` | CPU, RAM (MiB), parallel jobs and HPC cluster profiles |
-| `/account` | Profile photo and research identity for a connected account |
-| `/account/account` | Connection, Research monitoring, web billing and per-project sync for eligible Cloud connections |
+| `/account` | Identity, research details, connection, monitoring, billing and per-project sync for eligible Cloud connections |
 | `/account/ai-agents` | Installation and status of the original Phynite Lab guide for each agent |
 | `/account/skills` | Search and filter materials science skills, manage personal skills and switch each skill on or off for all agents at once |
 | `/account/usage` | Recorded scientific-job time and resources |
 | `/account/storage` | Local project archives and storage inventory |
 | `/account/privacy` | Local privacy and session information |
 
-Profile links are available only for a connected Phynite account. Research
+Account shows your Google name and Personal photo when connected to Research. Research
 billing opens `https://research.phynitelab.com/#personal/billing`.
 Appearance and keyboard are browser
 preferences, independent of cloud accounts and workspace data. See [settings

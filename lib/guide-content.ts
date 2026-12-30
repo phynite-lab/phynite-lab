@@ -48,7 +48,7 @@ export const guideSections: GuideSection[] = [
         ['DFT Lab / Calculate', 'Configure calculations, select dependencies, run, and inspect execution.'],
         ['Figure Lab', 'Reuse numerical data, compare results, style and export publication figures.'],
         ['Settings', 'Separate appearance, notifications, keyboard, compute, Account, Usage, and Storage pages.'],
-        ['Billing', 'Cloud purchases and invoices on the Phynite website; local mode opens the hosted site.'],
+        ['Billing', 'Open Settings → Account → Billing to see your Quanta balance and storage in Research.'],
       ] } },
       { title: 'Before calling a result final', bullets: ['Record the source structure and computational cell used by every run.', 'Converge the quantities you will report against relevant cutoffs, k/q meshes, vacuum, smearing, and solver thresholds.', 'Check energy units and references before overlaying results.', 'Keep the exact inputs and numerical source package alongside the exported figure.', 'Describe the method, pseudopotential family, exchange-correlation functional, spin treatment, and normalization in the paper.'] },
     ],
@@ -270,8 +270,8 @@ export const guideSections: GuideSection[] = [
   {
     "id": "account",
     "group": "Account & compute",
-    "title": "Settings, accounts, profile, and usage",
-    "intro": "Settings separates browser preferences, scientific compute and account controls. Usage is based on actual execution records; missing measurements are never invented.",
+    "title": "Settings, account and usage",
+    "intro": "Manage your research details and connected computer under Account. Usage shows measurements from recorded jobs.",
     "blocks": [
       {
         "title": "Find the right settings page",
@@ -299,7 +299,7 @@ export const guideSections: GuideSection[] = [
             ],
             [
               "Account",
-              "Computer connection, monitoring, web billing and sign-out, or per-project sync for eligible Cloud connections."
+              "Your name, photo and research details, plus monitoring, billing and sign-out on this computer."
             ],
             [
               "Tools",
@@ -318,8 +318,8 @@ export const guideSections: GuideSection[] = [
               "Recorded job measurements / project archives and storage inventory."
             ],
             [
-              "Profile / Privacy & session",
-              "Local photo and research identity / privacy and session controls for this mode."
+              "Privacy & session",
+              "Review local privacy and session information."
             ]
           ]
         }
@@ -328,17 +328,17 @@ export const guideSections: GuideSection[] = [
         "title": "Navigate without duplicate menus",
         "paragraphs": [
           "Settings has one category sidebar and search. On mobile, open the navigation drawer and press Escape or tap the backdrop to dismiss it. The account menu supports keyboard navigation. Legacy Local runtime & cloud bookmarks redirect to the appropriate category instead of opening another settings shell.",
-          "The offline --local profile has device settings. In Research, connect this computer to your Phynite Lab account to open your workspace and edit your profile. Signing out locks Research while preserving projects."
+          "Choose Settings in the account menu to open Account. The separate --local workspace also has device settings when you work offline."
         ]
       },
       {
-        "title": "Edit a connected research profile",
+        "title": "Manage your photo and research details",
         "steps": [
-          "Launch phynite-lab, connect to your Phynite Lab account and open Settings → Profile.",
-          "Enter your display name, institution, role and research area.",
-          "Choose a JPG, PNG, or WebP photo up to 20 MB. Crop, zoom, and rotate it; the browser saves a compressed 256-pixel image.",
-          "Review the preview and choose Save profile. Removing a photo applies after saving. Unsaved account drafts require a decision before navigation.",
-          "Use Appearance & language for device appearance. Those choices apply immediately and do not become cloud account defaults."
+          "Open Settings → Account in the app. Your name comes from the Google account you connected to Research.",
+          "Your account menu and Personal workspace share the same photo. If you have not set a photo in Research, the app uses your Google photo or your initials.",
+          "On desktop, choose Change photo to open Research in your browser. Update the photo there, then return to the app.",
+          "Choose Edit next to Research details and enter your institution, role and research area. Choose Save changes to keep these details on this computer.",
+          "On the same Account page, you can manage monitoring, open Billing or choose Sign out."
         ]
       },
       {
@@ -347,7 +347,7 @@ export const guideSections: GuideSection[] = [
           "Run phynite-lab and choose Connect to Phynite Lab. Keep the local tab open. If the browser does not open a new tab, choose Open verification page.",
           "On phynitelab.com, sign in with Google in the browser if prompted. Enter the code from the local app within five minutes and approve this computer with your Phynite Lab account. If you need to finish account setup, do so and start the connection again in the app.",
           "On first use, follow the tour or skip it. Signing in alone does not upload projects, enable Cloud Sync or share run status.",
-          "For optional monitoring, choose the workspace and projects under Settings → Account → Live monitoring. Review and confirm the selection.",
+          "To enable monitoring, open Settings → Account and select a workspace and projects. Review the shared information before confirming.",
           "Sign out to lock Research and pause reporting. To reopen it, choose Reconnect to Phynite Lab when prompted and approve this computer with the same Phynite Lab account."
         ],
         "note": "Keep device codes private. Open previous offline projects with phynite-lab --local."
@@ -411,8 +411,8 @@ export const guideSections: GuideSection[] = [
       {
         "title": "Optional Cloud and website billing",
         "paragraphs": [
-          "Account connects or disconnects Phynite Cloud. Login preserves local identity and does not upload projects. Enable Cloud Sync per project only after reviewing transfer scope; cloud compute has a separate input-transfer review and does not enable sync. Logout keeps local data and stops sync.",
-          "Billing in local mode opens https://phynitelab.com/billing. Cloud access, price, quota, and capacity come from the current hosted catalog and account. A purchase never starts a job automatically. MD Cloud remains unavailable until its service is supported."
+          "If your connection supports Cloud Sync, review the transfer details for each project before enabling it. Cloud compute has a separate review for job inputs. Signing out stops sync and keeps local data.",
+          "In the app, open Settings → Account → Billing to review your balance and storage in Research. Check current prices and available capacity there. A purchase never starts a job automatically."
         ],
         "note": "Local execution uses your hardware, electricity, and disk. Once runtimes and required potentials are installed, local science can run offline. Optional Cloud, external data lookup, and new downloads require their respective connections."
       }

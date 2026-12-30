@@ -23,7 +23,7 @@ export const productGuideSectionsId: GuideSection[] = [
         'Perintah biasa menjalankan service di foreground. --no-open mencetak URL loopback tanpa membuka browser. --port meminta port tertentu; bila sudah dipakai, launcher memilih port loopback yang tersedia dan mencetak origin aktual. --data-dir memberi setiap workspace database, project, runtime, dan log sendiri.',
         'status melaporkan instance sehat untuk data directory tersebut. stop meminta instance workspace berhenti dengan tertib. doctor memeriksa identitas distribusi, kesiapan service, path data, dan diagnosis startup. Menjalankan workspace yang sama lagi memakai instance sehat yang ada, bukan membuat duplikat.',
         'Untuk profil offline, tambahkan --local pada setiap perintah, misalnya phynite-lab status --local. Gunakan --data-dir yang sama jika memilih lokasi khusus. Gunakan folder kosong untuk profil Research baru. Folder Research tidak dapat dibuka dengan --local.',
-        'Untuk mengaktifkan pemantauan opsional, buka Pengaturan → Akun → Pemantauan langsung di Research. Pilih workspace tujuan dan proyek. Tinjau metadata yang dibagikan, lalu konfirmasi pilihan. Pemasangan skill tidak mengaktifkan pemantauan.',
+        'Untuk mengaktifkan pemantauan, buka Pengaturan → Akun di aplikasi. Pilih workspace tujuan dan proyek. Tinjau metadata yang dibagikan, lalu konfirmasi pilihan. Pemasangan skill tidak mengaktifkan pemantauan.',
       ] },
       { title: 'Perbarui tanpa menghapus project', code: 'npm install -g phynite-lab@latest\nphynite-lab --version', steps: [
         'Selesaikan atau batalkan job aktif lalu hentikan instance.',
@@ -91,9 +91,9 @@ export const productGuideSectionsId: GuideSection[] = [
       ] },
       { title: 'Batas akun dan billing', paragraphs: [
         'Antrean sync dan mapping akun terikat pada akun Cloud yang sedang login. Berganti akun tidak melanjutkan upload milik akun lain.',
-        'Kuota Cloud, retensi artefak, Trash, dan allowance Free hosted terpisah dari ruang disk lokal. Billing dan perubahan paket tersedia di website hosted; pembelian tidak otomatis menjalankan job.',
+        'Buka Pengaturan → Akun → Tagihan untuk melihat saldo Quanta dan penyimpanan di Research. Kuota dan retensi cloud terpisah dari ruang disk lokal. Pembelian tidak menjalankan job secara otomatis.',
         'MD Cloud belum tersedia sampai service yang didukung muncul di katalog aktif. Jangan menyimpulkan ketersediaannya dari runtime MD lokal.',
-      ], links: [{ label: 'Pengaturan akun Cloud', href: '/account/account' }, { label: 'Pemakaian dan kuota', href: '/account/usage' }, { label: 'Billing hosted', href: '/billing' }] },
+      ], links: [{ label: 'Pengaturan akun', href: '/account' }, { label: 'Pemakaian dan kuota', href: '/account/usage' }] },
     ],
   },
   {
@@ -119,7 +119,7 @@ export const productGuideSectionsId: GuideSection[] = [
     ],
   },
   {
-    id: 'settings-reference', group: 'Pengaturan & preferensi', title: 'Pengaturan, preferensi, profil, dan pemakaian',
+    id: 'settings-reference', group: 'Pengaturan & preferensi', title: 'Pengaturan, preferensi, akun, dan pemakaian',
     intro: 'Pengaturan memisahkan preferensi perangkat, compute scientific, status akun Cloud, pemakaian, storage, dan privasi.',
     blocks: [
       { title: 'Memilih halaman yang tepat', table: { headings: ['Halaman', 'Fungsi', 'Tempat tersimpan'], rows: [
@@ -132,8 +132,7 @@ export const productGuideSectionsId: GuideSection[] = [
         ['Komputasi → Phynite Cloud', 'Periksa ketersediaan komputasi jarak jauh dan tinjau transfer job.', 'Akun Cloud bila tersedia.'],
         ['Agen AI', 'Pasang, nonaktifkan, atau aktifkan kembali panduan Phynite Lab.', 'Folder skill lokal yang dipilih.'],
         ['Skill', 'Telusuri atau buat skill, lalu aktifkan atau nonaktifkan tiap skill untuk semua agen sekaligus.', 'Pustaka lokal dan ketiga folder agen.'],
-        ['Akun', 'Koneksi komputer, pemantauan, tagihan di web, serta sinkronisasi pada koneksi Cloud yang mendukungnya.', 'Koneksi di komputer ini.'],
-        ['Profil', 'Foto dan identitas riset.', 'Workspace lokal di aplikasi npm.'],
+        ['Akun', 'Nama, foto, detail riset, pemantauan, tagihan, dan opsi keluar.', 'Foto dikelola di Research. Detail riset tetap di komputer ini.'],
         ['Pemakaian', 'Job ilmiah yang tercatat.', 'Catatan eksekusi.'],
         ['Penyimpanan / Privasi', 'Inventaris project, arsip, session, dan batas data lokal.', 'Workspace lokal dan browser.'],
       ] } },
@@ -142,8 +141,10 @@ export const productGuideSectionsId: GuideSection[] = [
         'Preferensi notifikasi mengatur alert job/runtime lokal dan izin browser. Preferensi itu tidak membuat session Cloud atau mengunggah project.',
         'Perubahan keyboard berlaku untuk binding aplikasi yang didukung pada browser ini. Shortcut browser dan sistem operasi dapat tetap mengambil alih.',
       ] },
-      { title: 'Profil dan visibilitas login', paragraphs: [
-        'Hubungkan komputer ini ke akun Phynite Lab Anda untuk membuka workspace dan profil Research. Saat Anda keluar, Research terkunci dan proyek tetap tersimpan. Workspace --local yang terpisah dapat dibuka tanpa akun.',
+      { title: 'Akun Anda di komputer ini', paragraphs: [
+        'Buka Pengaturan → Akun. Nama Anda otomatis mengikuti akun Google yang terhubung. Di desktop, pilih Ganti foto untuk membuka Research dan memperbarui foto di menu akun dan workspace Pribadi.',
+        'Ubah institusi, peran, dan bidang riset, lalu pilih Simpan perubahan. Detail ini tetap tersimpan di komputer Anda.',
+        'Di halaman yang sama, Anda dapat mengatur pemantauan, membuka Tagihan, atau memilih Keluar. Saat Anda keluar, Research terkunci dan proyek tetap tersimpan. Workspace --local yang terpisah dapat dibuka tanpa akun.',
         'Kelola akun agen eksternal di agen masing-masing.',
       ] },
     ],
