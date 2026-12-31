@@ -1,6 +1,6 @@
 # External coding agents
 
-In the 0.1.38 workspace, work with Codex, Claude Code or Antigravity outside
+Work with Codex, Claude Code or Antigravity outside
 Phynite Lab. During the welcome tour, choose your agents, review the paths and
 select **Install selected**. To do this later, open **Settings → AI agents**.
 Review the bundled instructions and choose **Install** for each agent you
@@ -25,8 +25,10 @@ Disabling the guide does not revoke permissions in the external agent.
 The guide describes Canvas node connections and scientific checks. It grants
 no access to projects or running instances, configures no MCP server and
 starts no sharing. Manage sign-in and permissions in the external agent.
-Phynite Lab does not collect prompts from these agents. Review what the
-agent can read and what it may send to its provider before sharing research.
+[Connect a prompt source](local-evidence.md#record-new-prompts) to submit
+new project prompts from a hook, the CLI or MCP. The agent needs a separate
+prompt grant and the project must have a reviewed Research destination.
+Review what the agent can read and what it may send to its provider.
 Keep credentials out of prompts. For instance, you can ask for a review of
 the proposed connections from Crystal structure to SCF and DOS using only
 the node names. Verify exact inputs, units and provenance in the editor

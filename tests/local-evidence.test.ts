@@ -45,7 +45,7 @@ test('CLI and Python SDK read only a granted comparison, preserving units and ex
   assert.equal(JSON.parse(read('runs', 'list', '--project', 'project-1').stdout).runs.length, 2);
   assert.equal(JSON.parse(read('diagnostics', '--run', 'trial').stdout).diagnostic, 'scheduler');
   for (const args of [['runs', 'list', '--project', 'project-2'], ['diagnostics', '--run', '../private'],
-    ['studies', 'compare', '--study', 'study-2'], ['runs', 'submit'], ['projects', 'list', '--extra', secret]]) {
+    ['studies', 'compare', '--study', 'study-2'], ['runs','triage','--project','project-1'], ['runs', 'submit'], ['projects', 'list', '--extra', secret]]) {
     const refused = read(...args);
     assert.equal(refused.status, 1);
     assert.ok(!refused.stdout && !refused.stderr.includes(secret) && !refused.stderr.includes(credential));
@@ -67,6 +67,7 @@ except EvidenceError:
 else:
     raise AssertionError("snapshot was accepted as live data")
 assert client.diagnostics("trial")["diagnostic"] == "scheduler"
+assert client.studies_assess("study-1")["physicalValidation"] == "unassessed"
 print(json.dumps(client.studies_compare("study-1")))
 `, cli], { env, encoding: 'utf8' });
   assert.equal(sdk.status, 0, sdk.stderr);
@@ -111,9 +112,24 @@ test('MCP advertises read-only tools and observes revocation on the next call', 
     assert.equal(row.id, id);
     return row.result;
   }
-  await request('initialize');
+  assert.deepEqual((await request('initialize')).capabilities.prompts,{});
+  const listed = await request('prompts/list');
+  assert.deepEqual(listed.prompts.map((p:{name:string})=>p.name),['review_study']);
+  const review = { name:'review_study', arguments:{study:'study-1'} };
+  const text = (await request('prompts/get',review)).messages[0].content.text;
+  const evidence = JSON.parse(text.split('\n').at(-1));
+  assert.equal(evidence.assessment.sourceSha256,evidence.sourceSha256);
+  assert.deepEqual(evidence.comparison,comparison);
+  assert.equal(evidence.assessment.physicalValidation,'unassessed');
+  assert.equal(await request('prompts/get',{...review,arguments:{study:'other'}}),undefined);
+  assert.equal(await request('prompts/get',{...review,arguments:{study:'study-1',file:'private'}}),undefined);
+  assert.equal(await request('prompts/get',{...review,name:'record_prompt'}),undefined);
   const { tools } = await request('tools/list');
-  assert.equal(tools.length, 4);
+  assert.equal(tools.length, 5);
+  const assessment = (await request('tools/call', {name:'studies_assess', arguments:{study:'study-1'}})).structuredContent;
+  assert.equal(assessment.numericalAgreement,'insufficient-evidence');
+  assert.equal(assessment.coverage,'partial');
+  assert.equal(assessment.excluded[0].diagnostic,'scheduler');
   assert.ok(tools.every((tool: { annotations: { readOnlyHint: boolean } }) => tool.annotations.readOnlyHint));
   const query = { name: 'projects_list', arguments: {} };
   assert.equal((await request('tools/call', query)).structuredContent.projects[0].id, 'project-1');
@@ -121,5 +137,41 @@ test('MCP advertises read-only tools and observes revocation on the next call', 
   assert.ok((await request('tools/call', { name: 'access_grant', arguments: {} })).isError);
   assert.equal(revoke().status, 0);
   assert.ok((await request('tools/call', query)).isError);
+  assert.equal(await request('prompts/get',review),undefined);
   child.stdin.end();
+});
+
+test('assess distinguishes the inclusive tolerance boundary, outliers and non-replicates', async t => {
+  const { file, grant, read } = await fixture(t);
+  const record = { ...comparison, runs: [
+    comparison.runs[0], comparison.runs[1],
+    { id:'boundary', status:'reused', diagnostic:'ready', value:-0.01, delta:-0.01 },
+    { id:'outlier', status:'completed', diagnostic:'ready', value:0.010001, delta:0.010001 },
+  ] };
+  await writeFile(file, JSON.stringify(record));
+  assert.equal(grant().status,0);
+  const result = JSON.parse(read('studies','assess','--study','study-1').stdout);
+  assert.equal(result.numericalAgreement,'outside-tolerance');
+  assert.equal(result.physicalValidation,'unassessed');
+  assert.deepEqual(result.within,[{id:'boundary',delta:-0.01,reused:true}]);
+  assert.deepEqual(result.outside,[{id:'outlier',delta:0.010001,reused:false}]);
+  assert.equal(result.excluded.length,1);
+  assert.equal(result.unit,'eV/atom');
+  assert.equal(read('studies','assess','--study','other').status,1);
+});
+
+test('MD windows are explicit, bounded to valid ps intervals and preserved on assessment', async t => {
+  const { file, read, grant } = await fixture(t);
+  const windowPs = { from:0, to:0.01 };
+  const md = { ...comparison, metric:'tempK',unit:'K',windowPs };
+  for (const row of [ {...comparison,windowPs}, {...md,windowPs:null}, {...md,windowPs:{from:0,to:0}},
+    {...md,windowPs:{from:-1,to:5}}, {...md,windowPs:{...windowPs,log:'private'}} ]) {
+    await writeFile(file,JSON.stringify(row));
+    assert.equal(grant().status,1);
+  }
+  await writeFile(file,JSON.stringify(md));
+  assert.equal(grant().status,0);
+  const result = JSON.parse(read('studies','assess','--study','study-1').stdout);
+  assert.deepEqual(result.windowPs,windowPs);
+  assert.equal(result.unit,'K');
 });

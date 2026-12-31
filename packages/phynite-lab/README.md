@@ -153,12 +153,19 @@ canvas remains available when the creator is offline. Cursors and presence
 are temporary. Node labels, parameters, inputs, files and raw results stay on the
 originating computer. Team projects require the Research canvas service.
 
-To share run metadata, open **Settings → Account → Live monitoring** in
-Research. Choose a destination and projects, then review and confirm the
-selection. Files, inputs, raw results and logs stay on your computer. Research
-Memory records new final states and diagnostic categories for a project monitored
-in its own team. Share measurements separately from Scientific Compare. Stopping
-monitoring stops new records and leaves previously shared summaries with the team.
+New team runs automatically appear in Research Memory with their final
+state, a diagnostic category on failure and verified SCF energy per atom
+or final MD sample when available. Scientific Compare records eligible
+values and tolerance for the same team. Local and Personal projects and
+earlier jobs stay outside this history. Files, inputs and logs stay local.
+
+Use **Settings → Account → Live monitoring** to share ongoing progress,
+computer status or approved prompts. Stopping monitoring for a selected
+team project stops new summaries and leaves its published history intact.
+
+Open **Labbook → Literature** for a public keyword, DOI or arXiv search. Bookmark papers to screen them together, write the reasons for your choices and save a Labbook draft. Only included papers enter the CSL JSON export. The separate `phynite-lab literature --public --stdio` MCP server provides public lookups without a local project grant.
+
+See [local evidence](https://github.com/phynite-lab/phynite-lab/blob/main/docs/local-evidence.md) for scoped CLI, MCP and Python access, live run triage, Scientific Compare assessments, prompt grants and revocation. Recording needs both a reviewed Research destination and a connected submission hook or explicit MCP call.
 
 The tour and **Settings → AI agents** offer optional text guides for Codex,
 Claude Code and Antigravity. Each selected agent gets a `phynite-lab/SKILL.md`

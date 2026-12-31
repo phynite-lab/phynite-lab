@@ -862,7 +862,7 @@ def handler_for(application: DesktopApplication):
                 if parsed.path.startswith('/__local/evidence/'):
                     if parsed.query:
                         raise ApiError(400, 'Evidence requests take no query parameters.', 'INVALID_REQUEST')
-                    maximum = 1024
+                    maximum = 64 * 1024 if parsed.path == "/__local/evidence/prompt" else 1024
                 raw = self.body(maximum) if self.command not in {"GET", "HEAD"} else b""
                 result = application.dispatch(self.command, parsed.path, raw, self.headers, {key: values[-1] for key, values in query.items()})
                 self.send_result(result)

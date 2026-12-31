@@ -160,7 +160,10 @@ class ExternalSkillTests(unittest.TestCase):
     def test_previous_base_guide_remains_usable_without_rewriting(self):
         preview = handle('GET', {})['guide']
         self.assertIn('Check Tools', preview)
-        previous = preview.replace('Check Tools', 'Check Modules', 1).encode()
+        self.assertIn('studies_assess', preview)
+        previous_tools = preview.split('\n## Review a materials study', 1)[0].encode()
+        self.assertIn(previous_tools, external_skills._BASE_GUIDES)
+        previous = previous_tools.replace(b'Check Tools', b'Check Modules', 1)
         self.assertEqual(hashlib.sha256(previous).hexdigest(),
                          'fb47216589d096835e1b71238788c3bcc59b87cd2194c9125059398d584cf8ba')
         self.skill.parent.mkdir(parents=True)

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, ExternalLink, ChevronRight } from 'lucide-react';
+import { Copy, ArrowUpRight, ExternalLink, ChevronRight } from 'lucide-react';
 import { SettingsRow } from '@/components/SettingsPage';
 import { UiSelect } from '@/components/UiSelect';
 import { localRequest } from '@/lib/local-api';
@@ -10,9 +10,27 @@ import { notifySessionChange } from '../auth-client';
 import type { Project } from './cloud-connection';
 import './research-sharing.css';
 
-type Share = { workspace: string; projects: string[]; shareTargets?: boolean; sharePrompts?: boolean; revoked?: boolean; error?: string; lastSentAt?: string; paused: boolean };
+type PromptReport = { waiting: boolean; sessions?: number; prompts?: number; withheld?: number; truncated?: boolean };
+type Share = { promptReports?: Record<string, PromptReport>; workspace: string; projects: string[]; shareTargets?: boolean; sharePrompts?: boolean; revoked?: boolean; error?: string; lastSentAt?: string; paused: boolean };
 type MonitorStatus = { machineName: string; shares: Share[] };
 type Review = { confirmation: string; workspaceName: string; projects: Project[]; shareTargets: boolean; sharePrompts: boolean };
+
+function PromptReceipt({ report, at }: { report?: PromptReport; at?: string }) {
+  const { t } = useLocale();
+  const prompts = report?.prompts;
+  const sessions = report?.sessions;
+  const time = at && Number.isFinite(Date.parse(at)) ? new Date(at).toLocaleTimeString() : '';
+  const summary = prompts === undefined || sessions === undefined ? '' : [
+    t(`${prompts} prompt${prompts === 1 ? '' : 's'}`, `${prompts} prompt`),
+    t(`${sessions} session${sessions === 1 ? '' : 's'}`, `${sessions} sesi`),
+    report?.withheld ? t(`${report.withheld} withheld`, `${report.withheld} ditahan`) : '',
+    report?.truncated && t('Partial snapshot', 'Cuplikan sebagian'),
+  ].filter(Boolean).join(' · ');
+  return <span role="status">
+    {summary && <>{t('Confirmed by Research', 'Dikonfirmasi Research')} {time} · {summary}</>}
+    {(!summary || report?.waiting) && <>{summary && ' · '}{t('Awaiting confirmation…', 'Menunggu konfirmasi…')}</>}
+  </span>;
+}
 
 export function OpenResearch() {
   const { t } = useLocale();
@@ -61,6 +79,7 @@ export function ResearchMonitor({ accountId, spaces, projects, busy, refreshSpac
   const [review, setReview] = useState<Review | null>(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [copied, setCopied] = useState('');
   const workspace = spaces.find(space => space.id === selectedSpace);
   const share = state?.shares.find(row => row.workspace === selectedSpace);
   const shareTargets = targetChoice ?? (share?.shareTargets === true);
@@ -68,7 +87,7 @@ export function ResearchMonitor({ accountId, spaces, projects, busy, refreshSpac
   const conflict = state?.shares.find(row => row.workspace !== selectedSpace && row.sharePrompts
     && row.projects.some(id => ids.includes(id)));
   const otherSpace = spaces.find(space => space.id === conflict?.workspace)?.name;
-  const sharePrompts = share?.sharePrompts === true && !conflict && promptChoice !== false;
+  const sharePrompts = !conflict && (promptChoice ?? (share?.sharePrompts === true && ids.every(id => share.projects.includes(id))));
   const disabled = busy || saving || !state;
   useEffect(() => {
     const resume = () => {
@@ -131,7 +150,7 @@ export function ResearchMonitor({ accountId, spaces, projects, busy, refreshSpac
       description={share.revoked ? t('Sign out, then sign in again to review monitoring.', 'Keluar dan masuk lagi untuk meninjau pemantauan.')
         : share.error ? t('Waiting for Research to confirm the change.', 'Menunggu konfirmasi perubahan dari Research.')
         : share.paused ? t('Review your selection to resume.', 'Tinjau pilihan untuk melanjutkan.')
-        : share.sharePrompts ? t('Legacy project chat sharing is enabled.', 'Berbagi chat proyek lama masih aktif.')
+        : share.sharePrompts ? t('New prompts from authorized agents are shared.', 'Prompt baru dari agen yang diizinkan dibagikan.')
         : share.shareTargets ? t('Members can see compute targets. Prompts stay private.', 'Anggota bisa melihat tujuan komputasi. Prompt tetap privat.')
         : t('Compute targets and prompts stay private.', 'Tujuan komputasi dan prompt tetap privat.')}>
       {!!share.projects.length && !share.revoked && <button className="lab-button" disabled={disabled || !!review} onClick={() => void update('stop')}>
@@ -144,7 +163,10 @@ export function ResearchMonitor({ accountId, spaces, projects, busy, refreshSpac
       {projects.map(project => <SettingsRow key={project.id} title={project.name}>
       <label className="local-sync-choice local-monitor-choice"><input type="checkbox" checked={ids.includes(project.id)}
         disabled={disabled || !!review || !workspace || share?.revoked} aria-label={t('Monitor ', 'Pantau ') + project.name}
-        onChange={event => setSelected(event.currentTarget.checked ? [...ids, project.id] : ids.filter(id => id !== project.id))} />
+        onChange={event => {
+          if (event.currentTarget.checked) setPromptChoice(false);
+          setSelected(event.currentTarget.checked ? [...ids, project.id] : ids.filter(id => id !== project.id));
+        }} />
         {t('Monitor', 'Pantau')}
       </label>
       </SettingsRow>)}
@@ -159,16 +181,32 @@ export function ResearchMonitor({ accountId, spaces, projects, busy, refreshSpac
           {t('Share compute targets', 'Bagikan tujuan komputasi')}
         </label>
       </SettingsRow>
-      {share?.sharePrompts && <SettingsRow title={t('Legacy project sessions', 'Sesi proyek lama')} description={conflict
+      <SettingsRow title={t('Project sessions', 'Sesi proyek')} description={conflict
         ? t(`Turn off prompt sharing in ${otherSpace || 'the other workspace'} before switching.`,
           `Matikan berbagi prompt di ${otherSpace || 'workspace lain'} sebelum beralih.`)
-        : t('Clear this permission to remove shared prompts after confirmation. Conversations with external agents stay outside Phynite Lab.',
-          'Hapus izin ini untuk menghapus prompt bersama setelah konfirmasi. Percakapan dengan agen eksternal tetap di luar Phynite Lab.')}>
+        : t('Share new messages from a connected prompt hook or MCP tool. Each agent also needs a project grant. No chat history is imported.',
+          'Bagikan pesan baru dari hook atau MCP. Setiap agen juga perlu izin proyek. Riwayat chat tidak diimpor.')}>
         <label className="local-sync-choice local-monitor-choice"><input type="checkbox" checked={sharePrompts}
           disabled={disabled || !!conflict} onChange={event => setPromptChoice(event.currentTarget.checked)} />
           {t('Share new prompts', 'Bagikan prompt baru')}
         </label>
-      </SettingsRow>}
+      </SettingsRow>
+      {share?.sharePrompts && !share.paused && sharePrompts && !selected && <details className="monitor-projects agent-guide">
+        <summary>{t('Connect a prompt source','Hubungkan sumber prompt')}<ChevronRight size={14} aria-hidden="true"/></summary>
+        <p className="settings-group-content">{t(
+          'Grant one agent access to run history and new prompt submissions with --live --prompts. Use the UserPromptSubmit hook or record_prompt in MCP. Check the last confirmed snapshot below, then open Sessions in Research.',
+          'Gunakan --live --prompts untuk memberi agen izin membaca riwayat run dan mengirim prompt baru. Pilih hook UserPromptSubmit atau record_prompt di MCP. Cek laporan terakhir di bawah, lalu buka Sessions di Research.')}</p>
+        {projects.filter(project => share.projects.includes(project.id)).map(project =>
+          <SettingsRow key={project.id} title={project.name} description={<>
+            <code>{project.id}</code><br />
+            <PromptReceipt report={share.promptReports?.[project.id]} at={share.lastSentAt} />
+          </>}>
+            <button type="button" className="v6-button" onClick={async () => {
+              try { await navigator.clipboard.writeText(project.id); setCopied(project.id); }
+              catch { setCopied(''); setError(t('Select the project ID and copy it manually.','Pilih ID proyek lalu salin secara manual.')); }
+            }}><Copy />{copied === project.id ? t('Copied','Disalin') : t('Copy project ID','Salin ID proyek')}</button>
+          </SettingsRow>)}
+      </details>}
       <div className="settings-group-content local-settings-actions">
         <button className="lab-button lab-button-primary" disabled={disabled} onClick={() => void update('review')}>
           {t('Review monitoring', 'Tinjau pemantauan')} ({ids.length})
@@ -181,22 +219,22 @@ export function ResearchMonitor({ accountId, spaces, projects, busy, refreshSpac
       <p>{t('Research shows project names, run types, status, progress, timing and computer connection.',
         'Research menampilkan nama proyek, jenis simulasi, status, progres, waktu dan koneksi komputer.')}</p>
       {selectedSpace !== 'personal' && <p>{t(
-        'For projects in this team, Research Memory retains new final statuses and failure categories after monitoring stops. Share numbers separately in Scientific Compare.',
-        'Untuk proyek tim ini, Research Memory menyimpan status akhir baru dan kategori kegagalan meski pemantauan dihentikan. Bagikan angka secara terpisah di Scientific Compare.',
+        'Team projects already share run summaries and verified results in Research Memory. Stopping monitoring also stops new summaries for the selected projects.',
+        'Proyek tim otomatis membagikan ringkasan run dan hasil terverifikasi di Research Memory. Menghentikan pemantauan juga menghentikan ringkasan baru untuk proyek yang dipilih.',
       )}</p>}
       <p>{review.shareTargets
         ? t('Runs show their target computer or scheduler. Cluster names and SSH details stay private.',
           'Simulasi menampilkan komputer atau penjadwal tujuan. Nama klaster dan detail SSH tetap privat.')
         : t('Compute targets stay private.', 'Tujuan komputasi tetap privat.')}</p>
-      {share?.sharePrompts && <p>{review.sharePrompts
-        ? <><strong>{t('Legacy project chat sharing is enabled.', 'Berbagi chat proyek lama masih aktif.')}</strong>{' '}
+      <p>{review.sharePrompts
+        ? <><strong>{t('New prompts from authorized agents are shared.', 'Prompt baru dari agen yang diizinkan dibagikan.')}</strong>{' '}
           {selectedSpace === 'personal'
             ? t('Only you can read them in Personal.', 'Hanya Anda yang bisa membacanya di Personal.')
             : t('Current and future members can read recent prompts. Leave out private details.',
               'Anggota sekarang dan mendatang bisa membaca prompt terbaru. Jangan tulis informasi privat.')}</>
         : share?.sharePrompts
           ? t('Research will remove shared prompts when it receives this update.', 'Research akan menghapus prompt bersama saat menerima pembaruan ini.')
-          : t('Prompts stay private.', 'Prompt tetap privat.')}</p>}
+          : t('Prompts stay private.', 'Prompt tetap privat.')}</p>
       <p>{t('Files, inputs, results and logs stay local.', 'File, input, hasil dan log tetap lokal.')}</p>
       {share && <p>{t('This replaces the previous selection in this workspace.', 'Pilihan ini mengganti pilihan sebelumnya di workspace ini.')}</p>}
       <div className="local-settings-actions">

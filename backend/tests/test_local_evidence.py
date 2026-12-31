@@ -156,8 +156,26 @@ class LiveEvidenceTests(unittest.TestCase):
         client = EvidenceClient('review', credential, executable=str(CLI))
         self.assertEqual(client.diagnostics('qe')['diagnostic'], 'OUT_OF_MEMORY')
         self.assertEqual(len(client.runs_list('project-A', require_live=True)['runs']), 2)
+        triage = client.runs_triage('project-A')
+        self.assertEqual(triage["counts"], {"PROJECT_RUN": {"pending": 1}, "CALCULATION": {"failed": 1}})
+        self.assertEqual(triage["failures"][0]["category"], "OUT_OF_MEMORY")
+        self.assertEqual(triage["recent"][0]["id"], "qe")
+        self.assertFalse(any(value in json.dumps(triage) for value in private))
+        with self.assertRaises(EvidenceError):
+            client.runs_triage('project-B')
         self.insert('MD_ANALYSIS', 'analysis')
         self.assertEqual(len(client.runs_list('project-A', require_live=True)['runs']), 3)
+        for i in range(23):
+            self.insert("MD_SIMULATION", f"md-{i}", updatedAt=f"2026-12-30T11:00:{i:02d}Z",
+                        status="FAILED", failureReason="Lost atoms at /private/location")
+        self.insert("MD_SIMULATION", "last", updatedAt="2026-12-30T11:00:22.002Z",
+                    status="FAILED", failureReason="Unphysical atom overlap")
+        triage = client.runs_triage('project-A')
+        self.assertEqual(len(triage['recent']), 20)
+        self.assertEqual(triage['recent'][0]['id'], 'last')
+        self.assertEqual(triage['counts']['MD_SIMULATION']['failed'], 24)
+        self.assertEqual({row['category']: row['count'] for row in triage['failures']},
+                         {'OUT_OF_MEMORY': 1, 'MD_INSTABILITY': 23, 'ATOM_OVERLAP': 1})
         with subprocess.Popen([str(CLI), 'mcp', '--stdio'], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE, text=True, env=env) as child:
             def request(method, params=None):
@@ -166,12 +184,18 @@ class LiveEvidenceTests(unittest.TestCase):
                 self.assertTrue(select.select([child.stdout], [], [], 8)[0])
                 data = child.stdout.readline()
                 self.assertFalse(any(value in data for value in private))
-                return json.loads(data)['result']
+                return json.loads(data).get('result')
 
             try:
                 request('initialize')
                 self.assertEqual({tool['name'] for tool in request('tools/list')['tools']},
-                                 {'projects_list', 'runs_list', 'diagnostics'})
+                                 {'projects_list', 'runs_list', 'runs_triage', 'diagnostics'})
+                prompts = request('prompts/list')['prompts']
+                self.assertEqual([template["name"] for template in prompts], ["triage_experiment"])
+                review = {"name": "triage_experiment", "arguments": {"project": "project-A"}}
+                result = request("prompts/get", review)
+                self.assertEqual(json.loads(result["messages"][0]["content"]["text"].splitlines()[-1]), triage)
+                self.assertIsNone(request("prompts/get", {**review, "arguments": {"project": "project-B"}}))
                 query = {'name': 'diagnostics', 'arguments': {'run': 'workflow'}}
                 self.assertEqual(request('tools/call', query)['structuredContent']['status'], 'pending')
                 self.store.update_item(self.owner, 'PROJECT_RUN', 'workflow', {'status': 'running'})
@@ -179,6 +203,7 @@ class LiveEvidenceTests(unittest.TestCase):
                 self.assertTrue(request('tools/call', {'name': 'access_grant'})['isError'])
                 self.assertTrue(cli('access', 'revoke', *live, *scope)['revoked'])
                 self.assertTrue(request('tools/call', query)['isError'])
+                self.assertIsNone(request('prompts/get', review))
             finally:
                 child.terminate()
         with self.assertRaises(EvidenceError):
@@ -188,3 +213,19 @@ class LiveEvidenceTests(unittest.TestCase):
         cli('access', 'grant', *live, *scope, '--credential', str(replacement))
         cli('projects', 'list', allowed=False)
         self.assertTrue(EvidenceClient('review', replacement, executable=str(CLI)).projects_list()['live'])
+
+    @unittest.skipUnless((ROOT / 'sdk/python/phynite_lab.py').is_file(), 'Source checkout with the Python SDK required')
+    def test_public_lookup_has_no_grant_and_uses_stdin(self):
+        from sdk.python.phynite_lab import lookup_public_literature, EvidenceError
+
+        with patch.dict(os.environ, {'PHYNITE_GRANT_FILE': 'private', 'PHYNITE_AGENT': 'agent',
+                                     'API_KEY': 'not-public'}), patch('subprocess.run') as run:
+            run.return_value = subprocess.CompletedProcess([], 0, b'{"kind":"search","papers":[]}')
+            self.assertEqual(lookup_public_literature("silicon", year_from=2010)["papers"], [])
+            self.assertEqual(run.call_args.args[0], ['phynite-lab', 'literature', '--public'])
+            self.assertEqual(set(run.call_args.kwargs['env']) - {'HOME', 'PATH'}, set())
+            self.assertEqual(json.loads(run.call_args.kwargs['input']),
+                             {"query": "silicon", "yearFrom": 2010, "graph": False, "excerpts": False})
+            run.return_value = subprocess.CompletedProcess([], 1, b'')
+            with self.assertRaises(EvidenceError):
+                lookup_public_literature("bad query")
