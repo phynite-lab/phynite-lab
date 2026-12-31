@@ -115,11 +115,11 @@ function ProjectNoteEditor({ owner, projectId, noteId, visible, selector, onNote
       release = editor.release; if (!live) { release(); return; }
       const key = `${owner}:${projectId}:${noteId}:${editor.id}`;
       let recovery: NoteRecovery | undefined;
-      try { recovery = new NoteRecovery(indexedDB); } catch { setError(t('Browser recovery is unavailable. Keep this editor open and export a copy.', 'Recovery browser belum tersedia. Biarkan editor terbuka dan ekspor salinan.')); }
+      try { recovery = new NoteRecovery(indexedDB); } catch { /* Core autosave remains available. */ }
       const [savedResult, draftsResult, browserResult] = await Promise.allSettled([notesRequest<NoteDetail>(projectId, noteId), notesRequest<{ drafts: Array<NoteDraft & { id: string }> }>(projectId, `${noteId}/drafts`), recovery?.get(key)]);
       if (!live) return;
       const browser = browserResult.status === 'fulfilled' ? browserResult.value : undefined;
-      if (browserResult.status === 'rejected') setError(browserResult.reason.message);
+      if (!recovery || browserResult.status === 'rejected') setStatus(value => ({ ...value, browserError: 'Unavailable' }));
       const saved = savedResult.status === 'fulfilled' ? savedResult.value : canRecoverOffline(savedResult.reason) ? browser?.checkpoint : undefined;
       if (!saved) throw savedResult.status === 'rejected' ? savedResult.reason : new Error('Open this note online once to enable browser recovery.');
       if (savedResult.status === 'rejected') { setOnline(false); setError('Core is unavailable. Your recovered browser draft can be edited and exported.'); }
@@ -223,7 +223,7 @@ function ProjectNoteEditor({ owner, projectId, noteId, visible, selector, onNote
   }, [projectId, noteId, visible, detail, commentCount]);
   const pending = dirty || busy;
   if (!detail || !draft) return <div className="note-empty">{error || t('Opening note…', 'Membuka catatan…')}</div>;
-  const issue = error || status.coreError || status.browserError;
+  const issue = error || status.coreError;
   const state = invalid || (issue ? t('Review needed', 'Perlu ditinjau') : conflict ? t('Conflict', 'Konflik')
     : pending ? !online && status.browserSequence >= draft.sequence ? t('Draft saved', 'Draf tersimpan') : t('Saving…', 'Menyimpan…')
       : t('Saved', 'Tersimpan'));
@@ -239,7 +239,8 @@ function ProjectNoteEditor({ owner, projectId, noteId, visible, selector, onNote
   }));
   for (const c of history.comments ?? []) events.push({ id:c.id, time:c.createdAt, label:'', body:c.text,
     action: { label:'v' + c.revision, run:() => revision(c.parentRevision) } });
-  events.sort((a,b) => a.time.localeCompare(b.time));
+  // Compare UTC timestamps without the suffix so legacy whole seconds sort before fractions.
+  events.sort((a,b) => a.time.replace(/Z$/, '').localeCompare(b.time.replace(/Z$/, '')));
   async function addComment(text:string) {
     const saved = await save();
     if (!saved || current.current?.text !== saved.revision.text) return false;
@@ -291,7 +292,11 @@ function ProjectNoteEditor({ owner, projectId, noteId, visible, selector, onNote
     </div>
     {notice && <div className="note-error" role="alert"><p>{notice}</p>
       <button type="button" onClick={() => setNotice('')}>{t('Dismiss', 'Tutup')}</button></div>}
-    {(error || status.browserError || status.coreError) && <div className="note-error" role="alert"><p>{error || status.browserError || status.coreError}</p><button type="button" onClick={() => void notesRequest<NoteDetail>(projectId, noteId).then(data => setCompare(data.revision)).catch(failure => setError(failure.message))}>{t('Compare latest', 'Bandingkan revisi terbaru')}</button><button type="button" disabled={busy} onClick={() => void saveCopy()}>{t('Save copy', 'Simpan salinan')}</button><button type="button" onClick={() => { setError(''); saver.current?.update(current.current!); void save(); }}>{t('Retry save', 'Coba simpan draft lagi')}</button></div>}
+    {status.browserError && <div className="note-error" role="alert"><p>{t(
+      'Browser recovery is unavailable. Keep the editor open until the app saves your changes.',
+      'Pemulihan di browser tidak tersedia. Biarkan editor terbuka sampai aplikasi menyimpan perubahan.'
+    )}</p></div>}
+    {issue && <div className="note-error" role="alert"><p>{issue}</p><button type="button" onClick={() => void notesRequest<NoteDetail>(projectId, noteId).then(data => setCompare(data.revision)).catch(failure => setError(failure.message))}>{t('Compare latest', 'Bandingkan revisi terbaru')}</button><button type="button" disabled={busy} onClick={() => void saveCopy()}>{t('Save copy', 'Simpan salinan')}</button><button type="button" onClick={() => { setError(''); saver.current?.update(current.current!); void save(); }}>{t('Retry save', 'Coba simpan draft lagi')}</button></div>}
     {compare && <section className="note-comparison"><h3>{t('Compare with saved revision', 'Bandingkan dengan revisi tersimpan')} v{compare.revision}</h3><pre>{compare.text}</pre><p>{t('Opening this revision keeps the previous editor draft in browser recovery and app history.', 'Membuka revisi ini tetap menyimpan draft editor sebelumnya di recovery browser dan riwayat aplikasi.')}</p><button type="button" onClick={() => { const copy = current.current; if (!copy) return; void notesRequest<NoteDetail>(projectId, '', { requestId: crypto.randomUUID(), name: copy.name.slice(0, 180) + ' recovered draft', text: copy.text }).then(saved => { callbacks.current.onNote(saved.note); return notesRequest<NoteDetail>(projectId, noteId); }).then(data => { install(data, true); setCompare(undefined); setError(''); }).catch(failure => setError(failure.message)); }}>{t('Keep draft as copy and open latest', 'Simpan draft sebagai salinan dan buka terbaru')}</button><button type="button" onClick={() => setCompare(undefined)}>{t('Close comparison', 'Tutup perbandingan')}</button></section>}
 
     <div className="note-writing">

@@ -20,7 +20,7 @@ $$
 
 The editor saves an independent browser draft after 500 ms idle and an app draft after one second. During continuous typing, the respective deadlines are two and five seconds. After 1.25 seconds of inactivity, the local core saves changed text and title as an immutable revision with a parent and checksum. A delayed acknowledgement preserves any typing since that save. The Activity list opens specific revisions for comparison. A comment attaches to the revision being discussed. Send it explicitly using the arrow or Cmd/Ctrl-Enter.
 
-A concurrent edit stops an automatic overwrite. Compare the latest revision, save a copy, or keep the draft as a separate note before opening the newest text. If storage fails, keep the tab open and export a copy. Browser recovery is scoped to the owner, project, note and editor. It requires the local UI to remain available.
+A concurrent edit stops an automatic overwrite. Compare the latest revision, save a copy, or keep the draft as a separate note before opening the newest text. If the browser blocks recovery storage, the local app still saves revisions. Keep the editor open until Saved appears. If both storage paths fail, keep the tab open and export a copy. Browser recovery is scoped to the owner, project, note and editor. It requires the local UI to remain available.
 
 Previous proposals remain accessible through the options menu. Review the exact text before accepting a change. Accepting records a revision with the proposal provenance. An edit that advances the head makes an older proposal stale. This cannot launch a calculation.
 

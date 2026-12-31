@@ -94,6 +94,18 @@ class ProjectNotesTests(unittest.TestCase):
         exported = self.app.archives.export(self.project)
         self.assertTrue(exported)
 
+    def test_activity_keeps_rapid_comments_between_their_revisions(self):
+        first = self.create()
+        path = f"/__local/notes/{self.project}/{first['note']['id']}"
+        for index in range(6):
+            self.call('POST', path + '/comments', {'requestId': f'reply_{index}', 'text': str(index),
+                      'revision': first['note']['head']})
+        last = self.save(first, 'new version')
+        comments = self.call('GET', path + '/history')['comments']
+        self.assertEqual([item['text'] for item in comments], list('012345'))
+        self.assertLess(first['revision']['createdAt'], comments[0]['createdAt'])
+        self.assertLess(comments[-1]['createdAt'], last['revision']['createdAt'])
+
     def test_comment_bound_to_revision_idempotent_archived_and_private(self):
         initial = self.create()
         key = initial['note']['id']

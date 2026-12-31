@@ -122,10 +122,24 @@ async function testNotes(id) {
   await expect(article).not.toContainText('Second editor');
   const { notes } = await local('/api/notes/' + id);
   assert.equal(notes[0].revision,3);
+  // A blocked browser cache must not block core autosave.
+  await page.evaluate(() => {
+    const open = IDBFactory.prototype.open;
+    IDBFactory.prototype.open = function (name, ...args) {
+      if (name === 'phynite-project-notes') throw new DOMException('Storage disabled', 'SecurityError');
+      return open.call(this,name,...args);
+    };
+  });
   await button('New note').click();
   await titleField.fill('Mesh validation');
-  await source.fill('$$\n\\sum_i w_i = 1\n$$');
+  const formula = '$$\n\\sum_i w_i = 1\n$$';
+  await source.fill(formula);
+  await expect.poll(async () => (await local('/api/notes/' + id)).notes.find(n => n.name === 'Mesh validation')?.revision).toBe(2);
   await expect(article.locator('.note-status')).toHaveText('Saved');
+  await expect(article.getByRole('alert')).toContainText('Browser recovery');
+  await page.reload();
+  await expect(article).toContainText('Mesh validation');
+  await expect(article.locator('.katex')).toHaveCount(1);
   await page.goto(url + '&note=' + notes[0].id);
   await expect(article).toContainText('First editor');
 }

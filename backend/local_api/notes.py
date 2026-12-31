@@ -6,12 +6,18 @@ import json
 import os
 import re
 import secrets
+from datetime import datetime, timezone
 from typing import Any
 
 from .domain.phynite_core import ApiError, owner_partition, public_item, require_project, storage_owner, utc_now
 
 MAX_NOTE_BYTES = 1024 * 1024
 NOTE_KINDS = {'PROJECT_NOTE', 'NOTE_REVISION', 'NOTE_DRAFT', 'NOTE_PROPOSAL', 'NOTE_COMMENT'}
+
+
+def activity_time() -> str:
+    # Multiple revisions and replies can land in the same second.
+    return datetime.now(timezone.utc).isoformat(timespec='microseconds').replace('+00:00', 'Z')
 
 
 def invalid(message: str, code: str = 'NOTE_INVALID', status: int = 400):
@@ -94,7 +100,7 @@ class ProjectNotes:
                     invalid('This request identity was already used for another note.', 'NOTE_IDEMPOTENCY', 409)
                 return self.get(owner, project, key)
             revision = 'nrev_' + secrets.token_hex(16)
-            now = utc_now()
+            now = activity_time()
             self.put(owner, project, 'NOTE_REVISION', revision, {**blob, 'noteId': key, 'name': name.strip(), 'parentRevision': None, 'revision': 1, 'author': {'kind': 'user', 'id': owner}, 'createdAt': now})
             self.put(owner, project, 'PROJECT_NOTE', key, {'name': name.strip(), 'head': revision, 'initialRevision': revision, 'revision': 1, 'sha256': blob['sha256'], 'createdAt': now, 'updatedAt': now})
         return self.get(owner, project, key)
@@ -148,7 +154,7 @@ class ProjectNotes:
             name = payload.get('name', note['name'])
             if not isinstance(name, str) or not name.strip() or len(name) > 200:
                 invalid('Give this note a title of 1–200 characters.')
-            now = utc_now()
+            now = activity_time()
             self.put(owner, project, 'NOTE_REVISION', revision_id, {**blob, 'noteId': key, 'name': name.strip(), 'parentRevision': note['head'], 'revision': note['revision'] + 1, 'author': {'kind': 'user', 'id': owner}, 'provenance': provenance, 'requestId': request, 'createdAt': now})
             self.s.update_item(owner, 'PROJECT_NOTE', key, {'head': revision_id, 'revision': note['revision'] + 1, 'sha256': blob['sha256'], 'name': name.strip(), 'updatedAt': now})
         return self.get(owner, project, key)
@@ -174,7 +180,7 @@ class ProjectNotes:
                 return {'comment': self.read(existing)}
             comment = self.put(owner, project, 'NOTE_COMMENT', comment_id, {
                 **self.store(owner, project, text), 'noteId': key, 'parentRevision': revision['id'],
-                'revision': revision['revision'], 'createdAt': utc_now(),
+                'revision': revision['revision'], 'createdAt': activity_time(),
             })
         return {'comment': self.read(comment)}
 
@@ -307,7 +313,7 @@ class ProjectNotes:
             if operation == 'history' and method == 'GET':
                 comments = [self.read(r) for r in self.s.list_owner_items(owner, 'NOTE_COMMENT')
                             if r.get('projectId') == project and r.get('noteId') == key]
-                return {'comments': sorted(comments, key=lambda r: r['createdAt']), 'revisions': sorted([public_item(r) for r in self.s.list_owner_items(owner, 'NOTE_REVISION') if r.get('projectId') == project and r.get('noteId') == key], key=lambda r: r['revision'], reverse=True)}
+                return {'comments': sorted(comments, key=lambda r: r['createdAt'].removesuffix('Z')), 'revisions': sorted([public_item(r) for r in self.s.list_owner_items(owner, 'NOTE_REVISION') if r.get('projectId') == project and r.get('noteId') == key], key=lambda r: r['revision'], reverse=True)}
             if operation == 'proposals' and method == 'GET':
                 return {'proposals': [public_item(r) for r in self.s.list_owner_items(owner, 'NOTE_PROPOSAL') if r.get('projectId') == project and r.get('noteId') == key]}
             if operation == 'attach' and method == 'POST': return self.attach(owner, project, key, payload)
