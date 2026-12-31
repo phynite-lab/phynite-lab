@@ -1,6 +1,6 @@
 # Workspace controls
 
-These directions cover version 0.1.39. Check `phynite-lab --version`
+These directions cover version 0.1.40. Check `phynite-lab --version`
 if your installed menus differ.
 
 | Profile | Command | Default port | Data directory |
@@ -124,7 +124,8 @@ move to the left screen edge to peek or press `[` to toggle.
 Canvas and the scientific editors share a single tabbed work area. Closing a
 tab keeps the underlying resource. With Canvas focused, press **N** to add a
 node, drag between compatible ports, then double-click a node to review its
-inputs. Press **Shift+R** to review a run or **?** for Canvas shortcuts. Text
+inputs. Drop a connector on empty space to choose a compatible node or install
+the required tool. Press **Shift+R** to review a run or **?** for Canvas shortcuts. Text
 fields and scientific editors keep their own controls.
 
 In **Research context → Runs**, expand a run to check its evidence. Enter a
@@ -133,18 +134,19 @@ The CSV and JSON exports contain the filtered run metadata. Keep the original
 artifacts separately. For imported tools, use **Canvas tools → Export tool set**
 to [transfer the exact definitions](tools-sdk.md#reproduce-a-canvas-tool-set-on-another-computer).
 
-The project **Labbook** tab opens Notes for longer documents, drafts and
-revisions. The workspace sidebar's **Labbook** opens a separate
+The project **Labbook** tab opens [Notes](project-notes.md) for longer documents,
+drafts and revisions. Use Markdown and LaTeX, review changes in Activity
+and wait for **Saved** before leaving. The workspace sidebar's **Labbook** opens a separate
 local board. Use **+** in **Open**, **In progress** or **Resolved** to record
-a question, issue, decision or observation. Linking an entry to a project keeps
+a question, issue, decision, observation or note. Linking an entry to a project keeps
 it on this board. Research monitoring does not publish the board.
 Use [Literature](local-evidence.md#public-literature) on the board to look up
 a public paper, screen related studies and save an editable reading list.
 
 ## Studies and Scientific Compare
 
-For the subsequent source preview see [study plans and publication evidence](study-plans.md).
-It adds approved queues, paper replication and paginated team history on a compatible Research service.
+See [study plans and publication evidence](study-plans.md) to approve a queue,
+replicate a paper or review the evidence for a result.
 
 Open **Studies** in a project with QE or MD. In **QE study**, connect a
 crystal to SCF and record your question, axis and values. In **MD study**,
@@ -272,8 +274,9 @@ newer than the current authorization, so ambiguous timestamps are excluded.
 
 **Research Memory** shows queued, delivered and rejected counts on the
 source device. A delivery is confirmed only after the server acknowledges
-that record. The original 0.1.39 service holds up to 128 records per team project, including comparisons.
-At capacity, new records are rejected and existing evidence is retained.
+that record. Browse team history in pages of 64. Older readers see up to 128
+compatible records. Search the current page by claim, citation, measurement,
+unit or study status. Private files and full PDF excerpts stay on this computer.
 Keep independent archives of important results.
 
 ## Optional external agents

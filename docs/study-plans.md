@@ -1,6 +1,6 @@
 # Study plans and publication evidence
 
-This source preview extends the local Studies and Labbook features in 0.1.39. It needs a desktop core and UI from the same revision. Execution stays on the desktop or an explicitly chosen cluster. Research members can follow eligible team results on the web.
+Phynite Lab 0.1.40 extends Studies and Labbook with approved experiment queues and evidence from publications. It needs a desktop core and UI from the same revision. Execution stays on the desktop or an explicitly chosen cluster. Research members can follow eligible team results on the web.
 
 ## Go from a paper to a study
 
