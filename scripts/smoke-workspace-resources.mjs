@@ -23,7 +23,11 @@ const usage = () => {
   const count = mode === 'empty' ? 0 : 1;
   return {
     measuredAt: '2026-10-25T03:00:00Z', recentRuns: count ? [run] : [],
-    compute: {
+    compute: mode === 'partial' ? {
+      wallSeconds: 300, allocatedCpuSeconds: 0, last30DaysSeconds: 300, personalSeconds: 300,
+      measuredRuns: 1, unmeasuredRuns: 1, unmeasuredCpuRuns: 2,
+      reportedSolverSeconds: 0, reportedSolverRuns: 0, totalRuns: 2, completedRuns: 2, activeRuns: 0,
+    } : {
       wallSeconds: 300 * count, allocatedCpuSeconds: 1200 * count, last30DaysSeconds: 300 * count,
       personalSeconds: 300 * count, measuredRuns: count, unmeasuredRuns: 0, unmeasuredCpuRuns: 0,
       reportedSolverSeconds: 260 * count, reportedSolverRuns: count, totalRuns: count, completedRuns: count, activeRuns: 0,
@@ -93,6 +97,19 @@ try {
   await open('/workspace');
   await page.getByText('Skip tour').click();
   await page.locator('.p6-empty').waitFor();
+  await resizer.hover();
+  const initialWidth = Number(await resizer.getAttribute('aria-valuenow'));
+  const handle = await resizer.boundingBox();
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width / 2 + 36, handle.y + handle.height / 2, { steps: 6 });
+  await page.mouse.up();
+  const resized = Number(await resizer.getAttribute('aria-valuenow'));
+  assert.ok(resized > initialWidth + 30 && resized < initialWidth + 42);
+  await page.reload();
+  await page.locator('.p6-empty').waitFor();
+  assert.equal(Number(await resizer.getAttribute('aria-valuenow')), resized);
+  await resizer.press('ArrowLeft');
+  assert.equal(Number(await resizer.getAttribute('aria-valuenow')), resized - 8);
   await resizer.click();
   await checkOpener();
   await opener.hover();
@@ -113,6 +130,20 @@ try {
     await open('/workspace?view=' + view);
     await checkOpener();
   }
+  mode = 'populated';
+  await open('/workspace?view=runs');
+  await page.getByRole('button', { name: /Open run Silicon convergence/ }).click();
+  await page.getByText('Run activity', { exact: true }).waitFor();
+  await checkOpener();
+  assert.ok((await page.locator('.ra-back').boundingBox()).x >= 46, 'Run breadcrumb must clear the opener');
+  await screenshot('run-detail');
+  await page.setViewportSize({ width: 390, height: 780 });
+  await noOverflow();
+  await page.getByRole('button', { name: 'Open navigation', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 1150, height: 724 });
+  await checkOpener();
+  mode = 'empty';
   await open('/projects/fixture');
   await page.locator('.canvas-project').waitFor();
   await checkOpener();
@@ -140,6 +171,22 @@ try {
   assert.ok((await page.locator('.receipt-table thead th:last-child').boundingBox()).width > 90);
   await screenshot('usage-mobile');
   await page.setViewportSize({ width: 1150, height: 724 });
+  mode = 'partial';
+  await refresh();
+  await page.getByText(/Some timing or CPU records are missing/).waitFor();
+  const totals = page.locator('.resource-totals dd');
+  assert.deepEqual(await totals.allTextContents(), ['≥ 5 min', '—', '—', '0']);
+  fail = true;
+  await refresh();
+  await page.getByText(/Refresh failed/).waitFor();
+  assert.deepEqual(await totals.allTextContents(), ['≥ 5 min', '—', '—', '0']);
+  await open('/account/usage');
+  await page.getByText('Fixture offline').waitFor();
+  assert.equal(await totals.count(), 0);
+  fail = false;
+  await page.getByRole('button', { name: 'Retry', exact: true }).click();
+  await page.getByText(/Some timing or CPU records are missing/).waitFor();
+  assert.equal(scans, before);
   await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
   await page.addInitScript(() => localStorage.setItem('phynite-calculation-theme', 'dark'));
   mode = 'empty';
