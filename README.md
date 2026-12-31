@@ -211,11 +211,11 @@ canvas remains available when the creator is offline. Cursors and presence
 are temporary. Node labels, parameters, inputs, files and raw results stay on the
 originating computer. Team projects require the Research canvas service.
 
-### Workspace in the source preview
+### Workspace in 0.1.39
 
 Open **Settings → Account** to manage your profile and connection. Choose
 **Edit** beside **Research details** to change the name shown on this computer.
-Your Google name is the initial value. See the [release notes](docs/releases/0.1.38.md).
+Your Google name is the initial value. See the [release notes](docs/releases/0.1.39.md).
 
 Open a project on Canvas, inspect saved structures in **Materials**, check
 runtime readiness in **Tools** and follow jobs in **Runs** and **Compute**.
@@ -224,14 +224,14 @@ and set custom colors in **Projects**. Preferences stay in this browser.
 **Settings → Compute → Remote hosts** can import [SSH aliases](docs/hpc-clusters.md).
 Only an explicit connection test contacts the remote host.
 
-The source preview adds **Studies → Scientific Compare** for QE and MD,
+Version 0.1.39 adds **Studies → Scientific Compare** for QE and MD,
 local verification of transferred study archives, [read-only CLI, Python and MCP
 access to live run history and exported comparisons](docs/local-evidence.md)
 and [configurable Canvas tools for measurements and conversions](docs/tools-sdk.md).
 Import a manifest from **Tools → Installed → ⋯**. The optional
 [BoltzTraP2 companion](docs/transport-runtime.md) passed native checks on
 Apple Silicon, Intel Macs, Linux x64 and Linux ARM64. Installation requires
-a preview build with the matching verified wheel. Intel verification covers
+a build with the matching verified wheel. Intel verification covers
 the companion in a source checkout. The npm platform list remains unchanged.
 
 The workspace **Labbook** is a local board. The **Labbook** tab inside a

@@ -1,6 +1,6 @@
 # Workspace controls
 
-These directions cover the source preview after 0.1.38. Check `phynite-lab --version`
+These directions cover version 0.1.39. Check `phynite-lab --version`
 if your installed menus differ.
 
 | Profile | Command | Default port | Data directory |
