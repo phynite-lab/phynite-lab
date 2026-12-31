@@ -128,7 +128,7 @@
 .v6-destinations a[aria-current=page] { font-weight:500; color:var(--v6-ink); background:var(--v6-hover); }
 .v6-destinations a[aria-current=page] svg { color:inherit; }
 .v6-help { display:flex; align-items:center; margin-top:auto; gap:2px; }
-.v6-help a { flex:1; }
+.v6-help > :first-child { flex:1; min-width:0; }
 .research-v6[data-project-header=true] .v6-destinations { flex:0 1 auto; margin-top:auto; }
 .v6-quick-search { max-height:34%; overflow:auto; padding:0 10px 8px; }
 .v6-quick-search > :is(a,button) { width:100%; }

@@ -206,20 +206,33 @@ async function verifyTour(page) {
   }
   await page.setViewportSize(initial);
   await tour.getByRole('button', { name: 'Continue without agents', exact: true }).click();
-  const steps = ['Start with a project', 'Check your structure', 'Choose your tools', 'Connect nodes on Canvas', 'Keep a Labbook'];
+  const steps = ['Choose a workspace', 'Choose your tools', 'Connect your first nodes', 'Trace a decision', 'Control what leaves this device'];
   for (const [index, name] of steps.entries()) {
     const step = page.getByRole('dialog', { name, exact: true });
     await expect(step.getByRole('heading')).toBeFocused();
+    await expect(step.locator('.pl-spot')).toBeVisible();
     await step.getByRole('button', { name: index === steps.length - 1 ? 'Finish' : 'Next', exact: true }).click();
   }
-  await expect(page.locator('.v6-tour')).toBeHidden();
+  await expect(page.locator('.v6-tour, .pl-tour')).toBeHidden();
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('button', { name: 'New project', exact: true })).toBeEnabled();
-  await expect(page.locator('.v6-tour')).toBeHidden();
+  await expect(page.locator('.v6-tour, .pl-tour')).toBeHidden();
   await page.getByRole('button', { name: 'Replay product tour' }).click();
-  await expect(tour).toBeVisible();
+  const replay = page.locator('.pl-tour');
+  await expect(replay).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(replay.getByRole('heading')).toHaveText(steps[1]);
   await page.keyboard.press('Escape');
-  await expect(tour).toBeHidden();
+  await replay.getByRole('button', { name: 'Later', exact:true }).click();
+  await expect(replay).toBeHidden();
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'Replay product tour' }).click();
+  await expect(replay.getByRole('heading')).toHaveText(steps[1]);
+  await page.keyboard.press('ArrowLeft');
+  await expect(replay.getByRole('heading')).toHaveText(steps[0]);
+  await page.keyboard.press('Escape');
+  await replay.getByRole('button', { name: 'Skip tour' }).click();
+  await expect(replay).toBeHidden();
 }
 
 async function verifyExternalSkills(page, origin) {

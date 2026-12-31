@@ -121,7 +121,7 @@ export function ResearchDestinations({ project, replay, compact = false }: { pro
   if (compact && !primary.some(([id]) => id === view)) return null;
   const links = (compact ? primary : destinations).filter(([id]) => !project || id === 'modules').map(([id, label, Icon]) => {
     const href = id === 'projects' ? '/workspace' : '/workspace?view=' + id;
-    return <Link key={id} href={href} aria-current={!project && view === id ? 'page' : undefined} onClick={event => {
+    return <Link key={id} href={href} data-tour={id} aria-current={!project && view === id ? 'page' : undefined} onClick={event => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault(); shell.navigate('home', href);
     }}>{!compact && <Icon size={14} />}{label}</Link>;
@@ -131,11 +131,11 @@ export function ResearchDestinations({ project, replay, compact = false }: { pro
   return <nav className="v6-destinations" aria-label={t('Workspace features', 'Fitur workspace')}>
     {project && <button onClick={() => command('phynite:open-project-runs')}><Activity size={14}/>{t('Runs','Eksekusi')}</button>}
     {links}
-    {project ? <button onClick={() => command('phynite:open-canvas-shortcuts')}><Keyboard size={14}/>{t('Keyboard shortcuts','Pintasan keyboard')}</button> :
     <div className="v6-help">
-      <a href="/guide" target="_blank" rel="noopener noreferrer"><CircleHelp size={14}/>{t('Help & guides','Bantuan & panduan')}</a>
-      <button title={t('Replay product tour','Ulangi tur aplikasi')} aria-label={t('Replay product tour','Ulangi tur aplikasi')} onClick={replay}><GraduationCap size={14}/></button>
-    </div>}
+      {project ? <button onClick={() => command('phynite:open-canvas-shortcuts')}><Keyboard size={14}/>{t('Keyboard shortcuts','Pintasan keyboard')}</button> :
+        <a href="/guide" target="_blank" rel="noopener noreferrer"><CircleHelp size={14}/>{t('Help & guides','Bantuan & panduan')}</a>}
+      <button title={t('Replay product tour','Ulangi tur aplikasi')} aria-label={t('Replay product tour','Ulangi tur aplikasi')} onClick={project ? () => command('phynite:open-canvas-tour') : replay}><GraduationCap size={14}/></button>
+    </div>
   </nav>;
 }
 

@@ -171,7 +171,10 @@ export function WorkspaceHome({ projects, owner, categories, onCategory, canCrea
   const newCategory = t('New category', 'Kategori baru');
   const editCategory = t('Edit category', 'Edit kategori');
   const selectFilter = (id: string) => { setFilterId(id); clear(); };
-  const newButton = <button type="button" className="v6-button" disabled={!canCreate} onClick={create}><Plus size={14} />{t('New project', 'Project baru')}</button>;
+  const newButton = <button type="button" data-tour="create" className="v6-button" disabled={!canCreate} onClick={create}
+    aria-label={t('New project', 'Project baru')} title={t('New project', 'Project baru')}>
+    <Plus size={14} /><span>{t('New project', 'Project baru')}</span>
+  </button>;
   const copy = async (entries: WorkspaceProjectEntry[]) => {
     try {
       await navigator.clipboard.writeText(entries.map(row => new URL(row.href, window.location.href).href).join('\n'));
@@ -205,11 +208,9 @@ export function WorkspaceHome({ projects, owner, categories, onCategory, canCrea
       <div className="p6-spacer" />
       {empty && !team && trashCount > 0 && <button className="p6-icon" aria-label={t('Trash', 'Sampah')} onClick={onTrash}><Trash2 size={14} /></button>}
       {!empty && <>
-        {newButton}
         <div className="p6-phone-controls" data-filter={filter?.id ?? 'all'}>
           <ProjectMenu title={t('Filter and sort', 'Filter dan urutkan')} text
             trigger={<>{t('Filter and sort', 'Filter dan urutkan')}<SlidersHorizontal size={14} /></>}>
-            <button role="menuitem" disabled={!canCreate} onClick={create}><Plus />{t('New project', 'Project baru')}</button>
             <button role="menuitem" onClick={toggleSearch}><Search />{t('Search projects', 'Cari project')}</button>
             <hr /><span>{t('Categories', 'Kategori')}</span>
             {filters.map(({ id, name }) =>
@@ -221,6 +222,7 @@ export function WorkspaceHome({ projects, owner, categories, onCategory, canCrea
             <hr />{options}
           </ProjectMenu>
         </div>
+        {newButton}
       </>}
     </header>
     {teamProjects.board}

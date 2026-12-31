@@ -200,10 +200,13 @@ To share run metadata, open **Account → Live monitoring**, select projects
 and a destination, then review and confirm. After signing out, review the
 selection again to resume reporting. Cloud compute is unavailable in Research.
 
-The legacy **Share new prompts** setting lets you review previous project
-chat permissions. Clear it and confirm the updated selection to remove
-shared prompts when Research acknowledges the update. External CLI prompts
-are never collected by Phynite Lab.
+**Share new prompts** enables recording for the projects you review.
+After confirmation, expand **Connect a prompt source** and copy the project ID.
+Give one trusted external agent a [prompt grant](local-evidence.md#record-new-prompts)
+and connect its submission hook or MCP tool. Signing in and installing a guide
+alone do not record anything. Members can read new submissions in the project's
+Sessions view. Disable sharing and confirm to clear shared prompts when Research
+acknowledges the update. Previously read messages cannot be recalled.
 
 In profiles that support Cloud Sync, enable it per project after reviewing the
 upload scope and size. **Compute → Phynite Cloud** in the workspace requires

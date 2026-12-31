@@ -1,0 +1,62 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: brand
+ * FigCraft First tour · inherited Research colors and typography */
+dialog.pl-tour {
+  --tip-paper:var(--lb-pop,var(--v6-pop)); --tip-text:var(--lb-ink,var(--v6-ink));
+  --tip-hover:var(--lb-hover,var(--v6-hover)); --tip-soft:var(--lb-panel,var(--v6-panel));
+  --tip-muted:var(--lb-muted,var(--v6-muted)); --tip-mid:var(--lb-mid,var(--v6-mid));
+  --tip-accent:var(--lb-focus,var(--v6-focus)); --tip-shade:rgb(8 8 13 / 51%);
+  position:fixed; inset:0; width:100%; height:100dvh; max-width:none; max-height:none;
+  margin:0; padding:0; border:0; background:transparent; overflow:hidden; color:var(--tip-text);
+  font:400 12px/1.5 var(--lb-font,var(--font-ui,system-ui)); text-align:left;
+}
+.pl-tour::backdrop { background:transparent }
+.pl-tour[data-dim=true] { background:var(--tip-shade) }
+dialog.pl-tour .pl-spot {
+  position:absolute; border:0; background:transparent; padding:0; margin:0; border-radius:8px; cursor:pointer;
+  box-shadow:0 0 0 1.5px var(--tip-accent),0 0 0 160vmax var(--tip-shade);
+}
+.pl-tour .pl-spot:focus-visible { outline:2px solid var(--tip-accent); outline-offset:2px }
+.pl-cue {
+  position:absolute; pointer-events:none; width:10px; height:10px; border-radius:1.5px;
+  translate:-50% -50%; rotate:45deg; background:var(--tip-paper);
+}
+.pl-note {
+  position:absolute; display:flex; flex-direction:column; gap:8px; width:min(374px,calc(100% - 24px)); box-sizing:border-box;
+  border-radius:12px; padding:16px; background:var(--tip-paper); box-shadow:0 0 0 1px rgb(127 127 139 / 16%),0 8px 30px #08080d1a;
+  overflow:auto; overscroll-behavior:contain;
+}
+.pl-note>* { flex:none }
+.pl-note .pl-progress,.pl-note footer,.pl-progress span:last-child { display:flex; align-items:center; gap:8px }
+.pl-note .pl-progress { margin-bottom:4px; justify-content:space-between; color:var(--tip-muted); font-size:11.5px }
+.pl-progress span:last-child { gap:4px }
+.pl-progress i { background:var(--tip-hover); width:15px; height:3px; border-radius:3px }
+.pl-progress i[data-lit=true] { background:var(--tip-accent) }
+.pl-note h2 { color:inherit; font:550 16px/22px var(--lb-font,var(--font-ui,system-ui)); letter-spacing:-.02em; margin:0; outline:0 }
+.pl-note p { color:var(--tip-mid); font:400 12.5px/19px var(--lb-font,var(--font-ui,system-ui)); margin:0; min-height:57px; overflow-wrap:anywhere }
+.pl-note footer { flex-wrap:wrap; gap:4px; padding-top:14px }
+.pl-note footer span { flex:1 }
+.pl-tour .pl-note button {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px; cursor:pointer; border:0;
+  border-radius:99px; background:var(--tip-soft); padding:3px 12px; color:var(--tip-mid); min-height:24px;
+  font:500 11.5px/18px var(--lb-font,var(--font-ui,system-ui));
+}
+.pl-tour .pl-note .pl-pause { background:transparent; padding:4px; width:28px; min-height:28px }
+.pl-tour .pl-note button:last-child { background:var(--tip-hover); color:var(--tip-text) }
+.pl-tour .pl-note button:hover { background:color-mix(in srgb,var(--tip-hover),var(--tip-text) 8%) }
+.pl-tour .pl-note button:focus-visible { outline:2px solid var(--tip-accent); outline-offset:2px }
+@media (max-width:480px),(pointer:coarse) {
+  .pl-tour .pl-note button { padding:6px 8px; min-height:44px }
+  .pl-tour .pl-note .pl-pause { width:36px; min-height:44px }
+  .pl-progress i { width:11px }
+}
+@media (max-height:490px) {
+  .pl-note { padding:12px; gap:4px }
+  .pl-note footer { padding-top:4px }
+  .pl-note p { min-height:0 }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .pl-tour .pl-note { animation:pl-note-in 160ms cubic-bezier(.22,1,.36,1) }
+  .pl-spot { transition:left 180ms ease-out,top 180ms ease-out,width 180ms ease-out,height 180ms ease-out }
+  .pl-tour .pl-note button { transition:background-color 120ms }
+  @keyframes pl-note-in { from { opacity:0; translate:0 4px } }
+}

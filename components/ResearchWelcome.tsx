@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Database, FlaskConical, Folder, NotebookText, Workflow } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { GuidedTour, type useGuidedTour } from './GuidedTour';
 import { useLocale } from '@/app/locale-provider';
 import { DeviceConnection } from '@/app/local/cloud-connection';
 import type { PhyniteSession } from '@/app/auth-client';
@@ -19,65 +19,50 @@ export function ResearchWelcome({ cloud }: { cloud: NonNullable<PhyniteSession['
   </main>;
 }
 
-const seen = new Set<string>();
-export function ResearchTour({ owner, replay, onDismiss }: { owner: string; replay: boolean; onDismiss: () => void }) {
+type Tour = ReturnType<typeof useGuidedTour>;
+
+export function ResearchTour({ tour, connected }: { tour: Tour; connected: boolean }) {
   const { t } = useLocale();
-  const key = 'phynite:tour:v6:' + owner;
-  const [step, setStep] = useState<number | null>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
+  if (tour.index === -1) return <AgentSetup tour={tour} />;
+  return <GuidedTour tour={tour} localize={t} steps={[
+    { target: '.v6-switch > button', title: t('Choose a workspace', 'Pilih workspace'),
+      copy: connected ? t('Switch workspaces here. Your team sees the project name, Canvas layout and verified results. Files stay local.',
+        'Pilih workspace di sini. Tim melihat nama proyek, tata letak Canvas dan hasil terverifikasi. Berkas tetap lokal.')
+        : t('Your local projects stay on this computer. Use this menu to open Research for personal or team workspaces.',
+          'Proyek lokal tetap di komputer ini. Buka Research dari menu ini untuk menggunakan workspace pribadi atau tim.') },
+    { target: '[data-tour="modules"]', title: t('Choose your tools', 'Pilih alat riset'),
+      copy: t('Open Tools to install a solver and its dependencies. Canvas offers compatible nodes when their tools are ready.',
+        'Buka Alat untuk memasang solver dan dependensinya. Canvas menampilkan node yang kompatibel setelah alat siap.') },
+    { target: '[data-tour="create"], [data-tour="projects"]', title: t('Connect your first nodes', 'Hubungkan node pertama'),
+      copy: t('Create or open a project. On Canvas, press N to add a node, then drag from an output to a compatible input.',
+        'Buat atau buka proyek. Di Canvas, tekan N untuk menambah node, lalu tarik dari output ke input yang cocok.') },
+    { target: '[data-tour="labbook"]', title: t('Trace a decision', 'Telusuri keputusan'),
+      copy: t('Open Literature in Labbook to check a paper. Save a citation and your reason for using it alongside the local project.',
+        'Buka Literatur di Labbook untuk memeriksa artikel. Simpan sitasi dan alasan pemilihannya bersama proyek lokal.') },
+    { target: '.v6-account .lab-account-toggle, .v6-account .lab-local-connection-actions a', title: t('Control what leaves this device', 'Atur data yang dibagikan'),
+      copy: connected ? t('Open Settings to select monitored projects. Review the workspace before sharing progress or new prompts.',
+        'Buka Pengaturan untuk memilih proyek yang dipantau. Periksa workspace sebelum membagikan progres atau prompt baru.')
+        : t('You can work offline. Sign in to Research to choose which projects to monitor. Sharing new prompts is optional.',
+          'Anda dapat bekerja luring. Masuk ke Research untuk memilih proyek yang dipantau. Berbagi prompt baru bersifat opsional.') },
+  ]} />;
+}
+
+function AgentSetup({ tour }: { tour: Tour }) {
+  const { t } = useLocale();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current!;
-    if (!replay && seen.has(key)) return;
-    try { if (!replay && localStorage.getItem(key) === 'done') return; } catch { /* Use session memory. */ }
-    let active = true;
-    queueMicrotask(() => { if (active) setStep(0); });
-    return () => { active = false; dialog.close(); };
-  }, [key, replay]);
-  useEffect(() => {
-    if (step === null) return;
-    const dialog = ref.current!;
-    if (!dialog.open) dialog.showModal();
-    dialog.scrollTop = 0;
-    heading.current?.focus({ preventScroll: true });
-  }, [step]);
-  const finish = () => {
-    seen.add(key);
-    try { localStorage.setItem(key, 'done'); } catch { /* Can still dismiss the tour. */ }
-    ref.current?.close();
-    setStep(null);
-    onDismiss();
-  };
-  const steps = [
-    [Folder, t('Start with a project','Mulai dengan proyek'), t('Choose New project to open a blank Canvas. Your files stay on this computer until you explicitly share them.', 'Pilih Proyek baru untuk membuka Canvas kosong. Berkas tetap di komputer ini hingga Anda memilih untuk membagikannya.')],
-    [Database, t('Check your structure','Periksa struktur'), t('In Materials, review atoms and cell parameters before using a structure in a calculation.', 'Di Material, periksa atom dan parameter sel sebelum melakukan kalkulasi.')],
-    [FlaskConical, t('Choose your tools','Pilih alat riset'), t('Open Tools to check which solvers are ready. Existing work remains accessible even when a runtime is missing.', 'Buka Alat untuk memeriksa solver yang siap. Proyek lama tetap tersedia saat runtime belum ada.')],
-    [Workflow, t('Connect nodes on Canvas','Hubungkan node di Canvas'), t('Add a node, drag between compatible ports, then review the run and its compute target.', 'Tambah node, tarik di antara port yang cocok, lalu tinjau eksekusi dan target komputasi.')],
-    [NotebookText, t('Keep a Labbook','Catat di Labbook'), t('Record questions and decisions alongside your projects. Reopen this tour from the graduation cap in the sidebar.', 'Catat pertanyaan dan keputusan untuk proyek Anda. Ulangi tur lewat ikon topi wisuda di sidebar.')],
-  ] as const;
-  const [Icon, title, copy] = steps[step ? step - 1 : 0];
-  return <dialog className="v6-tour" data-agents={step === 0} ref={ref} aria-labelledby="v6-tour-title" onCancel={finish}>
-    {step !== null && <>
-      {step > 0 && <header><Icon size={18} /><span>{step} / {steps.length}</span></header>}
-      <section key={step}>
-        {step === 0 && <span className="phynite-logo-mark" aria-hidden="true" />}
-        <h2 ref={heading} tabIndex={-1} id="v6-tour-title" aria-describedby="v6-tour-copy">
-          {step === 0 ? t('Choose your coding agents', 'Pilih agen pemrograman Anda') : title}
-        </h2>
-        <p id="v6-tour-copy">{step === 0 ?
-          t('Optionally install the Phynite Lab skill for the agents you use. This text guide grants no access to your projects.',
-            'Jika diinginkan, pasang skill Phynite Lab untuk agen Anda. Panduan teks ini tidak memberi akses ke proyek Anda.') : copy}</p>
-        {step === 0 && <ExternalSkills onContinue={() => setStep(1)} />}
-      </section>
-      <footer>
-        <button type="button" className="v6-button" onClick={finish}>{t('Skip tour', 'Lewati tur')}</button>
-        {step > 0 && <>
-          <button type="button" className="v6-button" onClick={() => setStep(step - 1)}><ArrowLeft/>{t('Back','Kembali')}</button>
-          <button type="button" className="v6-button" onClick={() => step === steps.length ? finish() : setStep(step + 1)}>
-            {step === steps.length ? t('Finish','Selesai') : t('Next','Lanjut')}<ArrowRight/>
-          </button>
-        </>}
-      </footer>
-    </>}
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+  return <dialog className="v6-tour" data-agents="true" ref={ref} aria-labelledby="v6-tour-title" onCancel={tour.stop}>
+    <section>
+      <span className="phynite-logo-mark" aria-hidden="true" />
+      <h2 id="v6-tour-title">{t('Choose your coding agents', 'Pilih agen pemrograman Anda')}</h2>
+      <p>{t('Optionally install the Phynite Lab skill for the agents you use. This text guide grants no access to your projects.',
+        'Jika diinginkan, pasang skill Phynite Lab untuk agen Anda. Panduan teks ini tidak memberi akses ke proyek Anda.')}</p>
+      <ExternalSkills onContinue={() => tour.move(0)} />
+    </section>
+    <footer><button type="button" className="v6-button" onClick={tour.stop}>{t('Skip tour', 'Lewati tur')}</button></footer>
   </dialog>;
 }
