@@ -347,17 +347,39 @@ def _xml_energy_factor(element: ET.Element) -> float:
     return HARTREE_TO_EV
 
 
+def _smeared_band_count(bands: ET.Element) -> int | None:
+    """Expected filled states at each k for a spin-degenerate, integer filling."""
+    values = {_local_name(node.tag): (node.text or "").strip().lower() for node in bands
+              if _local_name(node.tag) in {"occupations_kind", "lsda", "noncolin", "spinorbit", "nelec"}}
+    if values.get("occupations_kind") != "smearing" or any(
+        values.get(flag) != "false" for flag in ("lsda", "noncolin", "spinorbit")
+    ):
+        return None
+    try:
+        count = float(values.get("nelec", "").replace("d", "e")) / 2
+    except ValueError:
+        return None
+    return int(count) if count > 0 and count.is_integer() else None
+
+
 def _parse_qe_band_dataset(
     path: Path,
-) -> tuple[np.ndarray, np.ndarray, float | None, np.ndarray | None]:
+) -> tuple[np.ndarray, np.ndarray, float | None, np.ndarray | None, int | None]:
     root = ET.parse(path).getroot()
     band_structure = next(iter(_elements(root, "band_structure")), root)
     fermi_node = next(iter(_elements(band_structure, "fermi_energy")), None)
     fermi_ev = None
-    if fermi_node is not None:
-        value = _first_float(fermi_node.text)
-        if value is not None:
-            fermi_ev = value * _xml_energy_factor(fermi_node)
+    if fermi_node is not None and (fermi_node.text or "").strip():
+        fermi_ev = float(fermi_node.text.replace("D", "E").replace("d", "e")) * _xml_energy_factor(fermi_node)
+        if not math.isfinite(fermi_ev):
+            raise ValueError("Non-finite QE Fermi energy")
+
+    def vector(node: ET.Element) -> list[float]:
+        values = [float(token.replace("D", "E").replace("d", "e")) for token in (node.text or "").split()]
+        if ("size" in node.attrib and int(node.attrib["size"]) != len(values)
+                or not values or not all(math.isfinite(value) for value in values)):
+            raise ValueError(f"Missing, truncated or non-finite QE {_local_name(node.tag)}")
+        return values
 
     kpoints: list[list[float]] = []
     eigenvalue_rows: list[list[float]] = []
@@ -366,33 +388,42 @@ def _parse_qe_band_dataset(
         k_node = next(iter(_elements(ks, "k_point")), None)
         eigen_node = next(iter(_elements(ks, "eigenvalues")), None)
         if k_node is None or eigen_node is None:
-            continue
-        kpoint = _numbers(k_node.text)
-        eigenvalues = _numbers(eigen_node.text)
-        if len(kpoint) < 3 or not eigenvalues:
-            continue
-        kpoints.append(kpoint[:3])
+            raise ValueError("Missing QE band k-point or eigenvalues")
+        kpoint = vector(k_node)
+        eigenvalues = vector(eigen_node)
+        if len(kpoint) != 3:
+            raise ValueError("Expected three QE k-point coordinates")
+        kpoints.append(kpoint)
         eigenvalue_rows.append([value * _xml_energy_factor(eigen_node) for value in eigenvalues])
         occupation_node = next(iter(_elements(ks, "occupations")), None)
-        occupation_rows.append(_numbers(occupation_node.text) if occupation_node is not None else [])
+        occupation_rows.append(vector(occupation_node) if occupation_node is not None else [])
 
     if not kpoints or not eigenvalue_rows:
         raise ValueError(f"No k-point eigenvalues found in {path.name}")
-    band_count = min(len(row) for row in eigenvalue_rows)
-    eigenvalues = np.asarray([row[:band_count] for row in eigenvalue_rows], dtype=float)
+    band_count = len(eigenvalue_rows[0])
+    for node in band_structure:
+        tag = _local_name(node.tag)
+        if tag in ("nbnd", "nks") and int(node.text or "") != (band_count if tag == "nbnd" else len(kpoints)):
+            raise ValueError(f"QE {tag} disagrees with the sampled bands")
+    if any(len(row) != band_count for row in eigenvalue_rows):
+        raise ValueError("Inconsistent QE band count across k-points")
+    eigenvalues = np.asarray(eigenvalue_rows, dtype=float)
+    if not np.all(np.isfinite(eigenvalues)):
+        raise ValueError("Non-finite QE eigenvalues after unit conversion")
     occupations = None
-    if len(occupation_rows) == len(eigenvalue_rows) and all(len(row) >= band_count for row in occupation_rows):
-        occupations = np.asarray([row[:band_count] for row in occupation_rows], dtype=float)
+    if any(occupation_rows):
+        if any(len(row) != band_count for row in occupation_rows):
+            raise ValueError("QE occupations must match the eigenvalues at every k-point")
+        occupations = np.asarray(occupation_rows, dtype=float)
     points = np.asarray(kpoints, dtype=float)
     distances = np.zeros(len(points), dtype=float)
     if len(points) > 1:
         distances[1:] = np.cumsum(np.linalg.norm(np.diff(points, axis=0), axis=1))
-    return distances, eigenvalues, fermi_ev, occupations
+    return distances, eigenvalues, fermi_ev, occupations, _smeared_band_count(band_structure)
 
 
 def parse_qe_band_xml(path: Path) -> tuple[np.ndarray, np.ndarray, float | None]:
-    distances, eigenvalues, fermi_ev, _ = _parse_qe_band_dataset(path)
-    return distances, eigenvalues, fermi_ev
+    return _parse_qe_band_dataset(path)[:3]
 
 
 def read_numeric_table(path: Path, minimum_columns: int = 2) -> np.ndarray:
@@ -766,33 +797,41 @@ def _band_summary(
     eigenvalues_ev: np.ndarray,
     fermi_ev: float | None,
     occupations: np.ndarray | None = None,
+    filled_bands: int | None = None,
 ) -> dict[str, Any]:
     scope = {"bandGapScope": "sampled-k-path", "fullBrillouinZoneGapVerified": False}
     relative = eigenvalues_ev - (fermi_ev if fermi_ev is not None else 0.0)
-    if occupations is not None and occupations.shape == relative.shape:
-        # Smearing produces tiny non-zero occupation tails even in an
-        # insulator. Only materially fractional occupations indicate a band
-        # crossing; otherwise the 0.5 boundary still identifies VBM and CBM.
-        partial = (
-            (occupations > METALLIC_OCCUPATION_TOLERANCE)
-            & (occupations < 1.0 - METALLIC_OCCUPATION_TOLERANCE)
-        )
-        if np.any(partial):
-            return {
-                **scope,
-                "fermiEnergyEv": fermi_ev,
-                "bandGapEv": 0.0,
-                "electronicCharacter": "metallic",
-            }
-        occupied = np.where(occupations >= 0.5, relative, -np.inf)
-        empty = np.where(occupations < 0.5, relative, np.inf)
-    elif fermi_ev is None:
-        return {**scope, "fermiEnergyEv": None, "bandGapEv": None, "electronicCharacter": "undetermined"}
-    else:
-        occupied = np.where(relative <= 1e-8, relative, -np.inf)
-        empty = np.where(relative > 1e-8, relative, np.inf)
+    unknown = {**scope, "fermiEnergyEv": fermi_ev, "bandGapEv": None, "electronicCharacter": "undetermined"}
+    if occupations is None and fermi_ev is None:
+        return unknown
+    if occupations is not None and occupations.shape != relative.shape:
+        return unknown
+
+    # Require the same band on both sides of EF. Where QE wrote occupations,
+    # those must also switch sides, so rounded EF alone cannot close the gap.
+    filled = occupations >= 0.5 if occupations is not None else relative <= 1e-8
+    if fermi_ev is not None:
+        below = relative < -1e-8
+        if occupations is not None:
+            below &= occupations > 0.5
+        above = ~filled & (relative > 1e-8)
+        if np.any(below.any(axis=0) & above.any(axis=0)):
+            return {**scope, "fermiEnergyEv": fermi_ev, "bandGapEv": 0.0, "electronicCharacter": "metallic"}
+
+    # Smearing can leave percent-level tails in a separated conduction band.
+    # For fractional data require independent agreement at every sampled k.
+    if occupations is not None:
+        partial = (occupations > METALLIC_OCCUPATION_TOLERANCE) & (occupations < 1 - METALLIC_OCCUPATION_TOLERANCE)
+        if np.any(partial) and (
+            filled_bands is None or fermi_ev is None or np.any(occupations == 0.5)
+            or not np.all(filled.sum(axis=1) == filled_bands)
+            or not np.all(np.where(filled, relative < 0, relative > 0))
+        ):
+            return unknown
+    occupied = np.where(filled, relative, -np.inf)
+    empty = np.where(~filled, relative, np.inf)
     if not np.isfinite(occupied).any() or not np.isfinite(empty).any():
-        return {**scope, "fermiEnergyEv": fermi_ev, "bandGapEv": None, "electronicCharacter": "undetermined"}
+        return unknown
     vbm_index = np.unravel_index(np.argmax(occupied), occupied.shape)
     cbm_index = np.unravel_index(np.argmin(empty), empty.shape)
     gap = float(empty[cbm_index] - occupied[vbm_index])
@@ -905,7 +944,7 @@ def transport_fermi_reference(xml_path: Path, output_dir: Path) -> dict[str, Any
 
 def _render_bands(work_dir: Path, output_dir: Path, settings: dict[str, Any]) -> tuple[dict[str, Any], list[Artifact]]:
     xml_path = exact_qe_stage_xml(work_dir, output_dir, "bands-nscf", "nscfbands.in")
-    distances, eigenvalues, fermi_ev, occupations = _parse_qe_band_dataset(xml_path)
+    distances, eigenvalues, fermi_ev, occupations, filled_bands = _parse_qe_band_dataset(xml_path)
     reference = float(fermi_ev or 0.0)
     relative = eigenvalues - reference
     csv_path = output_dir / "data" / "band-structure.csv"
@@ -951,7 +990,7 @@ def _render_bands(work_dir: Path, output_dir: Path, settings: dict[str, Any]) ->
         "Band structure full range",
     ))
     finite = relative[np.isfinite(relative)]
-    summary = _band_summary(eigenvalues, fermi_ev, occupations)
+    summary = _band_summary(eigenvalues, fermi_ev, occupations, filled_bands)
     summary["fermiEnergyEv"] = fermi_ev
     custom_energy_window = any(settings.get(name) not in (None, "") for name in ("plotYMin", "plotYMax"))
     summary.update({
