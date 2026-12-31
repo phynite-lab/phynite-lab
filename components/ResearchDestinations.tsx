@@ -148,7 +148,11 @@ export function SidebarExpand() {
     aria-controls="research-navigation" aria-expanded={shell.sidebarOpen} onClick={event => {
       shell.toggleSidebar(event.currentTarget);
       if (event.detail === 0) requestAnimationFrame(() => document.querySelector<HTMLElement>('#research-navigation :is(a[href],button:not(:disabled))')?.focus());
-    }}><PanelLeft size={15} aria-hidden="true" /></button>;
+    }}>
+    <PanelLeft size={15} aria-hidden="true">
+      <rect className="v6-expand-pane" x="4" y="4" width="5" height="16" rx="1" fill="currentColor" stroke="none" />
+    </PanelLeft>
+  </button>;
 }
 
 export function SidebarHeading({ project, search }: { project: boolean; search?: React.ReactNode }) {

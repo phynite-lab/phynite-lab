@@ -4,7 +4,6 @@ import { WorkspaceEmpty } from './WorkspaceEmpty';
 import { useCanvasWorkspace, workspaceProjects } from './CanvasWorkspace';
 import { WorkspaceLoading } from './WorkspaceLoading';
 
-import { SidebarExpand } from './ResearchDestinations';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -223,7 +222,7 @@ export function ResearchMaterials() {
   const placeholder = t('Search by material, formula or project', 'Cari material, rumus atau proyek');
   const local = session?.mode === 'local';
   return <main className="research-materials">
-    <header><SidebarExpand /><h1>{t('Materials','Material')}</h1>
+    <header><h1>{t('Materials','Material')}</h1>
       {page !== 'import' && projects.length > 0 && (page === 'database' || !!result?.rows.length) && <button className="v6-button"  onClick={() => setPage('import')}><Plus />{t('Import','Impor')}</button>}
     </header>
     {!local ? <p>{t('Open Materials in the local app.', 'Buka Material di aplikasi lokal.')}</p> :

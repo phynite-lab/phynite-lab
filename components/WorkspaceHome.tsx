@@ -6,7 +6,6 @@ import { useCanvasWorkspace } from './CanvasWorkspace';
 import { WorkspaceEmpty } from './WorkspaceEmpty';
 import { LoadingRows } from './WorkspaceLoading';
 
-import { SidebarExpand } from './ResearchDestinations';
 import { ResearchStatusIcon } from './ResearchStatusIcon';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
@@ -202,7 +201,6 @@ export function WorkspaceHome({ projects, owner, categories, onCategory, canCrea
   const empty = projectReady && !shell.projectsError && !teamProjects.offline && !total;
   return <>
     <header className="p6-heading">
-      <SidebarExpand />
       <h1>{t('Projects', 'Project')}</h1>{projectReady && <span>{total}</span>}
       <div className="p6-spacer" />
       {empty && !team && trashCount > 0 && <button className="p6-icon" aria-label={t('Trash', 'Sampah')} onClick={onTrash}><Trash2 size={14} /></button>}

@@ -70,16 +70,26 @@
   .research-v6 .research-sidebar-resizer::after { content:''; position:absolute; inset:0 1px 0 auto; width:2px; border-radius:3px; transition:background-color 100ms; }
   .research-v6 .research-sidebar-resizer:is(:hover,:focus-visible,:active)::after { background:color-mix(in srgb,var(--v6-mid) 48%, transparent); }
   .v6-edge { position:fixed; z-index:72; left:0; top:0; bottom:0; width:3px; }
+  /* One opener stays put across pages, nested scroll surfaces and the Canvas header portal. */
   .research-v6 button.v6-expand {
-    display:inline-grid; place-items:center; flex:none; width:26px; height:26px; padding:0; margin:0;
-    background:transparent; color:var(--v6-mid); border:none; border-radius:50%; cursor:pointer;
+    position:fixed; z-index:71; left:14px; top:12px; display:grid; place-items:center;
+    width:28px; height:28px; padding:0; margin:0; background:transparent;
+    color:var(--v6-mid); border:none; border-radius:7px; cursor:pointer; transition-duration:120ms;
   }
+  .v6-expand-pane { opacity:0; transition:opacity 120ms ease-out; }
   .research-v6 button.v6-expand:is(:hover,:focus-visible) { background:var(--v6-hover); color:var(--v6-ink); }
+  .research-v6 button.v6-expand:focus-visible { outline:2px solid var(--v6-focus); outline-offset:1px; }
+  .v6-expand:is(:hover,:focus-visible) .v6-expand-pane { opacity:1; }
   .research-v6 button.v6-expand[aria-expanded=true] { visibility:hidden; }
-  .research-v6 :is(.p6-heading,.research-materials > header,.ra > header,.v6-labbook > header,.canvas-header) > button.v6-expand { margin-left:-10px; }
-  .research-v6 .research-materials > header > .v6-expand + h1 { margin-right:auto; }
-  .research-v6 .settings-page-heading > div { position:relative; }
-  .research-v6 .settings-page-heading .v6-expand { position:absolute; right:calc(100% + 8px); }
+  .research-v6[data-docked=false] :is(.p6-heading,.research-materials > header,.ra > header,.v6-labbook > header,.canvas-header) {
+    padding-left:42px;
+  }
+  .research-v6 :is(.p6-heading,.research-materials > header,.ra > header,.v6-labbook > header) {
+    position:sticky; top:0; z-index:3; background:var(--v6-bg);
+  }
+  .research-v6[data-docked=false]:is([data-section=dft],[data-section=md],[data-section=figures],[data-section=inbox]) > .research-app-content {
+    padding-left:42px;
+  }
   .research-v6[data-preview=true] > .research-navigation { z-index:90; }
   .research-v6 > .research-mobile-header { display:none; }
 }
@@ -187,6 +197,7 @@
   .research-v6 .research-context-sidebar { width:100%; }
   .research-v6 .research-mobile-header { order:-1; }
   .research-v6 button.v6-expand { display:none; }
+  .research-v6 .v6-account .lab-local-connection-actions a { min-height:44px; }
   .research-v6 .workflow-editor .crystal-builder-actions > button { min-width:32px; min-height:34px; padding:7px; }
   .research-v6 .workflow-editor .workflow-config-tools button:not([role=menuitem]) { min-width:44px; min-height:44px; padding-inline:7px; }
   .research-v6 .workflow-config-tools [role=menuitem] { min-height:44px; }

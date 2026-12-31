@@ -116,9 +116,10 @@ export function AccountMenu({ session, variant = 'header', onNavigate }: { sessi
   }, [open]);
   const close = () => { setOpen(false); onNavigate?.(); };
   const localConnections = <div className={`lab-local-connection-actions${variant === 'rail' ? ' lab-local-connection-actions--rail' : ''}`} data-account-variant={variant} aria-label={t('Workspace settings', 'Pengaturan workspace')}>
-    <Link href="/account/appearance" aria-label={t('Settings', 'Pengaturan')} title={t('Settings', 'Pengaturan')} onClick={onNavigate}><Settings size={16} aria-hidden="true" /><span className="lab-local-action-label">{t('Settings', 'Pengaturan')}</span></Link>
+    <Link href="/account/appearance" aria-label={t('Settings', 'Pengaturan')} onClick={onNavigate}><Settings size={16} aria-hidden="true" /><span className="lab-local-action-label">{t('Settings', 'Pengaturan')}</span></Link>
   </div>;
-  if (shell && variant === 'header') return local && !hasUserProfile(session) ? localConnections : null;
+  // The shell owns the account entry. Offline preferences live in the navigation drawer.
+  if (shell && (variant === 'header' || (variant === 'mobile' && !hasUserProfile(session)))) return null;
   // Local workspaces always expose device settings, including without a
   // Cloud profile. Cloud connections remain available inside Settings.
   if (!hasUserProfile(session)) return local ? localConnections : null;

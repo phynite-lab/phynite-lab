@@ -247,9 +247,16 @@ export function LocalSettings({ section }: { section: 'cloud-compute' | 'account
   const storageWarning = <p className="settings-group-content">{t('Reconnect this computer after restarting the app. Secure credential storage is unavailable.', 'Hubungkan kembali komputer ini setelah aplikasi dimulai ulang. Penyimpanan kredensial aman tidak tersedia.')}</p>;
   return <>
     {error && <p className="local-settings-error" role="alert">{error}</p>}{message && <p role="status">{message}</p>}
-    {section === 'storage' && <SettingsSection id="storage" title={t('Project archives', 'Arsip project')} description={t('Export inputs, configurations, available results and checksums. Import creates a separate copy on this computer.', 'Ekspor input, konfigurasi, hasil yang tersedia dan checksum. Impor membuat salinan terpisah di komputer ini.')}>
-      <div className="local-settings-form"><label>{t('Import a .phynite archive', 'Impor arsip .phynite')}<input type="file" accept=".phynite,.zip" disabled={busy} onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) void importProject(file); }} /></label></div>
-      {!projects.length && <p className="settings-group-content">{t('No projects yet. Create a project or import an archive to get started.', 'Belum ada project. Buat project atau impor arsip untuk memulai.')}</p>}
+    {section === 'storage' && <SettingsSection id="storage" title={t('Project archives', 'Arsip proyek')}
+      description={t('Import a separate copy, or export a project with its inputs, results and checksums.', 'Impor salinan terpisah atau ekspor proyek beserta input, hasil dan checksum.')}
+      actions={<label className="lab-button archive-import">
+        {t('Import archive', 'Impor arsip')}
+        <input type="file" accept=".phynite,.zip" disabled={busy} onChange={event => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (file) void importProject(file);
+        }} />
+      </label>}>
       {projects.map(project => <SettingsRow key={project.id} title={project.name}><button className="lab-button" disabled={busy} onClick={() => void exportProject(project.id)}>{t('Export project', 'Ekspor project')}</button></SettingsRow>)}
     </SettingsSection>}
     {section === 'account' && research && <div id="account-identity">

@@ -2,7 +2,6 @@
 
 import { LoadingRows } from './WorkspaceLoading';
 
-import { SidebarExpand } from './ResearchDestinations';
 import { ResearchStatusIcon } from './ResearchStatusIcon';
 import Link from 'next/link';
 import { Activity, ArrowDown, ArrowLeft, ArrowUp, ArrowUpRight, Check, ChevronRight, Clock3, Cloud, Cpu, FlaskConical, List, Monitor, Server, Settings } from 'lucide-react';
@@ -53,7 +52,7 @@ function RunDetails({ run, close }: { run: ActivityRun; close: () => void }) {
   const memory = run.effectiveMemoryMiB ?? run.memoryMiB;
   const cores = run.effectiveVcpus ?? run.vcpus;
   return <>
-    <header><SidebarExpand /><button className="ra-back" onClick={close}>{t('Runs', 'Eksekusi')}</button>
+    <header><button className="ra-back" onClick={close}>{t('Runs', 'Eksekusi')}</button>
       {run.project && <> / <Link href={run.project.href}>{run.project.name}</Link></>} / <h1>{name}</h1>
       {run.project && <Link className="v6-button" href={run.project.href}><ArrowUpRight />{t('Canvas', 'Kanvas')}</Link>}
     </header>
@@ -212,7 +211,7 @@ function ResearchActivity({ compute }: { compute: boolean }) {
   const title = compute ? t('Compute', 'Komputasi') : t('Runs', 'Eksekusi');
   return <section className="ra" aria-label={title}>
     {selectedRun ? <RunDetails run={selectedRun} close={() => setSelected('')} /> : <>
-      <header><SidebarExpand /><h1>{title}</h1>{compute
+      <header><h1>{title}</h1>{compute
         ? <Link className="v6-button" href={settings}><Settings />{t('Preferences', 'Preferensi')}</Link>
         : <Link className="v6-button" href="/workspace?view=compute"><Cpu />{t('Compute', 'Komputasi')}</Link>}</header>
       <div className={compute ? 'ra-page ra-compute' : 'ra-page'}>
@@ -238,7 +237,7 @@ export function ResearchCompute() {
   const params = useSearchParams();
   if (params.get('source') !== 'cloud') return <ResearchActivity compute />;
   return <section className="ra" aria-label="Phynite Cloud">
-    <header><SidebarExpand /><Link className="v6-button" href="/workspace?view=compute"><ArrowLeft />{t('Compute','Komputasi')}</Link><h1>Phynite Cloud</h1></header>
+    <header><Link className="v6-button" href="/workspace?view=compute"><ArrowLeft />{t('Compute','Komputasi')}</Link><h1>Phynite Cloud</h1></header>
     <div className="ra-page ra-cloud">
       {session?.mode === 'local' && !session.cloud?.research
         ? <LocalSettings section="cloud-compute" />

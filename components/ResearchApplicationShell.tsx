@@ -1,6 +1,6 @@
 'use client';
 
-import { MobileWorkspaceName, ProjectSearch, ResearchDestinations, SidebarHeading } from './ResearchDestinations';
+import { MobileWorkspaceName, ProjectSearch, ResearchDestinations, SidebarExpand, SidebarHeading } from './ResearchDestinations';
 import { ResearchWelcome, ResearchTour } from './ResearchWelcome';
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
@@ -199,7 +199,12 @@ function ResearchApplicationShell({ children }: { children: ReactNode }) {
       setMobileLayout(media.matches); setMobileOpen(false); setPreview(null);
       requestAnimationFrame(() => {
         if (resourceFocused) document.querySelector<HTMLElement>('.workspace-resources-meter')?.focus({ preventScroll: true });
-        else if (accountFocused) document.querySelector<HTMLElement>(media.matches ? '.lab-account-menu--mobile .lab-account-toggle, .lab-local-connection-actions[data-account-variant="mobile"] a' : '.lab-account-menu--sidebar .lab-account-toggle, .lab-local-connection-actions[data-account-variant="sidebar"] a')?.focus({ preventScroll: true });
+        else if (accountFocused) {
+          const target = media.matches
+            ? document.querySelector<HTMLElement>('.lab-account-menu--mobile .lab-account-toggle') ?? mobileTrigger.current
+            : expandButton() ?? navigation.current?.querySelector<HTMLElement>('.lab-account-toggle, .lab-local-connection-actions a');
+          target?.focus({ preventScroll: true });
+        }
         else if (navigationFocused) (media.matches ? document.querySelector<HTMLElement>('.workflow-history-controls button[aria-controls="research-navigation"]') ?? mobileTrigger.current : expandButton() ?? navigation.current?.querySelector<HTMLElement>('a,button'))?.focus({ preventScroll: true });
       });
     };
@@ -353,7 +358,7 @@ function ResearchApplicationShell({ children }: { children: ReactNode }) {
     aria-expanded={searchOpen} aria-controls={workflowSidebar ? sidebarSearch?.controls ?? 'workflow-project-search' : 'research-project-search'}
     onClick={() => { if (searchOpen) setQuery(''); setSearchOpen(!searchOpen); }}><Search size={14}/></button>;
   return <ResearchShellContext.Provider value={value}><WorkspaceCloudSyncContext.Provider value={{ owner, state: cloud }}>
-    <div className="research-app-shell research-v6" data-project-header={projectWorkspace} data-research-theme={theme} data-docked={docked} data-settings={settingsSidebar} data-preview={Boolean(preview)} data-mobile-open={mobileOpen} style={{ '--research-sidebar-width': `${width}px` } as CSSProperties}>
+    <div className="research-app-shell research-v6" data-project-header={projectWorkspace} data-section={section} data-research-theme={theme} data-docked={docked} data-settings={settingsSidebar} data-preview={Boolean(preview)} data-mobile-open={mobileOpen} style={{ '--research-sidebar-width': `${width}px` } as CSSProperties}>
       {session?.mode === 'local' && <><LocalNotificationObserver owner={owner} /><LocalUpdateNotice inert={mobileOpen} /></>}
       <div ref={setWorkspaceHeaderHost} className="research-workspace-header" hidden={!projectWorkspace} inert={mobileOpen} />
       <header className="research-mobile-header" inert={mobileOpen}>
@@ -363,6 +368,7 @@ function ResearchApplicationShell({ children }: { children: ReactNode }) {
       </header>
       {mobileLayout && path === '/workspace' && !mobileOpen &&
         <ResearchDestinations project={false} replay={replayTour} compact />}
+      {!mobileLayout && <SidebarExpand />}
       {!docked && !mobileLayout && <div className="v6-edge"
         onPointerEnter={event => { if (event.pointerType !== 'touch' && !event.buttons) openSidebar(); }}
         onPointerLeave={leave} onPointerDown={openSidebar} />}

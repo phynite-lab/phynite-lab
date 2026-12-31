@@ -1,6 +1,5 @@
 'use client';
 
-import { SidebarExpand } from './ResearchDestinations';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArchiveRestore, CircleCheck, CircleDashed, Clock3, Layers, MessageSquare, Plus, Search, Trash2, UserRound, UserRoundMinus, X } from 'lucide-react';
 import Link from 'next/link';
@@ -120,7 +119,7 @@ export function ResearchLabbook() {
   }
   const retry = error && <div role="alert">{error} <button type="button" className="v6-button" onClick={() => void refresh()}>{t('Refresh','Muat ulang')}</button></div>;
   return <main className="v6-labbook">
-    <header><SidebarExpand /><h1>Labbook</h1>{trash && <span>{t('Trash', 'Sampah')}</span>}</header>
+    <header><h1>Labbook</h1>{trash && <span>{t('Trash', 'Sampah')}</span>}</header>
     <div className="book-tools">
       {filters.map(([id,label,Icon]) => <button key={id} className="v6-button" aria-pressed={!trash && filter === id}
         onClick={() => { setTrash(false); setFilter(id); }}><Icon />{label}</button>)}

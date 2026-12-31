@@ -23,7 +23,8 @@ import { HpcClustersSection } from './hpc-clusters-section';
 import { RecentCalculations } from './recent-calculations';
 import { AppearanceForm, ProfileForm, SignInForm } from './profile-forms';
 import { ComputeDefaults } from './compute-defaults';
-import { ComputeMetrics, LocalStorageUsage, StorageUsage } from './resource-views';
+import { ComputeSummary, StorageSummary } from '@/components/ResourceSummary';
+import './usage.css';
 import './identity.css';
 import { SkillLibrary } from './skill-library';
 import { ExternalSkills } from '@/components/ExternalSkills';
@@ -106,12 +107,19 @@ export function AccountExperience({ section: requested = 'profile' }: { section?
   };
   const isUsage = section === 'usage' || section === 'storage';
   const compact = local && ['profile', 'account', 'ai-agents', 'skills', 'privacy'].includes(section);
-  const layout = compact ? 'settings-page--identity' : section === 'appearance' ? 'settings-page--appearance'
+  const layout = isUsage ? 'settings-page--resources' : compact ? 'settings-page--identity' : section === 'appearance' ? 'settings-page--appearance'
     : section === 'compute' && local ? 'settings-page--hardware' : undefined;
   return <SettingsPage className={layout} session={session}
     title={t(sectionLink.en, sectionLink.idn)}
-    description={compact ? '' : t(...descriptions[section])}
-    actions={section === 'profile' ? <Link className="lab-button" href="/profile">{t('View profile', 'Lihat profil')}</Link> : undefined}>
+    description={compact || isUsage ? '' : t(...descriptions[section])}
+    actions={isUsage ? <div className="lab-actions">
+      {section === 'usage' && <button type="button" className="lab-button" onClick={downloadUsage} disabled={!compute.usage}>
+        <ArrowDownToLine size={14} />{t('Export usage', 'Ekspor pemakaian')}
+      </button>}
+      <button type="button" className="lab-button" disabled={measurement.loading} onClick={() => void measurement.refresh().catch(() => undefined)}>
+        <RefreshCw size={14} />{measurement.loading ? t('Measuring…', 'Mengukur…') : measurement.error ? t('Retry', 'Coba lagi') : t('Refresh', 'Perbarui')}
+      </button>
+    </div> : section === 'profile' ? <Link className="lab-button" href="/profile">{t('View profile', 'Lihat profil')}</Link> : undefined}>
     {notice && <div className="settings-notice" role="status"><span>{notice}</span><button type="button" aria-label={t('Dismiss notification', 'Tutup pemberitahuan')} onClick={() => setNotice('')}>{t('Dismiss', 'Tutup')}</button></div>}
     {error && (showProfile || session.mode !== 'local' && section === 'compute') && <div className="settings-notice" role="alert"><span>{error}</span><button type="button" onClick={() => void refresh().catch(() => undefined)}>{t('Retry account', 'Muat ulang akun')}</button></div>}
     {showProfile && (account ? <>
@@ -126,14 +134,36 @@ export function AccountExperience({ section: requested = 'profile' }: { section?
       {local && <LocalSettings section="account" />}
       {(!local || !session.cloud?.research) && <AccountOverview session={session} />}
     </>}
-    {isUsage && <div className="settings-section-tools"><span>{measurement.usage ? `${t('Measured', 'Diukur')} ${new Date(measurement.usage.measuredAt).toLocaleString(intlLocale)}${measurement.stale ? ` · ${t('May have changed', 'Mungkin telah berubah')}` : ''}` : t('Account-wide records', 'Catatan seluruh akun')}</span><div className="lab-actions">{section === 'usage' && <button type="button" className="lab-button" onClick={downloadUsage} disabled={!compute.usage}><ArrowDownToLine size={14} />{t('Export usage', 'Ekspor pemakaian')}</button>}<button type="button" className="lab-button" disabled={measurement.loading} onClick={() => void measurement.refresh().catch(() => undefined)}><RefreshCw size={14} />{measurement.loading ? t('Measuring…', 'Mengukur…') : t('Refresh', 'Perbarui')}</button></div></div>}
-    {isUsage && measurement.error && <p className="settings-notice" role="alert">{measurement.usage ? t('Refresh failed. The last successful measurement remains visible.', 'Pembaruan gagal. Pengukuran terakhir masih ditampilkan.') : measurement.error}</p>}
+    {isUsage && measurement.usage && <p className="usage-stamp">
+      {t('Measured', 'Diukur')} <time dateTime={measurement.usage.measuredAt}>{new Date(measurement.usage.measuredAt).toLocaleString(intlLocale)}</time>
+      {measurement.stale && !measurement.error && <span>{t('May have changed', 'Mungkin telah berubah')}</span>}
+    </p>}
+    {isUsage && measurement.error && <p className="settings-notice" role="alert">{measurement.usage
+      ? t('Refresh failed. The last successful measurement remains visible.', 'Pembaruan gagal. Pengukuran terakhir masih ditampilkan.')
+      : measurement.error}</p>}
     {isUsage && !measurement.usage && !measurement.error && <WorkspaceLoading label={t('Measuring usage…', 'Mengukur pemakaian…')} />}
-    {section === 'storage' && session.mode === 'local' && <>{inventory.usage && <LocalStorageUsage usage={inventory.usage} />}<LocalSettings section="storage" /></>}
-    {section === 'storage' && session.mode !== 'local' && inventory.usage && <StorageUsage usage={inventory.usage} currentQuota={account?.limits.researchBytes} />}
+    {section === 'storage' && <>
+      {inventory.usage && <SettingsSection id={local ? 'local-storage' : 'cloud-storage'}
+        title={local ? t('On this computer', 'Di komputer ini') : t('Cloud storage', 'Penyimpanan cloud')}
+        actions={!local && <Link className="lab-button" href="/billing#payments">{t('Manage capacity', 'Kelola kapasitas')}</Link>}>
+        <div className="settings-group-content">
+          <StorageSummary usage={inventory.usage} local={local} currentQuota={account?.limits.researchBytes} stale={inventory.stale} />
+        </div>
+      </SettingsSection>}
+      {local && <LocalSettings section="storage" />}
+    </>}
     {section === 'usage' && compute.usage && <>
-      <SettingsSection id="recorded-compute" title={t('Recorded compute', 'Compute tercatat')} description={t('Measured history across your research account.', 'Riwayat terukur pada seluruh akun riset Anda.')} actions={<Link className="lab-button" href="/account/compute">{t('Compute settings', 'Pengaturan compute')}</Link>}><div className="settings-group-content"><ComputeMetrics usage={compute.usage} /></div></SettingsSection>
-      <SettingsSection id="job-receipts" title={t('Jobs & receipts', 'Job & rincian biaya')} description={t('Recorded resources stay with each job, even after defaults change.', 'Resource tercatat tetap melekat pada setiap job, meskipun default berubah.')} actions={session.mode !== 'local' ? <Link className="lab-button" href="/billing">{t('Quanta & payments', 'Quanta & pembayaran')}</Link> : undefined}><RecentCalculations measuredAt={compute.usage.measuredAt} /></SettingsSection>
+      <SettingsSection id="recorded-compute" title={local ? t('All local projects', 'Semua proyek lokal') : t('All projects', 'Semua proyek')}
+        actions={<Link className="lab-button" href="/account/compute">{t('Compute settings', 'Pengaturan compute')}</Link>}>
+        <div className="settings-group-content">
+          {!compute.usage.compute.totalRuns && <span id="job-receipts" />}
+          <ComputeSummary usage={compute.usage} />
+        </div>
+      </SettingsSection>
+      {compute.usage.compute.totalRuns > 0 && <SettingsSection id="job-receipts" title={t('Jobs & receipts', 'Job & rincian biaya')}
+        actions={!local && <Link className="lab-button" href="/billing">{t('Quanta & payments', 'Quanta & pembayaran')}</Link>}>
+        <RecentCalculations key={session.user.id} measuredAt={compute.usage.measuredAt} />
+      </SettingsSection>}
     </>}
     {section === 'compute' && session.mode === 'local' && <LocalComputeBudget />}
     {section === 'compute' && session.mode !== 'local' && <>
