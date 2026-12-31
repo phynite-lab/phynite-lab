@@ -42,7 +42,8 @@ export function compatibleTools(first: ToolManifest, next: ToolManifest) {
 const fields = ['schema', 'id', 'publisher', 'name', 'version', 'target', 'capability', 'inputs', 'outputs'];
 const portFields = ['id', 'type', 'unit'];
 export type ManifestIssue = keyof ToolExtras | keyof ToolManifest | 'size' | 'json' | 'fields' | 'ports' | 'units';
-type Validation = { ok: true; manifest: ToolManifest } | { ok: false; issue: ManifestIssue };
+export type CurrentToolManifest = Extract<ToolManifest, { schema: 'phynite-tool-v2' }>;
+type Validation<T extends ToolManifest> = { ok: true; manifest: T } | { ok: false; issue: ManifestIssue };
 
 function exactKeys(value: unknown, keys: string[]): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
@@ -62,7 +63,16 @@ function port(value: unknown): value is [ToolPort] {
   );
 }
 
-export function validateToolManifest(source: string): Validation {
+// New installations and standalone calculations accept one format. Stored
+// projects retain their original definition and digest for exact replay.
+export function validateToolManifest(source: string): Validation<CurrentToolManifest> {
+  const result = readStoredToolManifest(source);
+  if (!result.ok) return result;
+  if (result.manifest.schema !== 'phynite-tool-v2') return { ok: false, issue: 'schema' };
+  return { ok: true, manifest: result.manifest };
+}
+
+export function readStoredToolManifest(source: string): Validation<ToolManifest> {
   if (source.length > toolManifestLimit || new TextEncoder().encode(source).length > toolManifestLimit) {
     return { ok: false, issue: 'size' };
   }

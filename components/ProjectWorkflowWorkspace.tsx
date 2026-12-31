@@ -63,7 +63,7 @@ import { workflowNodeSummary, workflowPathFocus } from '@/lib/workflow-canvas-pr
 import { parseStructureFile, type ParsedStructure } from '@/lib/structure-parsers';
 import { ResearchSidebarSlot, ResearchWorkspaceHeaderSlot, useResearchNavigation, useResearchShell, useResearchSidebarSearch } from './ResearchShellContext';
 import { useLocalTools } from './use-local-tools';
-import type { LocalTool } from '@/lib/tools-sdk-registry';
+import { latestToolVersions, type LocalTool } from '@/lib/tools-sdk-registry';
 import { readNodeTool, sourceHash, compatibleVersion } from '@/lib/tool-node';
 import { WorkflowNodeEditor } from './WorkflowNodeEditor';
 import { ResearchContextPanel } from './ResearchContextPanel';
@@ -933,10 +933,10 @@ function WorkflowCanvas({ owner, projectId, session }: { owner: string; projectI
     return { source: item.source, sha256: sourceHash(item.source), values: {} };
   }
   function toolChoices(anchor?: WorkflowConnectionAnchor) {
-    return enabledTools.filter(item => !anchor || workflowNewNodeConnection(graph, {
+    return latestToolVersions(enabledTools.filter(item => !anchor || workflowNewNodeConnection(graph, {
       id: '__candidate_' + item.manifest.id, name: item.manifest.name, kind: 'tool',
       configuration: toolConfiguration(item), position: { x: 0, y: 0 }, resources: [],
-    }, anchor));
+    }, anchor)));
   }
   const choices = workflowModuleChoices(graph, picker?.anchor).filter(kind => availableKinds.has(kind));
   const chord = useRef({ key: '', time: 0 });

@@ -91,9 +91,10 @@ The package has passed native checks on Apple Silicon. Other platforms await
 native verification. Disabling either QE or BoltzTraP2 hides the transport
 node in Add node and preserves existing graphs.
 
-Use **Tools → Installed → ⋯ → Import JSON** for a [Tools SDK](tools-sdk.md)
-manifest. **Manage imported tools** lists versions and opens the offline
-runner. Enabled definitions are also available through **Add node**. Connect
+Use **Tools → Installed → ⋯ → Import JSON** for a [v2 tool file](tools-sdk.md).
+**Manage imported tools** opens the offline runner. **Add node** lists the
+newest compatible, enabled version of each tool. Saved nodes keep the
+original version and checksum. Connect
 a periodic structure or enter a scalar, save the configuration, then review
 the run. Tool operations run locally and have no solver permissions.
 

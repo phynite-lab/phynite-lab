@@ -1,9 +1,13 @@
 {
-  "schema": "phynite-tool-v1",
+  "schema": "phynite-tool-v2",
   "id": "example-lab.pressure",
   "publisher": "example-lab",
   "name": "Pressure in GPa",
-  "version": "1.0.0",
+  "version": "2.0.0",
+  "description": "Convert pressure from kbar to GPa.",
+  "logo": "chart",
+  "minAppVersion": "0.1.38",
+  "fields": [],
   "target": "local",
   "capability": "convert-units",
   "inputs": [

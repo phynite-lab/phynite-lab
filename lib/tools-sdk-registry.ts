@@ -1,4 +1,6 @@
-import { validateToolManifest, type ToolManifest } from './tools-sdk.ts';
+import { supportsVersion } from './tool-fields.ts';
+import { compatibleVersion } from './tool-node.ts';
+import { readStoredToolManifest, validateToolManifest, type ToolManifest } from './tools-sdk.ts';
 
 export type LocalTool = { source: string; manifest: ToolManifest; enabled: boolean };
 export type LocalToolChange = { action: 'install'; source: string }
@@ -13,6 +15,23 @@ export function toolKey(manifest: ToolManifest) {
   return manifest.id + '@' + manifest.version;
 }
 
+// Filter by host and port compatibility before choosing a version. Do not
+// use this for replay: a saved node must still match its exact enabled source.
+export function latestToolVersions(tools: LocalTool[], mode: 'use' | 'manage' = 'use') {
+  const available = (item: LocalTool) => item.enabled && compatibleVersion(item.manifest);
+  const current = new Map<string, LocalTool>();
+  for (const tool of tools) {
+    const { manifest } = tool;
+    if (manifest.schema !== 'phynite-tool-v2' || (mode === 'use' && !available(tool))) continue;
+    const previous = current.get(manifest.id);
+    // Keep one management row even if every version is disabled.
+    if (!previous || (available(previous) === available(tool)
+      ? supportsVersion(previous.manifest.version, manifest.version)
+      : available(tool))) current.set(manifest.id, tool);
+  }
+  return [...current.values()];
+}
+
 // Reject the entire snapshot on corruption. Never replace unreadable records
 // with an empty library, or trust cached copies of parsed manifests.
 export function parseLocalTools(snapshot: string | null): LocalTool[] | null {
@@ -24,7 +43,7 @@ export function parseLocalTools(snapshot: string | null): LocalTool[] | null {
     const tools: LocalTool[] = [];
     for (const item of items) {
       if (!item || typeof item.source !== 'string' || typeof item.enabled !== 'boolean' || Object.keys(item).length !== 2) return null;
-      const result = validateToolManifest(item.source);
+      const result = readStoredToolManifest(item.source);
       if (!result.ok || result.manifest.target !== 'local' || keys.has(toolKey(result.manifest))) return null;
       keys.add(toolKey(result.manifest));
       tools.push({ source: item.source, enabled: item.enabled, manifest: result.manifest });
@@ -38,6 +57,8 @@ export function changeLocalTools(snapshot: string | null, change: LocalToolChang
   if (!tools) throw Error('Invalid tool library.');
   const entries = tools.map(({ source, enabled }) => ({ source, enabled }));
   if (change.action === 'install') {
+    const result = validateToolManifest(change.source);
+    if (!result.ok || !compatibleVersion(result.manifest)) throw Error('Incompatible tool definition.');
     entries.push({ source: change.source, enabled: true });
   } else {
     const index = entries.findIndex(item => item.source === change.source);

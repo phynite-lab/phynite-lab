@@ -69,7 +69,7 @@ test('integer, text and dropdown survive copying and are fingerprinted as user i
   assert.notDeepEqual(await workflowFingerprints(graph), first);
 });
 
-test('v1 cells chain into a scalar conversion, incompatible tools and unordered atom counts fail closed', () => {
+test('v2 cells chain into a scalar conversion, incompatible tools and unordered atom counts fail closed', () => {
   const cell = node('cell', example('cell-volume')), convert = node('convert', example('volume-scale'));
   const edge = { source: cell.id, target: convert.id, port: 'scalar' };
   assert.deepEqual(inspectToolGraph([cell, convert], [{ source: 'input', target: 'cell', port: 'structure' }, edge], true), [{ id:'cell' }, { id:'convert' }]);

@@ -1,10 +1,8 @@
 # Canvas tools and the offline runner
 
-[Tool Studio](https://developer.phynitelab.com/studio) is the separate authoring
-portal for the SDK v2 preview. Production access remains locked until eligible
-plans are available. The desktop app works offline with exported definitions.
-Opening an old `/tools-sdk` bookmark takes you to **Installed**. No local tool
-or project is transferred to the portal.
+Phynite Developer is web-only. The desktop app imports v2 tool files and
+runs them offline. It has no authoring page and sends no local tool or
+project to the developer site.
 
 ## Import and run a tool
 
@@ -12,8 +10,8 @@ or project is transferred to the portal.
    Try [Energy window](../examples/tools/energy-window.json). Compare the displayed
    SHA-256 with your expected digest. The publisher name is self-declared.
 2. Review the version, operation and units. Choose **Install and enable**.
-   The same version can be reinstalled only with identical source bytes. Use
-   a new version for changes. Previously installed v1 tools remain available.
+   Choose a different version for changed source bytes. Importing a newer
+   version keeps older definitions and saved projects intact.
 3. In a project, select **Add node** and search for the tool. Double-click
    the node and enter `0.125` eV. Leave the reference at 125 meV and tolerance
    at 0.5 meV. Choose **Save → Review run → Start run**. The expected result
@@ -33,25 +31,45 @@ in nm³](../examples/tools/volume-scale.json). Connect a saved periodic structur
 to the first node and feed its output to the second. The first computes the
 absolute determinant of the cell vectors in Å³. The second divides it by 1,000.
 
-**Disable** hides a version from Add node and blocks dependent runs in the app.
-**JSON** downloads its source. The trash icon asks for confirmation before
-uninstalling. The library stores up to 64 sources and their enabled flags per
+**Add node** and the standalone runner offer one entry per tool ID, using
+the newest enabled v2 version compatible with the app and the connected port.
+For example, 2.10.0 takes priority over 2.9.0 regardless of import order.
+
+**Manage imported tools → Other saved versions** keeps earlier versions
+accessible for export and for projects pinned to the original source.
+A pre-existing v1 tool can still run in a saved project while that exact
+source remains installed and enabled. New imports and standalone runs
+require v2, so uninstalling a v1 tool prevents replay with that definition.
+
+**Disable** blocks runs using that version. **JSON** downloads its source.
+The trash icon asks for confirmation before uninstalling.
+The library stores up to 64 sources and their enabled flags per
 local profile and connected account in browser storage. Clearing site data
 removes the library. The app refuses to overwrite an unreadable library.
 
-## SDK v2
+## Tool file format
 
-Use the v1 fields below with `schema` set to `phynite-tool-v2` and `target`
-set to `local`. The same 16 KiB limit and closed list of keys apply.
+The app accepts a UTF-8 JSON object of at most 16 KiB. Every required key
+must occur exactly once. Extra keys are rejected at every level.
 
-| Extra field | Contract |
+| Field | Accepted value |
 | --- | --- |
+| `schema` | `phynite-tool-v2` |
+| `publisher` | A self-declared slug. The names `phynite`, `phynitelab`, `official` and their hyphenated spellings are reserved. |
+| `id` | The publisher, a dot and a tool slug, e.g. `example-lab.energy-scale`. |
+| `name` | A plain label from 1 to 64 UTF-16 code units without surrounding whitespace, control characters, line separators or angle brackets. |
+| `version` | Three decimal components, e.g. `1.0.0`. Each component has one to nine digits without leading zeros. |
+| `target` | `local` |
+| `capability` | One operation listed below. New operations require host code and tests. |
+| `inputs`, `outputs` | One-element arrays. Each object has exactly `id` (a slug), `type` (`scalar` or `structure`) and `unit`. Port IDs must differ. |
 | `description` | Plain text, up to 240 UTF-16 code units |
 | `logo` | `box`, `atom`, `chart`, `layers`, `ruler` or `sigma` |
-| `minAppVersion` | Minimum three-component application version. Also requires a build with the v2 reader. |
+| `minAppVersion` | Minimum three-component app version. The examples require 0.1.38. |
 | `fields` | Up to 16 distinct field definitions in display order |
 
-Every field has a slug `id`, a plain `label`, a `type` and a boolean `required`.
+A slug starts with a lowercase ASCII letter and uses lowercase ASCII letters, digits and single internal hyphens, up to 40 characters.
+
+Every configuration field has a slug `id`, a plain `label`, a `type` and a boolean `required`.
 A typed `default` is optional. Number and safe integer fields accept inclusive
 `min` and `max`. Text accepts up to 120 UTF-16 code units. Toggles are boolean.
 Select and unit fields declare 1–16 distinct strings in `options`. A
@@ -108,20 +126,3 @@ const source = await readFile('examples/tools/pressure.json', 'utf8')
 const run = await runLocalTools([source], { format: 'scalar', text: '10' })
 console.log(run.steps[0].value, run.steps[0].manifest.outputs[0].unit)
 ```
-
-## phynite-tool-v1
-
-A manifest is a UTF-8 JSON object up to 16 KiB. Supply exactly the following fields once each. The validator rejects extra fields at every level, including entry points, scripts, permissions and URLs.
-
-| Field | Accepted value |
-| --- | --- |
-| `schema` | `phynite-tool-v1` |
-| `publisher` | A self-declared slug. The names `phynite`, `phynitelab`, `official` and their hyphenated spellings are reserved. |
-| `id` | The publisher, a dot and a tool slug, e.g. `example-lab.energy-scale`. |
-| `name` | A plain label from 1 to 64 UTF-16 code units without surrounding whitespace, control characters, line separators or angle brackets. |
-| `version` | Three decimal components, e.g. `1.0.0`. Each component has one to nine digits without leading zeros. |
-| `target` | `local` for installable tools. Older `local-preview` definitions are for standalone validation only. |
-| `capability` | One operation listed above. New operations require host code and tests. |
-| `inputs`, `outputs` | One-element arrays. Each object has exactly `id` (a slug), `type` (`scalar` or `structure`) and `unit`. Port IDs must differ. |
-
-A slug starts with a lowercase ASCII letter and uses lowercase ASCII letters, digits and single internal hyphens, up to 40 characters.

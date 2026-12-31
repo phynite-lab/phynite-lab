@@ -1,9 +1,13 @@
 {
-  "schema": "phynite-tool-v1",
+  "schema": "phynite-tool-v2",
   "id": "example-lab.energy-scale",
   "publisher": "example-lab",
   "name": "Energy per atom",
-  "version": "1.0.0",
+  "version": "2.0.0",
+  "description": "Convert energy per atom from eV to meV.",
+  "logo": "sigma",
+  "minAppVersion": "0.1.38",
+  "fields": [],
   "target": "local",
   "capability": "convert-units",
   "inputs": [

@@ -1,9 +1,13 @@
 {
-  "schema": "phynite-tool-v1",
+  "schema": "phynite-tool-v2",
   "id": "example-lab.volume-per-atom",
   "publisher": "example-lab",
   "name": "Volume per atom",
-  "version": "1.0.0",
+  "version": "2.0.0",
+  "description": "Divide the periodic cell volume by the number of atoms.",
+  "logo": "layers",
+  "minAppVersion": "0.1.38",
+  "fields": [],
   "target": "local",
   "capability": "volume-per-atom",
   "inputs": [

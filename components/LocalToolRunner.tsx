@@ -7,7 +7,7 @@ import { compatibleTools, type ToolManifest } from '@/lib/tools-sdk';
 import { compatibleVersion } from '@/lib/tool-node';
 import { ToolFields, formValues } from './ToolFields';
 import type { ToolValues } from '@/lib/tool-fields';
-import { toolKey, type LocalTool } from '@/lib/tools-sdk-registry';
+import { latestToolVersions, toolKey, type LocalTool } from '@/lib/tools-sdk-registry';
 import { runLocalTools, toolChainLimit, toolInputLimit, type ToolInput, type ToolRun } from '@/lib/tools-sdk-run';
 import { downloadToolJson, readToolFile } from './use-local-tools';
 import './local-tools.css';
@@ -29,8 +29,8 @@ export function LocalToolRunner({ source, manifest, tools }: {
   const last = chain.at(-1)?.manifest ?? manifest;
   const enabled = tools.filter(item => item.enabled && compatibleVersion(item.manifest));
   const missing = chain.some(item => !enabled.some(tool => tool.source === item.source));
-  const choices = enabled.filter(item => compatibleTools(last, item.manifest) && toolKey(item.manifest) !== toolKey(manifest)
-    && !chain.some(tool => tool.source === item.source));
+  const choices = latestToolVersions(enabled.filter(item => compatibleTools(last, item.manifest)
+    && item.manifest.id !== manifest.id && !chain.some(tool => tool.manifest.id === item.manifest.id)));
 
   function reset() { setResult(undefined); setProblem(''); }
   function edit(next: ToolInput) { reset(); setInput(next); }

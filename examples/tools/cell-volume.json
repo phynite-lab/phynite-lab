@@ -1,9 +1,13 @@
 {
-  "schema": "phynite-tool-v1",
+  "schema": "phynite-tool-v2",
   "id": "example-lab.cell-volume",
   "publisher": "example-lab",
   "name": "Cell volume",
-  "version": "1.0.0",
+  "version": "2.0.0",
+  "description": "Calculate the volume of a periodic cell from its three lattice vectors.",
+  "logo": "box",
+  "minAppVersion": "0.1.38",
+  "fields": [],
   "target": "local",
   "capability": "cell-volume",
   "inputs": [

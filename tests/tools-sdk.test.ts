@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
-import { changeLocalTools, localToolStorageKey, parseLocalTools } from '../lib/tools-sdk-registry.ts';
+import { changeLocalTools, latestToolVersions, localToolStorageKey, parseLocalTools } from '../lib/tools-sdk-registry.ts';
+import { executeToolNode } from '../lib/tool-node.ts';
 import { runLocalTools, toolInputLimit } from '../lib/tools-sdk-run.ts';
 import { previewConversion, toolManifestLimit, validateToolManifest, type ToolManifest } from '../lib/tools-sdk.ts';
 
@@ -29,7 +34,7 @@ test('invalid metadata, permissions, ports and mismatched quantities cannot ente
   const input = example.inputs[0];
   const output = example.outputs[0];
   for (const patch of [
-    { schema: 'phynite-tool-v2' }, { publisher: 'phynite', id: 'phynite.example' },
+    { schema: 'phynite-tool-v1' }, { publisher: 'phynite', id: 'phynite.example' },
     { id: 'example-lab.other.thing' }, { publisher: 'other' }, { name: '<svg>' }, { name: 'abc\nxyz' },
     { name: 'x'.repeat(65) }, { version: '1.0' }, { version: '01.1.0' }, { version: [1, 2, 3] },
     { target: 'hpc' }, { capability: 'execute' }, { command: 'anything' }, { permissions: [] }, { url: 'file:example' },
@@ -82,7 +87,7 @@ test('library is profile-scoped and preserves original source across explicit ve
   assert.notEqual(localToolStorageKey('a/b', 'c'), localToolStorageKey('a', 'b/c'));
   assert.notEqual(localToolStorageKey('a', 'b'), localToolStorageKey('a', 'c'));
   const first = '\uFEFF' + source.replaceAll('\n', '\r\n');
-  const second = source.replace('1.0.0', '1.0.1');
+  const second = source.replace('2.0.0', '2.0.1');
   const stored = changeLocalTools(null, { action: 'install', source: first });
   assert.deepEqual(JSON.parse(stored), [{ source: first, enabled: true }]);
   for (const conflict of [first, source, source.replace('Energy', 'Different'), source.replace('"local"', '"local-preview"'), '{}']) {
@@ -99,6 +104,67 @@ test('library is profile-scoped and preserves original source across explicit ve
     assert.equal(parseLocalTools(corrupt), null);
     assert.throws(() => changeLocalTools(corrupt, { action: 'install', source }));
   }
+});
+
+test('new imports, local runs and CLI accept only v2 while pinned legacy nodes replay byte-for-byte', async t => {
+  const { id, name, publisher, inputs, outputs, capability } = example;
+  const legacy = '\uFEFF' + JSON.stringify({ schema: 'phynite-tool-v1', id, name, publisher, version: '1.0.0',
+    target: 'local', inputs, outputs, capability }) + '\r\n';
+  assert.deepEqual(validateToolManifest(legacy), { ok: false, issue: 'schema' });
+  assert.throws(() => changeLocalTools(null, { action: 'install', source: legacy }), /Incompatible/);
+  await assert.rejects(runLocalTools([legacy], { format: 'scalar', text: '0.125' }), /manifest/);
+
+  const dir = mkdtempSync(join(tmpdir(), 'phynite-tools-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'tool.json');
+  const cli = fileURLToPath(new URL('../scripts/validate-tool.mjs', import.meta.url));
+  for (const [text, exit] of [[legacy, 1], [source, 0]] as const) {
+    writeFileSync(file, text);
+    const result = spawnSync(process.execPath, ['--experimental-strip-types', cli, file], { encoding: 'utf8' });
+    assert.equal(result.status, exit, result.stderr);
+    if (exit === 1) assert.match(result.stderr, /schema/);
+  }
+
+  const existing = JSON.stringify([{ source: legacy, enabled: true }]);
+  const stored = changeLocalTools(existing, { action: 'install', source });
+  const tools = parseLocalTools(stored)!;
+  assert.equal(tools[0].source, legacy);
+  assert.deepEqual(latestToolVersions(tools), [tools[1]]);
+  assert.deepEqual(latestToolVersions([tools[0]], 'manage'), []);
+  const result = executeToolNode({ source: tools[0].source, sha256: sha256(legacy), values: {}, scalar: '0.125' });
+  assert.equal(result.value, '125');
+  assert.equal(result.unit, 'meV/atom');
+  assert.equal(result.manifestSha256, sha256(legacy));
+  assert.equal(changeLocalTools(stored, { action: 'uninstall', source }), existing);
+});
+
+test('one enabled version per ID, ordered numerically and compatible with the current host', () => {
+  const versions = ['2.9.8', '2.10.1', '2.10.0', '2.10.2', '3.0.0'].map(version => ({
+    source: JSON.stringify({ ...example, version, ...(version === '3.0.0' && { minAppVersion: '99.0.0' }) }),
+    enabled: version !== '2.10.2',
+  }));
+  const tools = parseLocalTools(JSON.stringify([...versions, { source: volume, enabled: true }]))!;
+  assert.deepEqual(latestToolVersions(tools), [tools[1], tools[5]]);
+  assert.deepEqual(latestToolVersions(tools, 'manage'), [tools[1], tools[5]]);
+  assert.throws(() => changeLocalTools(null, { action: 'install', source: tools[4].source }), /Incompatible/);
+  tools[1].enabled = false;
+  assert.deepEqual(latestToolVersions(tools), [tools[2], tools[5]]);
+  for (const tool of tools) tool.enabled = false;
+  assert.deepEqual(latestToolVersions(tools), []);
+  assert.deepEqual(latestToolVersions(tools.slice(0, 4), 'manage'), [tools[3]]);
+});
+
+test('all bundled tool examples install directly as v2', () => {
+  const dir = new URL('../examples/tools/', import.meta.url);
+  let stored = '';
+  for (const file of readdirSync(dir).filter(file => file.endsWith('.json'))) {
+    const source = readFileSync(new URL(file, dir), 'utf8');
+    assert.equal(JSON.parse(source).schema, 'phynite-tool-v2');
+    stored = changeLocalTools(stored || null, { action: 'install', source });
+  }
+  const tools = parseLocalTools(stored)!;
+  assert.ok(tools.length > 0);
+  assert.deepEqual(latestToolVersions(tools), tools);
 });
 
 const poscar = '\uFEFFTest cell\r\n1\r\n3 0 0\r\n1 4 0\r\n1 1 -5\r\nSi\r\n2\r\nDirect\r\n0 0 0\r\n.5 .5 .5\r\n';

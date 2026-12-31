@@ -5,7 +5,7 @@ import { cellVolume, cellVectorsFromLattice } from './crystal-cell.ts';
 import { orderedStructureIssue } from './structure-occupancy.ts';
 import type { ParsedStructure } from './structure-parsers.ts';
 import { resolveFields, supportsVersion, type ToolValues } from './tool-fields.ts';
-import { compatibleTools, convertToolOutput, previewConversion, validateToolManifest, type ScalarUnit, type ToolManifest } from './tools-sdk.ts';
+import { compatibleTools, convertToolOutput, previewConversion, readStoredToolManifest, type ScalarUnit, type ToolManifest } from './tools-sdk.ts';
 
 export type NodeConfiguration = { source: string; sha256: string; values: ToolValues; scalar?: string };
 export type ScalarResult = { value: string; unit: ScalarUnit };
@@ -19,7 +19,7 @@ export function readNodeTool(config: Record<string, unknown>) {
     || Object.keys(config).some(key => !['source', 'sha256', 'values', 'scalar'].includes(key))) {
     throw Error('Check the tool definition and its SHA-256.');
   }
-  const check = validateToolManifest(source);
+  const check = readStoredToolManifest(source);
   if (!check.ok || check.manifest.target !== 'local') throw Error('Invalid tool definition.');
   const m = check.manifest;
   if (!compatibleVersion(m)) throw Error('Update Phynite Lab to use this tool.');
