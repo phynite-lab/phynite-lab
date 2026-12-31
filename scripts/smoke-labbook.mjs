@@ -214,6 +214,21 @@ try {
   assert.equal(runtime.mode,'local');
   assert.ok(!runtime.cloud?.authenticated);
   const {project} = await local('/api/phynite/v1/projects',{name});
+  const projectPreloads = [];
+  const record = req => {
+    const url = new URL(req.url());
+    if (url.pathname.startsWith('/projects/') && url.searchParams.has('_rsc')) projectPreloads.push(url.pathname);
+  };
+  page.on('request',record);
+  await page.reload();
+  const projectLink = page.locator('tr a[href="/projects/'+project.id+'"]');
+  await expect(projectLink).toBeVisible();
+  await projectLink.hover();
+  await page.evaluate(() => document.fonts.ready);
+  await page.locator('[data-tour="labbook"]').first().click();
+  await expect(button('Add entry to Open')).toBeVisible();
+  page.off('request',record);
+  assert.deepEqual(projectPreloads,[], 'Opening Labbook should not fetch unrelated project routes');
   await testNotes(project.id);
   await testThread(project.id);
   await testConnector(project.id);

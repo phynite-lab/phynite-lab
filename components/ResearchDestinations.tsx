@@ -121,7 +121,7 @@ export function ResearchDestinations({ project, replay, compact = false }: { pro
   if (compact && !primary.some(([id]) => id === view)) return null;
   const links = (compact ? primary : destinations).filter(([id]) => !project || id === 'modules').map(([id, label, Icon]) => {
     const href = id === 'projects' ? '/workspace' : '/workspace?view=' + id;
-    return <Link key={id} href={href} data-tour={id} aria-current={!project && view === id ? 'page' : undefined} onClick={event => {
+    return <Link key={id} href={href} prefetch={false} data-tour={id} aria-current={!project && view === id ? 'page' : undefined} onClick={event => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault(); shell.navigate('home', href);
     }}>{!compact && <Icon size={14} />}{label}</Link>;
@@ -187,5 +187,5 @@ export function ProjectSearch() {
       }
     }} />
   </label>{team ? <TeamProjectSearch key={workspace.selected} /> : matches.slice(0,6).map(item =>
-    <Link key={item.key} href={item.href} title={item.name}><span>{item.name}</span></Link>)}</div>;
+    <Link key={item.key} href={item.href} prefetch={false} title={item.name}><span>{item.name}</span></Link>)}</div>;
 }
