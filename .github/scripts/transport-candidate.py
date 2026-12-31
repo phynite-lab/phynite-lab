@@ -68,6 +68,9 @@ def main() -> None:
     lock = json.loads(catalog.read_text())
     record = candidate(wheel, target, lock['source'])
     print('Candidate awaiting validation', json.dumps(record), flush=True)
+    approved = lock['targets'][target].get('qualifiedWheel')
+    if approved is not None and record != approved:
+        raise RuntimeError('The native rebuild differs from the reviewed wheel. Review the toolchain and source.')
     lock['targets'][target]['qualifiedWheel'] = record
     catalog.write_text(json.dumps(lock))
     if not runtime.begin_tool('btp', libs, ['qe']):

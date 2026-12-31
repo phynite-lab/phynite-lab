@@ -65,7 +65,7 @@ def install_band_window_validation() -> None:
 
 
 def install_sandbox_fft_adapter() -> None:
-    """Seatbelt denies POSIX semaphore creation, even for a single FFT worker.
+    """The native sandbox restricts semaphores and shared memory files.
 
     Keep BoltzTraP2's own fft_worker, numerical kernels and requested worker
     count. Swap only its IPC primitives for in-process queues and threads.
@@ -92,11 +92,18 @@ def install_sandbox_fft_adapter() -> None:
                     args[4].put(error)  # fft_worker sends all results to oqueue.
             super().__init__(target=run_fft, daemon=True)
 
-    fite.mp = SimpleNamespace(Queue=Results, Process=Worker, sharedctypes=fite.mp.sharedctypes)
+    def allocate(typecode, length):
+        # Upstream views this as an array of C doubles via np.frombuffer.
+        # Threads share the buffer directly without a /dev/shm allocation.
+        if typecode != "d":
+            raise ValueError("Unsupported BoltzTraP2 FFT buffer type.")
+        return np.zeros(length, dtype=np.double)
+
+    fite.mp = SimpleNamespace(Queue=Results, Process=Worker, sharedctypes=SimpleNamespace(RawArray=allocate))
 
 
 def main() -> int:
-    if sys.platform == "darwin" and os.environ.get("PHYNITE_EXECUTION_MODE") == "local-native-sandbox":
+    if sys.platform in {"darwin", "linux"} and os.environ.get("PHYNITE_EXECUTION_MODE") == "local-native-sandbox":
         install_sandbox_fft_adapter()
     install_noncollinear_espresso_adapter()
     install_band_window_validation()

@@ -7,6 +7,8 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
+from types import ModuleType
 import tempfile
 import threading
 import unittest
@@ -35,6 +37,35 @@ class TransportRuntimeTests(unittest.TestCase):
         self.assertEqual(progress["tool"], "btp")
         self.assertEqual(progress["state"], expected, progress)
         return progress
+
+    def test_fft_adapter_shares_double_buffers_in_memory_and_propagates_worker_failure(self):
+        try:
+            import numpy
+        except ImportError:
+            self.skipTest('requires the numerical test environment')
+        from backend.compute.btp2_soc import install_sandbox_fft_adapter
+        package = ModuleType("BoltzTraP2")
+        package.fite = ModuleType("BoltzTraP2.fite")
+        with patch.dict(sys.modules, {"BoltzTraP2": package, "BoltzTraP2.fite": package.fite}):
+            install_sandbox_fft_adapter()
+        adapter = package.fite.mp
+        with patch("tempfile.mkstemp", side_effect=AssertionError("FFT buffers must be in memory")):
+            vector = adapter.sharedctypes.RawArray("d", 6)
+            view = numpy.frombuffer(vector).reshape((-1, 3))
+            view[1, 0] = -0.125
+            self.assertEqual(vector[3], -0.125)
+            result = adapter.Queue()
+
+            def fail(*args):
+                raise ValueError("worker failed")
+
+            worker = adapter.Process(target=fail, args=(None, vector, None, adapter.Queue(), result))
+            worker.start()
+            worker.join(timeout=5)
+            self.assertFalse(worker.is_alive())
+            self.assertFalse(result.empty())
+            with self.assertRaisesRegex(ValueError, "worker failed"):
+                result.get()
 
     def test_all_targets_are_bound_to_exact_reviewed_dft_and_list_dependencies(self):
         manifest = json.loads(CATALOG.with_name("transport-manifest.json").read_text())

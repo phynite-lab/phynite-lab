@@ -116,9 +116,10 @@ units, finite values and sampled coefficients. The Apple Silicon run produced
 964 rows. The original package check and a clean independent installation
 matched trace SHA-256 `3137e1c2b51ceb7ee28b7b0f5f53a1c029c760ffa5b8b62f4c8b296f5a53ee95`.
 The regression tests the installed adapter. It does not establish convergence
-for research use or independent physical validation. macOS sandboxed runs use
-in-process queues and threads for the original upstream FFT worker because
-Seatbelt denies POSIX named semaphore creation. The sandbox policy, FFT
+for research use or independent physical validation. Sandboxed runs use
+in-process queues, threads and a contiguous double buffer for the upstream
+FFT worker. macOS Seatbelt denies POSIX named semaphores. On Linux,
+the isolated /dev/shm is read-only. The sandbox policy, FFT
 kernel and scientific parameters are unchanged.
 
 ## Package an already verified target
