@@ -56,3 +56,9 @@
 .ledger-extensions div small { flex:none; }
 .ledger-extensions p { color:var(--v6-mid); margin:6px 0; }
 .ledger-extensions code { display:block; font:11px/1.45 var(--font-code); color:var(--v6-muted); margin-bottom:8px; }
+.ledger-evidence { flex:none; }
+.ledger-evidence summary { cursor:pointer; font-weight:500; }
+.ledger-evidence > div { max-height:40vh; overflow:auto; padding-block:8px; }
+.ledger-evidence article { padding:8px 0; display:grid; gap:4px; border-bottom:1px solid var(--v6-line); }
+.ledger-evidence code { font:11px/1.5 var(--font-code); color:var(--v6-mid); }
+.ledger-evidence button { justify-self:start; margin-top:6px; }

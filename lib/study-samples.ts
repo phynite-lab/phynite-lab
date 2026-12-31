@@ -68,16 +68,18 @@ export async function readSample(graph:ProjectWorkflow, candidate:RunCandidate, 
       const output = await checkedFile(artifacts, 'logs/scf.out', 20000000, signal);
       const warnings = checkScfOutput(output.text, result.summary?.totalEnergyRy, data.atoms);
       if (study) data.invariant = JSON.stringify([study.sourceSha256, study.templateSha256, data.invariant]);
-      return { id, status:row.status, ...data, warnings, diagnostic:'ready' };
+      return { id, status:row.status, ...data, warnings, diagnostic:'ready', manifestSha256:result.artifactPagination?.manifestSha256 };
     }
     if (metric !== 'energy' && attempt.jobKind === 'MD_SIMULATION') {
-      const { simulation, result } = await phyniteMdSimulations.get(attempt.jobId);
+      const { simulation, result, manifestSha256 } = await phyniteMdSimulations.get(attempt.jobId);
       const manifest = result as { provenance?:Record<string,unknown>; calculationId?:string; status?:string } | undefined;
       if (simulation.projectId !== project || simulation.id !== id || simulation.status !== 'COMPLETED' ||
           !manifest?.provenance || manifest.status !== 'completed' || manifest.calculationId !== id) throw Error('unverified');
       const files = result?.artifacts;
       const provenance = manifest.provenance;
       const source = provenance.source as { path?:string; sha256?:string } | undefined;
+      if (typeof provenance.ovitoVersion !== 'string' || !provenance.ovitoVersion.trim() ||
+          provenance.ovitoVersion.trim().toLowerCase() === 'unknown' || provenance.positionUnits !== 'angstrom') throw Error('unverified');
       if (!source?.path || !source.sha256 || files?.find(row => row.path === 'data.structure')?.role !== 'input' ||
           files.find(row => row.path === 'in.lammps')?.role !== 'input' ||
           files.find(row => row.path === 'thermo.json')?.role !== 'data') throw Error('unverified');
@@ -89,7 +91,7 @@ export async function readSample(graph:ProjectWorkflow, candidate:RunCandidate, 
       const input = await checkedFile(files, 'in.lammps', 2000000, signal);
       const thermo = await checkedFile(result?.artifacts, 'thermo.json', 20000000, signal);
       const data = mdMeasurement(metric, readMdThermoEvidence(JSON.parse(thermo.text)), start, end, manifest.provenance, input.text, input.hash, axis, attempt.executedNode?.study?.value);
-      return { id, status:row.status, ...data, diagnostic:'ready',
+      return { id, status:row.status, ...data, diagnostic:'ready', manifestSha256,
         invariant:JSON.stringify([structure.hash, provenance.ovitoVersion, provenance.positionUnits, data.invariant]) };
     }
     throw Error('missing-evidence');

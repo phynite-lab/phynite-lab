@@ -647,7 +647,7 @@ export const phyniteMdSimulations = {
       { method: "POST", body },
     )),
   get: (simulationId: string) =>
-    phyniteApi<{ simulation: MdSimulationRun; result?: { artifacts?: MdSimulationArtifact[] } }>(
+    phyniteApi<{ simulation: MdSimulationRun; manifestSha256?: string; result?: { artifacts?: MdSimulationArtifact[] } }>(
       `/v1/md/simulations/${encodeURIComponent(simulationId)}`,
       { cache: "no-store" },
     ),

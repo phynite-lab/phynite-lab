@@ -394,7 +394,7 @@ async function startResearch(packageRoot) {
 }
 
 export async function runCli(args = process.argv.slice(2), { packageRoot = PACKAGE_ROOT } = {}) {
-  if (['access', 'projects', 'runs', 'studies', 'diagnostics', 'prompts', 'literature', 'mcp'].includes(args[0])) {
+  if (['access', 'projects', 'runs', 'studies', 'diagnostics', 'prompts', 'literature', 'papers', 'mcp'].includes(args[0])) {
     const { runEvidenceCli } = await import('./evidence-cli.mjs');
     return runEvidenceCli(args);
   }

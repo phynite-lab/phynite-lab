@@ -142,10 +142,12 @@ export async function referenceForComparison(graph: ProjectWorkflow, study?: Exe
 }
 
 /** Materialize ordinary graph nodes. Existing upload/compiler/approval/scheduler own execution. */
-export async function createParameterStudy(graph: ProjectWorkflow, study: ParameterStudy, point: { x: number; y: number }, createId = () => `study_${crypto.randomUUID()}`) {
+export async function createParameterStudy(graph: ProjectWorkflow, study: ParameterStudy, point: { x: number; y: number }, createId = () => `study_${crypto.randomUUID()}`, studyId = createId()) {
   const cases = previewParameterStudy(graph, study), definition = parameterDefinition(study.parameter);
   const { root, source, structure, analyses } = template(graph, study);
-  const baseSignature = stableWorkflowJson(graph), studyId = createId(), createdAt = new Date().toISOString();
+  if (graph.nodes.some(node => (node.configuration.parameterStudy as StudyProvenance | undefined)?.studyId === studyId))
+    throw Error('This proposal already has saved cases. Open the saved study.');
+  const baseSignature = stableWorkflowJson(graph), createdAt = new Date().toISOString();
   const [sourceSha256, templateSha256] = await Promise.all([hash({ structure, resources: source.resources }), hash(root.kind === 'md' ? { md: root, analyses } : { scf: root, analyses })]);
   const nodes: WorkflowNode[] = [], edges: ProjectWorkflow['edges'] = [], groups: ProjectWorkflow['groups'] = [];
   const templateNodes = [root, ...analyses];

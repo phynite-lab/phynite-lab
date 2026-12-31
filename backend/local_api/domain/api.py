@@ -1964,6 +1964,9 @@ class PhyniteApi:
             children = [item for item in self.services.list_project_items(project_id) if item.get('ownerId') == user_id]
             if any((item.get('entityType') in {'CALCULATION', 'MD_ANALYSIS', 'MD_SIMULATION', 'MLIP_JOB', 'AI_DISCOVERY', 'AI_CAMPAIGN'} and item.get('status') in {'QUEUED', 'RUNNING', 'CANCEL_REQUESTED', 'PREPARING', 'queued', 'running', 'executing'} for item in children)):
                 raise ApiError(409, 'Cancel active jobs and wait for the worker to finish before deleting this project.', 'PROJECT_COMPUTE_ACTIVE')
+            if any(row.get("project") == project_id and row.get("status") in ("running", "paused", "stopping")
+                   for row in self.services.list_owner_items(user_id, "LOCAL_STUDY")):
+                raise ApiError(409, "Stop the active study before deleting this project.", "PROJECT_COMPUTE_ACTIVE")
             if self.before_project_delete:
                 self.before_project_delete()
             self.services.delete_s3_prefix(f'users/{storage_owner(user_id)}/projects/{project_id}/')
@@ -2641,6 +2644,8 @@ class PhyniteApi:
                     manifest = json.loads(raw)
                     if not isinstance(manifest, dict) or manifest.get('calculationId') != simulation_id or manifest.get('kind') != 'md-simulation':
                         raise ValueError('MD simulation result identity mismatch')
+                    # Bind comparisons to exact retained bytes, before generating download URLs.
+                    payload['manifestSha256'] = hashlib.sha256(raw).hexdigest()
                     for artifact in manifest.get('artifacts') or []:
                         raw_path = artifact.get('path') if isinstance(artifact, dict) else None
                         if not isinstance(raw_path, str) or not re.fullmatch('[A-Za-z0-9_.\\-/]+', raw_path) or raw_path.startswith('/') or any((part in {'', '.', '..'} for part in raw_path.split('/'))):

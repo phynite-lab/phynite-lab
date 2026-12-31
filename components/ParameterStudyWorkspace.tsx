@@ -6,6 +6,7 @@ import { ArrowRight, Box, ChevronRight, CircleAlert, Cpu, GitBranch, Info, Layer
 import { useLocale } from '@/app/locale-provider';
 import { MdStudyPreview } from './MdStudyPreview';
 import { isMdParameter, mdStudyMatches } from '@/lib/md-parameter-study';
+import { StudyAutomation, useStudyPlans, type StudyRecord } from './StudyAutomation';
 import { ScientificCompare } from './ScientificCompare';
 import { UiSelect } from './UiSelect';
 import { createParameterStudy, parameterDefinition, previewParameterStudy, studyParameters, studyRange, studyTemplates, studyValues, type ParameterStudy, type StudyParameter, type StudyProvenance } from '@/lib/workflow-parameter-study';
@@ -13,7 +14,8 @@ import type { ProjectWorkflow, WorkflowAttempt, WorkflowKind } from '@/lib/proje
 import '@/app/parameter-study.css';
 
 type Comparison = {md:boolean;study?:{id:string;name:string}};
-export function ParameterStudyWorkspace({ historyState, comparison, setComparison, graph, attempts, availableKinds, disabled, onApply, onOpen, onRun, onCanvas, onShowCases }: {
+export function ParameterStudyWorkspace({ visible, onPrepare, historyState, comparison, setComparison, graph, attempts, availableKinds, disabled, onApply, onOpen, onRun, onCanvas, onShowCases }: {
+  visible:boolean; onPrepare:(ids:string[])=>Promise<number|undefined>;
   historyState:'loading'|'loaded'|'unavailable';
   comparison?:Comparison; setComparison:(view?:Comparison)=>void;
   graph: ProjectWorkflow; attempts: WorkflowAttempt[]; availableKinds: ReadonlySet<WorkflowKind>; disabled: boolean;
@@ -21,6 +23,8 @@ export function ParameterStudyWorkspace({ historyState, comparison, setCompariso
   onShowCases: (nodeIds: string[]) => void; onOpen: (nodeId: string) => void; onRun: (targets: string[]) => void; onCanvas: () => void;
 }) {
   const { t } = useLocale();
+  const plans = useStudyPlans(graph.projectId, visible);
+  const [proposal, setProposal] = useState<StudyRecord>();
   const initialMd = availableKinds.has('md') && (!availableKinds.has('scf') || !studyTemplates(graph).length && !!studyTemplates(graph, 'md').length);
   const [templateId, setTemplateId] = useState(''), [parameter, setParameter] = useState<StudyParameter>(initialMd ? 'velocity-seed' : 'biaxial-ab');
   const md = isMdParameter(parameter);
@@ -39,7 +43,7 @@ export function ParameterStudyWorkspace({ historyState, comparison, setCompariso
   const chooseParameter = (next: StudyParameter) => {
     const values = parameterDefinition(next).values;
     const numbers = studyValues(values);
-    setParameter(next); setValuesText(values); setRange(false); setError('');
+    setProposal(undefined); setParameter(next); setValuesText(values); setRange(false); setError('');
     setStart(String(numbers[0])); setStop(String(numbers.at(-1))); setStep(String(numbers[1] - numbers[0]));
   };
   const preview = useMemo(() => {
@@ -60,6 +64,9 @@ export function ParameterStudyWorkspace({ historyState, comparison, setCompariso
   const builder = !studies.length || creatingFor === (md ? 'md' : 'qe');
   const currentId = studies.some(study => study.studyId === selectedStudy) ? selectedStudy : studies.at(-1)?.studyId;
   const currentNodes = studyNodes.filter(item => item.provenance.studyId === currentId);
+  const primary = currentNodes.filter(({node})=>node.kind===(md?'md':'scf'))
+    .sort((a,b)=>a.provenance.caseIndex-b.provenance.caseIndex).map(({node,provenance})=>({id:node.id,provenance}));
+  const executing = plans.rows?.some(record=>record.study===currentId && ['running','paused','stopping'].includes(record.status));
   const hasEditedAxis = currentNodes.some(({ node, provenance }) => node.kind === 'md' &&
     !mdStudyMatches(node, provenance.parameter, provenance.value, provenance.stage?.id));
   const caseIndices = [...new Set(currentNodes.map(item => item.provenance.caseIndex))].sort((a, b) => a - b);
@@ -67,8 +74,17 @@ export function ParameterStudyWorkspace({ historyState, comparison, setCompariso
     if (!modulesReady || disabled || working || !preview.study) return;
     setWorking(true); setError('');
     try {
-      const result = await createParameterStudy(graph, preview.study, { x: Math.max(0, ...graph.nodes.map(node => node.position.x)) + 360, y: Math.min(80, ...graph.nodes.map(node => node.position.y)) });
+      const study = preview.study;
+      if (proposal && (proposal.spec.axis !== study.parameter || proposal.spec.question !== study.question ||
+          JSON.stringify(proposal.spec.values) !== JSON.stringify(study.values))) {
+        throw new Error(t('Restore the proposed question and cases or detach this proposal.', 'Kembalikan pertanyaan dan kasus usulan atau lepaskan usulan ini.'));
+      }
+      const result = await createParameterStudy(graph, study, {
+        x: Math.max(0, ...graph.nodes.map(node => node.position.x)) + 360,
+        y: Math.min(80, ...graph.nodes.map(node => node.position.y)),
+      }, undefined, proposal?.proposedStudy);
       if (!onApply(result)) throw new Error(t('The workflow changed while preparing this study. Review the preview and try again.', 'Workflow berubah saat studi disiapkan. Tinjau pratinjau dan coba lagi.'));
+      setProposal(undefined);
       setSelectedStudy(result.studyId);
       setCreatingFor(undefined);
     } catch (failure) { setError((failure as Error).message); }
@@ -89,13 +105,25 @@ export function ParameterStudyWorkspace({ historyState, comparison, setCompariso
       <button className="v6-button" aria-pressed={!comparing && md} onClick={() => { if (!md) chooseParameter('velocity-seed'); setComparison(); }}>{t('MD study','Studi MD')}</button>
       <button className="v6-button" aria-pressed={comparing} onClick={() => { setComparison({md}); }}>Scientific Compare</button>
       {!comparing && studies.length > 0 && <button className="v6-button study-toggle" type="button"
-        onClick={() => setCreatingFor(builder ? undefined : md ? 'md' : 'qe')}>
+        onClick={() => { setProposal(undefined); setCreatingFor(builder ? undefined : md ? 'md' : 'qe'); }}>
         {!builder && <Plus size={13}/>}{builder ? t('Saved studies','Studi tersimpan') : t('New study','Studi baru')}</button>}
     </div>
+    {!comparing && plans.issue && <p role="alert">{plans.issue}</p>}
+    {!comparing && plans.rows?.filter(item=>item.status==='draft' && !graph.nodes.some(node=>
+      item.proposedStudy && (node.configuration.parameterStudy as StudyProvenance | undefined)?.studyId===item.proposedStudy)).map(item=>
+      <div className="study-proposal" key={item.id}>
+        <span>{item.agent || (item.replication ? t('Replication','Replikasi') : t('Local draft','Draf lokal'))} · {item.spec.question}</span>
+        {proposal?.id===item.id ? <button className="v6-button" onClick={()=>setProposal(undefined)}>{t('Detach proposal','Lepaskan usulan')}</button> :
+        <button className="v6-button" onClick={()=>{
+          chooseParameter(item.spec.axis); setProposal(item);
+          setName(item.replication ? t('Replication','Replikasi')+' · '+(item.replication.citation || item.replication.sourceId).slice(0,78) : 'Parameter study'); setQuestion(item.spec.question);
+          setValuesText(item.spec.values.join(', ')); setCreatingFor(isMdParameter(item.spec.axis)?'md':'qe');
+        }}>{t('Use proposal','Gunakan usulan')}</button>}
+      </div>)}
     {historyState !== 'loaded' && (comparing || !builder) && <p role="status">{historyState === 'loading'
       ? t('Loading run history…','Memuat riwayat run…')
       : t('Workflow history unavailable. Displayed states may be outdated.', 'Riwayat workflow tidak tersedia. Status mungkin sudah berubah.')}</p>}
-    {comparing ? <ScientificCompare key={String(comparison.md)+comparison.study?.id} graph={graph} attempts={attempts} initialMd={comparison.md} initialStudy={comparison.study}/> : <>
+    {comparing ? <ScientificCompare key={String(comparison.md)+comparison.study?.id} graph={graph} attempts={attempts} initialMd={comparison.md} initialStudy={comparison.study} plans={plans.rows}/> : <>
     {!modulesReady && builder && <p className="study-validation" role="status">
       {md ? t('Enable LAMMPS and any connected OVITO analyses.', 'Aktifkan LAMMPS dan analisis OVITO yang terhubung.') : t('Enable Quantum ESPRESSO and all connected analysis tools to create a study.', 'Aktifkan Quantum ESPRESSO dan semua alat analisis yang terhubung untuk membuat studi.')} <Link href="/workspace?view=modules">{t('Manage tools', 'Kelola alat')} →</Link>
     </p>}
@@ -196,6 +224,9 @@ export function ParameterStudyWorkspace({ historyState, comparison, setCompariso
         </header>
         {currentNodes[0]?.provenance.question && <p className="study-question">{currentNodes[0].provenance.question}</p>}
         <p>{t('Changes to the template leave these cases unchanged.', 'Perubahan template tidak mengubah kasus ini.')}</p>
+        {primary.length>0 && plans.rows && <StudyAutomation key={currentId} project={graph.projectId}
+          targets={primary} plans={plans} proposal={plans.rows.find(row=>row.status==='draft' && row.proposedStudy===currentId)} prepare={onPrepare}
+          disabled={disabled || hasEditedAxis || !availableKinds.has(md?'md':'scf')}/>}
         <div className="study-table-scroll"><table><thead><tr><th>{t('Case', 'Kasus')}</th><th>{t('Nodes and actual run states', 'Node dan status eksekusi aktual')}</th></tr></thead><tbody>{caseIndices.map(index => {
           const members = currentNodes.filter(item => item.provenance.caseIndex === index), provenance = members[0].provenance;
           return <tr key={index}><th><small className="study-case-index">{t('Case', 'Kasus')} {index + 1}</small>{provenance.value} <span className="study-case-unit">{provenance.unit}</span></th><td><div className="study-case-modules">{members.map(({ node }) => {
@@ -207,7 +238,7 @@ export function ParameterStudyWorkspace({ historyState, comparison, setCompariso
         <div className="study-results-actions">
           {currentId && attempts.some(row => row.executedNode?.study?.id === currentId && row.jobId) && <button className="study-secondary"
             onClick={() => { setComparison({ md, study:{ id:currentId, name:currentNodes[0].provenance.name } }); }}>{t('Compare cases', 'Bandingkan kasus')}<ArrowRight size={15} aria-hidden="true" /></button>}
-          <button className="study-secondary" onClick={() => onShowCases(targetIds)}>{t('Show cases on Canvas', 'Lihat kasus di Kanvas')}<ArrowRight size={15} aria-hidden="true" /></button><button className="study-primary" disabled={disabled || hasEditedAxis || currentNodes.some(({ node }) => !availableKinds.has(node.kind) && node.kind !== 'structure')} onClick={() => onRun(currentNodes.filter(item => item.node.kind !== 'structure').map(item => item.node.id))}><Play size={14} aria-hidden="true" />{t('Review study run', 'Tinjau eksekusi studi')}</button></div>
+          <button className="study-secondary" onClick={() => onShowCases(targetIds)}>{t('Show cases on Canvas', 'Lihat kasus di Kanvas')}<ArrowRight size={15} aria-hidden="true" /></button><button className="study-primary" disabled={disabled || executing || hasEditedAxis || currentNodes.some(({ node }) => !availableKinds.has(node.kind) && node.kind !== 'structure')} onClick={() => onRun(currentNodes.filter(item => item.node.kind !== 'structure').map(item => item.node.id))}><Play size={14} aria-hidden="true" />{t('Review study run', 'Tinjau eksekusi studi')}</button></div>
         {currentNodes[0] && <details className="study-provenance"><summary>{t('Source & provenance', 'Sumber & provenance')} <span>SHA-256</span></summary><dl><dt>{t('Source crystal', 'Kristal sumber')}</dt><dd>{currentNodes[0].provenance.sourceSha256}</dd><dt>{t('Workflow template', 'Template workflow')}</dt><dd>{currentNodes[0].provenance.templateSha256}</dd></dl></details>}
       </section>;
     })()}

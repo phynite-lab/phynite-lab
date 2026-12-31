@@ -4,14 +4,14 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowUpRight, BookOpenText, Bookmark, Download, Plus, Search, X } from 'lucide-react';
 import { useLocale } from '@/app/locale-provider';
 import type { AiPaper } from '@/lib/ai-literature';
-import { citationCsl, citationDraft, citationIdentity, isIdentifierQuery, readingDraft, reviewLimit, type Screening } from '@/lib/literature-citation';
+import { PaperEvidence } from './PaperEvidence';
+import { citationBibtex, citationCsl, citationDraft, citationIdentity, isIdentifierQuery, readingDraft, reviewLimit, type Screening } from '@/lib/literature-citation';
 import type { LiteratureResult } from '@/lib/public-literature';
-import './literature.css';
 
-function download(papers:AiPaper[]) {
+function download(papers:AiPaper[], bib=false) {
   const link = document.createElement('a');
-  link.download = papers.length > 1 ? 'phynite-references.json' : 'phynite-reference.json';
-  link.href = URL.createObjectURL(new Blob([JSON.stringify(papers.flatMap(citationCsl),null,2)],{type:'application/json'}));
+  link.download = bib ? 'phynite-references.bib' : papers.length > 1 ? 'phynite-references.json' : 'phynite-reference.json';
+  link.href = URL.createObjectURL(new Blob([bib ? citationBibtex(papers) : JSON.stringify(papers.flatMap(citationCsl),null,2)],{type:bib?'application/x-bibtex':'application/json'}));
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href),5000);
 }
@@ -26,14 +26,15 @@ function Papers({papers, onAdd, onFollow, mark}:{
       {paper.doi || paper.source === 'arXiv'
         ? <button type="button" onClick={() => onFollow(citationIdentity(paper))}>{paper.title}</button>
         : <a href={paper.url} rel="noopener noreferrer" target="_blank">{paper.title} <ArrowUpRight size={12} /></a>}
-      <span>{[paper.authors[0] && paper.authors[0] + (paper.authors.length > 1 ? ' et al.' : ''),paper.year,paper.source,paper.abstract ? t('Abstract','Abstrak') : 'Metadata'].filter(Boolean).join(' · ')}</span>
+      <span>{[paper.authors[0] && paper.authors[0] + (paper.authors.length > 1 ? ' et al.' : ''),paper.year,paper.sources?.join(' + ')||paper.source,paper.conflicts && t('Check ','Periksa ')+paper.conflicts.join(', '),paper.abstract ? t('Abstract','Abstrak') : 'Metadata'].filter(Boolean).join(' · ')}</span>
       <div>{mark(paper)}<button className="v6-button" type="button" aria-label={t('Cite ','Kutip ') + paper.title} onClick={() => onAdd(paper)}><Plus/>{t('Cite','Kutip')}</button></div>
     </li>)}</ol>;
 }
 
 type View = { result:LiteratureResult; query:string };
 type Draft = ReturnType<typeof citationDraft> & { list?:boolean };
-export function Literature({ onAdd, onClose, rows, edit, title, setTitle }: {
+export function Literature({ onAdd, onClose, rows, edit, title, setTitle, projects, initialProject }: {
+  projects:{id:string;name:string}[]; initialProject:string;
   title:string; setTitle:(title:string)=>void;
   onAdd:(draft:Draft)=>void; onClose:()=>void; rows:Screening[]; edit:(rows:Screening[])=>void;
 }) {
@@ -46,6 +47,8 @@ export function Literature({ onAdd, onClose, rows, edit, title, setTitle }: {
   const [query,setQuery] = useState('');
   const [history,setHistory] = useState<View[]>([]);
   const [view,setView] = useState<View>();
+  const [local,showLocal] = useState(false);
+  const [project,chooseProject] = useState(initialProject || (projects.length===1?projects[0].id:''));
   const [review, showReview] = useState(false);
   const labels = { review:t('To review','Perlu ditinjau'), include:t('Include','Sertakan'), exclude:t('Exclude','Kecualikan') };
   const included = rows.filter(row => row.decision === 'include').map(row => row.paper);
@@ -115,19 +118,32 @@ export function Literature({ onAdd, onClose, rows, edit, title, setTitle }: {
     onAdd(citationDraft(paper));
   };
   const follow = (id:string) => void find(id,'follow');
-  return <dialog className="lit-dialog" ref={dialog} aria-labelledby="lit-title" onCancel={onClose}>
+  return <dialog className="lit-dialog" data-evidence={local} ref={dialog} aria-labelledby="lit-title" onCancel={onClose}>
     <header>
-      {(review || history.length > 0) && <button type="button" aria-label={t('Previous results','Hasil sebelumnya')} disabled={busy} onClick={() => {
+      {(local || review || history.length > 0) && <button type="button" aria-label={t('Previous results','Hasil sebelumnya')} disabled={busy} onClick={() => {
+        if (local) {showLocal(false);return;}
         if (review) { showReview(false); return; }
         const previous = history[history.length - 1];
         setHistory(history.slice(0,-1)); setView(previous); setQuery(previous.query); setError('');
       }}><ArrowLeft size={15}/></button>}
-      <BookOpenText size={15}/><h2 id="lit-title">{review ? t('Reading list','Daftar bacaan') : t('Literature','Literatur')}</h2>
-      {!review && rows.length > 0 && <button className="lit-review-button" type="button" disabled={busy}
+      <BookOpenText size={15}/><h2 id="lit-title">{local ? t('Project evidence','Bukti proyek') : review ? t('Reading list','Daftar bacaan') : t('Literature','Literatur')}</h2>
+      {!local && !review && <button type="button" className="lit-review-button" disabled={busy}
+        onClick={()=>{showLocal(true);dialog.current?.scrollTo(0,0);}}>{t('Evidence','Bukti')}</button>}
+      {!local && !review && rows.length > 0 && <button className="lit-review-button" type="button" disabled={busy}
         onClick={openReview}><Bookmark size={13}/>{t('Review','Tinjau')} · {rows.length}</button>}
       <button type="button" aria-label={t('Close','Tutup')} onClick={onClose}><X size={15}/></button>
     </header>
-    {review ? <form className="lit-screen" onSubmit={event => {
+    {local ? <div className="lit-local">
+      <label>{t('Local project','Proyek lokal')}
+        <select value={project} onChange={e=>chooseProject(e.target.value)}>
+          <option value="">{t('Choose a project','Pilih proyek')}</option>
+          {projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      </label>
+      {projects.some(p=>p.id===project) ? <PaperEvidence project={project} key={project} paper={details?.paper}/> :
+        <p>{projects.length ? t('Select a destination for the PDF and claims.','Pilih tujuan PDF dan klaim.') :
+          t('Save a local project first.','Simpan proyek lokal terlebih dahulu.')}</p>}
+    </div> : review ? <form className="lit-screen" onSubmit={event => {
       event.preventDefault();
       if (!rows.length) return;
       dialog.current?.close();
@@ -156,6 +172,7 @@ export function Literature({ onAdd, onClose, rows, edit, title, setTitle }: {
       <div className="lit-actions">
         <button className="v6-button" type="submit"><Plus/>{t('Draft in Labbook','Draf di Labbook')}</button>
         <button className="v6-button" type="button" disabled={!included.length} onClick={()=>download(included)}><Download/> CSL JSON ({included.length})</button>
+        <button className="v6-button" type="button" disabled={!included.length} onClick={()=>download(included,true)}><Download/> BibTeX</button>
       </div>
     </form> : <>
     <form onSubmit={event=>{event.preventDefault(); void find(query);}}>
@@ -167,8 +184,8 @@ export function Literature({ onAdd, onClose, rows, edit, title, setTitle }: {
           : <button key="search" className="v6-button" type="submit" disabled={!query.trim()}><Search/>{t('Search','Cari')}</button>}
       </div>
       <div className="lit-scope">
-        <p>{t('Public queries go to Crossref and arXiv. Citation links use OpenAlex.',
-          'Kueri publik dikirim ke Crossref dan arXiv. Tautan sitasi memakai OpenAlex.')}</p>
+        <p>{t('Public search · Crossref, arXiv, OpenAlex and Semantic Scholar.',
+          'Pencarian publik · Crossref, arXiv, OpenAlex, dan Semantic Scholar.')}</p>
         <details><summary>{t('Keyword filters','Filter kata kunci')}</summary>
           <div>
             <select value={sort} onChange={e=>setSort(e.target.value)} aria-label={t('Order','Urutan')} disabled={busy}>
@@ -185,6 +202,8 @@ export function Literature({ onAdd, onClose, rows, edit, title, setTitle }: {
     {error && <p role="alert">{error}</p>}
     {busy && <div className="lit-loading" role="status"><span>{t('Checking sources…','Memeriksa sumber…')}</span><i/><i/><i/></div>}
     {!busy && !error && <div className="lit-results">
+      {result?.kind==='search' && <div className="lit-providers">{result.providers.map(item=>
+        <small key={item.name} title={item.retrievedAt}>{item.name} · {item.status==='ok'?item.count:item.status}</small>)}</div>}
       {result?.warnings.map(message=><p key={message} role="status">{message}</p>)}
       {result?.kind === 'search' && (result.papers.length ? <Papers mark={mark} papers={result.papers} onAdd={add} onFollow={follow}/>
         : <p role="status">{t('No matches. Try a DOI or a broader search.','Tidak ada hasil. Coba DOI atau pencarian yang lebih luas.')}</p>)}
@@ -198,6 +217,8 @@ export function Literature({ onAdd, onClose, rows, edit, title, setTitle }: {
           {mark(details.paper)}
           <button className="v6-button" type="button" onClick={()=>add(details.paper)}><Plus/>{t('Add to Labbook','Tambahkan ke Labbook')}</button>
           <button className="v6-button" type="button" onClick={()=>download([details.paper])}><Download/> CSL JSON</button>
+          <button type="button" className="v6-button" onClick={()=>download([details.paper],true)}><Download/> BibTeX</button>
+          <button type="button" className="v6-button" onClick={()=>showLocal(true)}>{t('Record evidence','Catat bukti')}</button>
           {!details.references.length && !details.citations.length && <button type="button" className="v6-button" onClick={()=>void find(citationIdentity(details.paper),'graph')}>{t('Trace citations','Telusuri sitasi')}</button>}
           {!details.oaSections.length && <button type="button" className="v6-button" onClick={()=>void find(citationIdentity(details.paper),'excerpts')}>{t('Find open text','Cari teks terbuka')}</button>}
         </div>

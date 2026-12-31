@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import type { StudyRecord } from './StudyAutomation';
+import { publicationReport } from '@/lib/paper-evidence';
 import { useProjectLedger } from './useProjectLedger';
 import { ReplayPreflight } from './ReplayPreflight';
 import { useCanvasWorkspace } from './CanvasWorkspace';
@@ -23,16 +25,17 @@ function csv(value:unknown) {
   return '"' + (typeof value === 'string' && /^[\s=+@-]/.test(text) ? "'" : '') + text.replaceAll('"', '""') + '"';
 }
 
-export function ScientificCompare({ graph, attempts, initialMd, initialStudy }: { graph: ProjectWorkflow; attempts:WorkflowAttempt[]; initialMd:boolean; initialStudy?:{ id:string; name:string } }) {
+export function ScientificCompare({ graph, attempts, initialMd, initialStudy, plans }: { plans?:StudyRecord[]; graph: ProjectWorkflow; attempts:WorkflowAttempt[]; initialMd:boolean; initialStudy?:{ id:string; name:string } }) {
   const { t } = useLocale();
   const { projects, spaces } = useCanvasWorkspace();
   const assignment = projects.find(item => item.id === graph.projectId);
   const team = spaces.find(space => space.id === assignment?.workspace);
+  const linked = initialStudy && plans?.find(plan=>plan.study===initialStudy.id && plan.replication);
   const [filter, setFilter] = useState(initialStudy);
   const [notice, setNotice] = useState<{ key:string; message:string }>();
-  const [metric, setMetric] = useState<Metric>(initialMd ? 'tempK' : 'energy');
-  const [start, setStart] = useState(''), [end, setEnd] = useState('');
-  const [tolerance, setTolerance] = useState('');
+  const [metric, setMetric] = useState<Metric>(linked?.spec.metric ?? (initialMd ? 'tempK' : 'energy'));
+  const [start, setStart] = useState(String(linked?.spec.windowPs?.[0] ?? '')), [end, setEnd] = useState(String(linked?.spec.windowPs?.[1] ?? ''));
+  const [tolerance, setTolerance] = useState(String(linked?.spec.tolerance ?? ''));
   const [selected, setSelected] = useState<string[]>([]);
   const [baseline, setBaseline] = useState('');
   const [result, setResult] = useState<{ key:string; rows:Sample[] }>();
@@ -102,14 +105,23 @@ export function ScientificCompare({ graph, attempts, initialMd, initialStudy }: 
       setResult({ key, rows });
       // Only a deliberate Compare can add a tolerance or window mean.
       // Editing filters, replaying a study or typing a value never publishes.
-      if (team) await recordComparison(compareSamples(selection, rows), abort.signal);
+      if (team) await recordComparison(compareSamples(selection, rows), rows, abort.signal);
     } finally { if (!abort.signal.aborted) setLoading(false); }
   };
   const shareKey = JSON.stringify([team?.id, key, baseline, tolerance]);
-  async function recordComparison(report: ReturnType<typeof compareSamples>, signal:AbortSignal) {
-    const eligible = report.runs.filter(row => row.status === 'completed' && row.diagnostic === 'ready');
-    if (!report.runs.some(row => row.id !== report.baselineId && row.diagnostic === 'ready')) return;
-    if (!eligible.length) return;
+  async function recordComparison(report: ReturnType<typeof compareSamples>, rows:Sample[], signal:AbortSignal) {
+    const eligible = report.runs.flatMap((row,i) => {
+      const { inputSha256, manifestSha256, warnings } = rows[i];
+      if (row.status !== 'completed' || row.diagnostic !== 'ready' || warnings?.length || !inputSha256 || !manifestSha256) return [];
+      const windowPs = report.windowPs ? [report.windowPs.from,report.windowPs.to] : null;
+      return [{ ...row, proof:{ inputSha256,manifestSha256,windowPs } }];
+    });
+    if (eligible.length < 2 || !eligible.some(row=>row.id === report.baselineId)) {
+      setNotice({ key:shareKey, message:t(
+        'Comparison kept local. Choose a verified baseline and a compatible run without solver warnings.',
+        'Perbandingan disimpan lokal. Pilih acuan terverifikasi dan run yang kompatibel tanpa peringatan solver.') });
+      return;
+    }
     let queued = 0, delivered = 0, rejected = 0, full = 0, unknown = 0, skipped = 0, failed = 0;
     for (const row of eligible) {
       if (signal.aborted) return;
@@ -117,7 +129,7 @@ export function ScientificCompare({ graph, attempts, initialMd, initialStudy }: 
         const result = await localRequest<{
           eligible:boolean; queued:boolean; delivery?:'queued'|'delivered'|'rejected'|'full'|'unknown';
         }>('cloud/memory/metric', 'POST',
-          { project:graph.projectId, jobId:row.id, metric:{ name:metric, unit:units[metric], value:row.value, tolerance:report.tolerance } }, signal);
+          { project:graph.projectId, jobId:row.id, proof:row.proof, metric:{ name:metric, unit:units[metric], value:row.value, tolerance:report.tolerance } }, signal);
         if (!result.eligible) skipped++;
         else if (result.queued || result.delivery === 'queued') queued++;
         else if (result.delivery === 'delivered') delivered++;
@@ -129,6 +141,7 @@ export function ScientificCompare({ graph, attempts, initialMd, initialStudy }: 
     if (signal.aborted) return;
     if (queued || delivered) window.dispatchEvent(new Event('phynite:team-memory'));
     setNotice({ key:shareKey, message:[
+      rows.length !== eligible.length && t('Only eligible runs were included in the team comparison.', 'Run bermasalah tidak disertakan dalam perbandingan tim.'),
       queued && t(`${queued} queued locally. Check delivery in Research Memory.`,
         `${queued} dalam antrean lokal. Periksa pengiriman di Research Memory.`),
       delivered && t(`${delivered} delivered`, `${delivered} terkirim`),
@@ -141,6 +154,7 @@ export function ScientificCompare({ graph, attempts, initialMd, initialStudy }: 
       failed && t(`${failed} failed. Try again.`, `${failed} gagal. Coba lagi.`),
     ].filter(Boolean).join(' · ') });
   }
+  const reports = data && samples ? plans?.flatMap(plan=>publicationReport(data,samples,plan) ?? []) : undefined;
   const messages = diagnosticMessages(t);
   const unit = units[metric];
   return <section className="scientific-compare" aria-label="Scientific Compare">
@@ -158,10 +172,10 @@ export function ScientificCompare({ graph, attempts, initialMd, initialStudy }: 
         if (qe !== (event.target.value === 'energy')) { setFilter(undefined); setSelected([]); setBaseline(''); }
         setMetric(event.target.value as Metric); setTolerance(''); setResult(undefined);
       }}>
-        <option value="energy">QE · {t('Energy','Energi')} (eV/atom)</option>
-        <option value="tempK">MD · {t('Temperature','Suhu')} (K)</option>
-        <option value="pressureBar">MD · {t('Pressure','Tekanan')} (bar)</option>
-        <option value="potentialEnergyEv">MD · {t('Potential energy','Energi potensial')} (eV)</option>
+        <option value="energy">QE {t('Energy','Energi')} (eV/atom)</option>
+        <option value="tempK">MD {t('Temperature','Suhu')} (K)</option>
+        <option value="pressureBar">MD {t('Pressure','Tekanan')} (bar)</option>
+        <option value="potentialEnergyEv">MD {t('Potential energy','Energi potensial')} (eV)</option>
       </select></label>
       {!qe && <><label>{t('From','Mulai')} (ps)<input disabled={loading} type="number" min="0" step="any" value={start} onChange={e => setStart(e.target.value)}/></label>
         <label>{t('To','Hingga')} (ps)<input disabled={loading} type="number" min="0" step="any" value={end} onChange={e => setEnd(e.target.value)}/></label></>}
@@ -171,7 +185,7 @@ export function ScientificCompare({ graph, attempts, initialMd, initialStudy }: 
     <p>{qe ? t('Choose 2–32 SCF runs and a baseline. Only the declared study parameter may vary. We check the saved inputs, solver and pseudopotentials.',
       'Pilih 2–32 run SCF dan satu acuan. Hanya parameter studi yang boleh berubah. Input tersimpan, solver, dan pseudopotensial ikut diperiksa.')
       : t('Choose 2–32 MD runs and an equilibrated window in ps. Each run contributes one sample mean.', 'Pilih 2–32 run MD dan rentang setimbang dalam ps. Setiap run menyumbang satu rerata sampel.')}</p>
-    {team && !notice && <p>{t(`Compare adds verified values and tolerance to ${team.name}’s Research Memory.`,
+    {team && notice?.key !== shareKey && <p>{t(`Compare adds verified values and tolerance to ${team.name}’s Research Memory.`,
       `Bandingkan akan menyimpan nilai terverifikasi dan toleransi di Research Memory ${team.name}.`)}</p>}
     {!qe && studyAxis === 'target-temperature' && <p>{t('Only the constant NVT or NPT target can vary. Velocity seeds must match. Compare differences between cases. Replica statistics do not apply.', 'Hanya target konstan NVT atau NPT yang boleh bervariasi. Seed kecepatan harus sama. Kasus ini mendukung perbandingan selisih tanpa estimasi replika.')}</p>}
     {!qe && studyAxis === 'velocity-seed' && <p>{t('Use at least three completed runs with distinct seeds and identical sampling times for a replica estimate.', 'Gunakan setidaknya tiga run selesai dengan seed berbeda dan waktu sampling identik untuk estimasi replika.')}</p>}
@@ -183,7 +197,8 @@ export function ScientificCompare({ graph, attempts, initialMd, initialStudy }: 
       </tr></thead><tbody>{candidates.map(row => {
         const checked = selected.includes(row.id), sample = data?.runs.find(item => item.id === row.id);
         const delta = sample?.delta;
-        const evidence = delta != null ? row.id === baseline ? t('Baseline','Acuan') : Math.abs(delta) <= Number(tolerance) ?
+        const warned = samples?.some(r => (r.id === row.id || r.id === baseline) && r.warnings?.length);
+        const evidence = warned && delta != null ? t('Review solver warnings','Periksa peringatan solver') : delta != null ? row.id === baseline ? t('Baseline','Acuan') : Math.abs(delta) <= Number(tolerance) ?
           t('Within tolerance','Dalam toleransi') : t('Outside tolerance','Di luar toleransi') : sample ? messages[sample.diagnostic] : '—';
         return <tr key={row.id}>
           <td><label title={row.id}><input type="checkbox" checked={checked} disabled={loading || !checked && selected.length >= 32}
@@ -204,6 +219,20 @@ export function ScientificCompare({ graph, attempts, initialMd, initialStudy }: 
     {ledger.data?.nextBefore && <button className="v6-button" type="button" disabled={ledger.loading || loading}
       onClick={()=>ledger.more('runs')}>{t('Older runs','Run sebelumnya')}</button>}
     {data && samples && <>
+      {reports?.map(report=><details className="study-paper" key={report.plan} open>
+        <summary>{t('Publication','Publikasi')} · {report.source.citation || report.source.sourceId.slice(0,10)}
+          {report.source.page && ' · p. '+report.source.page} · {report.source.level}</summary>
+        <p>{t('Reported','Dilaporkan')} {report.published.value} {report.published.unit} · {t('Check model and method compatibility.','Periksa kecocokan model dan metode.')}</p>
+        <div className="study-table-scroll"><table><thead><tr><th>Run</th><th>{t('Measured','Terukur')}</th>
+          <th>Δ · {report.published.unit}</th></tr></thead><tbody>
+          {report.rows.map(row=><tr key={row.id}><td>{row.id.slice(-8)}</td><td>{row.measured ?? '—'}</td>
+            <td>{row.difference===null?t('Unverified','Belum terverifikasi'):row.difference.toPrecision(7)}</td></tr>)}
+        </tbody></table></div>
+        <button className="v6-button" type="button" onClick={()=>download('replication.json',JSON.stringify(report,null,2),'application/json')}>
+          {t('Export replication report','Ekspor laporan replikasi')}</button>
+      </details>)}
+      {linked?.replication?.result && filter && !reports?.length && <p role="status">{t('Match the publication observable and study time window to compare.',
+        'Samakan besaran publikasi dan rentang waktu studi untuk membandingkan.')}</p>}
       {samples.some(sample => sample.warnings?.length) && <details className="compare-warnings">
         <summary>{t('Solver warnings', 'Peringatan solver')} · {samples.filter(row=>row.warnings?.length).length}/{samples.length}</summary>
         {samples.some(row=>row.warnings?.includes('floating-point')) && <p>{t(

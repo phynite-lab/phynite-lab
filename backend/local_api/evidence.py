@@ -6,7 +6,7 @@ import hmac
 import json
 import re
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 
 from backend.local_api.domain.api import project_run_summary
@@ -43,6 +43,8 @@ class Grant:
     identity: tuple
     issued: str
     prompt_grant: str | None = None
+    studies: bool = False
+    excerpts: dict = field(default_factory=dict, compare=False, repr=False)
 
 
 class EvidenceAccess:
@@ -73,7 +75,8 @@ class EvidenceAccess:
 
     def request(self, method, path, raw, headers, query):
         prompt = path == '/__local/evidence/prompt'
-        check(method == 'POST' and not query and len(raw) <= (64 * 1024 if prompt else 1024)
+        study = path == '/__local/evidence/study'
+        check(method == 'POST' and not query and len(raw) <= (64 * 1024 if prompt or study else 1024)
               and headers.get('Content-Type') == 'application/json'
               and not any(key.lower() in {'origin', 'x-phynite-worker-token'} or key.lower().startswith('sec-fetch-')
                           for key in headers))
@@ -87,12 +90,22 @@ class EvidenceAccess:
         if path == '/__local/evidence/access':
             check(hmac.compare_digest(self.admin, auth))
             return self.manage(data)
-        check((prompt or path == '/__local/evidence/read') and re.fullmatch(r'Evidence [a-f0-9]{64}', auth))
+        check((prompt or study or path == '/__local/evidence/read') and re.fullmatch(r'Evidence [a-f0-9]{64}', auth))
         digest = hashlib.sha256(auth.removeprefix('Evidence ').encode()).hexdigest()
         scope = self.scope(data)
         with self.lock:
             grant = self.grants.get(scope)
         check(grant and hmac.compare_digest(grant.digest, digest) and grant.identity == self.identity(scope[1]))
+        if data.get("action") == "paper_excerpts":
+            check(path == "/__local/evidence/read" and set(data) == {"action", "agent", "project"})
+            with self.lock:
+                check(self.grants.get(scope) is grant and grant.identity == self.identity(scope[1]) and grant.excerpts)
+                return {"projectId": scope[1], "excerpts": list(grant.excerpts.values()), "untrustedText": True}
+        if study:
+            check(grant.studies)
+            with self.lock:
+                check(self.grants.get(scope) is grant and grant.identity == self.identity(scope[1]))
+                return self.studies.agent(scope[0], scope[1], data)
         if prompt:
             check(grant.prompt_grant and set(data) == {'agent', 'project', 'session', 'event', 'text'})
             for key in ('session', 'event'):
@@ -132,7 +145,8 @@ class EvidenceAccess:
         if data == {'action': 'list'}:
             with self.lock:
                 return {'grants': [{'agent': agent, 'projectId': project, 'grantedAt': grant.issued,
-                                    **({'prompts': True} if grant.prompt_grant else {})}
+                                    **({'prompts': True} if grant.prompt_grant else {}),
+                                    **({'studies': True} if grant.studies else {})}
                                    for (agent, project), grant in sorted(self.grants.items())]}
         scope = self.scope(data)
         if action == 'revoke':
@@ -141,15 +155,16 @@ class EvidenceAccess:
                 check(self.grants.pop(scope, None))
             return {'revoked': True}
         prompts = data.get('prompts') is True
-        fields = {'action', 'agent', 'project', 'digest'}
+        studies = data.get('studies') is True
+        fields = {'action', 'agent', 'project', 'digest'} | ({'studies'} if studies else set())
         check(action == 'grant' and set(data) == (fields | {'prompts'} if prompts else fields)
               and isinstance(data['digest'], str) and re.fullmatch('[0-9a-f]{64}', data['digest']))
         with self.connections.lock:
             grant = Grant(data['digest'], self.identity(scope[1]), utc_now(),
-                          self.prompt_permission(scope[1]) if prompts else None)
+                          self.prompt_permission(scope[1]) if prompts else None, studies)
             with self.lock:
                 self.grants[scope] = grant
-        return {'granted': True, **({'prompts': True} if prompts else {})}
+        return {'granted': True, **({'prompts': True} if prompts else {}), **({'studies': True} if studies else {})}
 
     def read(self, project, data):
         action = data.get('action')

@@ -7,7 +7,7 @@ export type Metric = keyof typeof units;
 type Diagnostic = 'ready' | 'not-completed' | 'not-converged' | 'missing-evidence' | 'incompatible' |
   'stale' | 'missing-model' | 'atom-overlap' | 'md-instability' | 'scheduler' | 'isolation' | 'memory' | 'walltime' | 'unverified';
 export type Sample = { id:string; status:WorkflowAttemptStatus; value:number | null; diagnostic:Diagnostic;
-  warnings?:QeWarning[]; inputSha256?:string; invariant?:string; seed?:number; count?:number; repeatedSamples?:number };
+  warnings?:QeWarning[]; manifestSha256?:string; inputSha256?:string; invariant?:string; seed?:number; count?:number; repeatedSamples?:number };
 export type Selection = { projectId:string; studyId:string; baselineId:string; metric:Metric; tolerance:number; windowPs?:{ from:number; to:number } };
 
 export function diagnosticFor(reason = ''): Diagnostic {

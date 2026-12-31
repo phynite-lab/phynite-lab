@@ -50,6 +50,15 @@ class LocalServices(MetadataServices):
         self.put_item({'PK': owner_partition(self.owner), 'SK': 'PERSONAL_WORKER#primary', 'id': 'primary', 'entityType': 'PERSONAL_WORKER', 'ownerId': self.owner, 'tokenHash': self.worker_token_sha256, 'credentialVersion': secrets.token_hex(16), 'credentialCreatedAt': utc_now(), 'lastSeenAtEpoch': 0, 'capabilities': []})
         self.reconcile_interrupted_jobs(restart=True)
 
+    def delete_project(self, user_id: str, project_id: str, children: list[dict[str, Any]]) -> None:
+        # Study approvals and page evidence deliberately have no project index:
+        # they must never be copied into project exports or synced snapshots.
+        with self.table.atomic() as db:
+            studies = [row for row in self.list_owner_items(user_id, "LOCAL_STUDY") if row.get("project") == project_id]
+            super().delete_project(user_id, project_id, [*children, *studies])
+            if user_id == self.owner and re.fullmatch(r"[a-zA-Z0-9_-]{1,96}", project_id):
+                db.execute("DELETE FROM records WHERE pk GLOB ?", ("LOCAL#PAPERS#" + project_id + "#*",))
+
     def _has_submitted_hpc_receipt(self, item: dict[str, Any]) -> bool:
         affinity = item.get('executionAffinity')
         if not isinstance(affinity, dict):

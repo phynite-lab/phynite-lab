@@ -239,6 +239,11 @@ project opens its versioned Notes editor. The [workspace guide](docs/workspace-e
 covers these controls and how to try them from this checkout. Check your
 installed version with `phynite-lab --version` if the menus differ.
 
+In this source preview, [study plans and publication evidence](docs/study-plans.md)
+link selected quotations to Canvas cases, local approvals, resource limits,
+verified measurements and exportable reports. [Study permissions](docs/local-evidence.md#study-permission)
+extend live grants for external agents. These changes follow 0.1.39.
+
 The tour lets you select external agents and choose **Install selected** or
 continue without them. Open **Settings → AI agents** to read the bundled
 guide, check each installation path and install, disable or re-enable the guide

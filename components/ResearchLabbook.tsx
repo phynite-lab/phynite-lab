@@ -139,7 +139,7 @@ export function ResearchLabbook() {
       {!trash && <button className="v6-button" type="button" onClick={() => setLiterature(true)}><BookOpenText />{t('Literature','Literatur')}</button>}
       <button className="v6-button" aria-pressed={trash} aria-label={t('Trash','Sampah')} onClick={() => { setTrash(!trash); setFilter('all'); setQuery(''); setProject(''); }}><Trash2/></button>
     </div>
-    {literature && <Literature rows={readingList} edit={editReadingList} title={question} setTitle={setQuestion} onClose={() => setLiterature(false)}
+    {literature && <Literature projects={sources.map(p=>({id:p.remoteId!,name:p.name}))} initialProject={project} rows={readingList} edit={editReadingList} title={question} setTitle={setQuestion} onClose={() => setLiterature(false)}
       onAdd={paper => { setLiterature(false); setQuery(''); open('open','',paper); }} />}
     {retry}
     <div className="book-columns" aria-busy={!ready && !error}>

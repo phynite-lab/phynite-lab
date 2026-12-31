@@ -154,6 +154,15 @@ class LiveEvidenceTests(unittest.TestCase):
         cli('runs', 'list', '--project', 'project-B', allowed=False)
         cli('studies', 'compare', '--study', 'manual', allowed=False)
         client = EvidenceClient('review', credential, executable=str(CLI))
+        with self.assertRaises(EvidenceError):
+            client.paper_excerpts()
+        source = self.app.papers.handle('project-A', dict(action='register', title='Fixture', citation='doi:10.1234/test',
+            abstract='Read the selected words only. confidential', provider='Crossref', retrievedAt='2026-12-01T00:00:00Z'))
+        claim = self.app.papers.handle('project-A', dict(action='claim', text='Test claim', method='DFT',
+            source=source['id'], section=0, quote='selected words', citation=source['citation'], result=None))
+        permission = dict(action='permission', id=claim['id'], agent='review', allow=True)
+        self.app.papers.handle('project-A', permission)
+        self.assertEqual(client.paper_excerpts()['excerpts'][0]['quote'], 'selected words')
         self.assertEqual(client.diagnostics('qe')['diagnostic'], 'OUT_OF_MEMORY')
         self.assertEqual(len(client.runs_list('project-A', require_live=True)['runs']), 2)
         triage = client.runs_triage('project-A')
@@ -189,7 +198,11 @@ class LiveEvidenceTests(unittest.TestCase):
             try:
                 request('initialize')
                 self.assertEqual({tool['name'] for tool in request('tools/list')['tools']},
-                                 {'projects_list', 'runs_list', 'runs_triage', 'diagnostics'})
+                                 {'projects_list', 'runs_list', 'runs_triage', 'diagnostics', 'paper_excerpts'})
+                selected = {'name':'paper_excerpts','arguments':{}}
+                self.assertTrue(request('tools/call', selected)['structuredContent']['untrustedText'])
+                self.app.papers.handle('project-A', {**permission, 'allow': False})
+                self.assertTrue(request('tools/call', selected)['isError'])
                 prompts = request('prompts/list')['prompts']
                 self.assertEqual([template["name"] for template in prompts], ["triage_experiment"])
                 review = {"name": "triage_experiment", "arguments": {"project": "project-A"}}

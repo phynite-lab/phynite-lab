@@ -32,6 +32,6 @@ export async function publicLiterature(input:unknown, signal:AbortSignal, fetche
       includeReferences:graph,includeOaSections:excerpts},signal,fetcher)};
   }
   if (graph || excerpts || query.includes('://')) invalid();
-  return {kind:'search' as const, ...await searchAiPapers(query.trim(),signal,fetcher,options)};
+  return {kind:'search' as const, ...await searchAiPapers(query.trim(),signal,fetcher,options,true)};
 }
 export type LiteratureResult = Awaited<ReturnType<typeof publicLiterature>>;

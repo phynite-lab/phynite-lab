@@ -19,7 +19,7 @@ from .snapshots import build_project_snapshot
 from .research_monitor import ResearchMonitor, profile_id
 from .sync import SyncEngine, SyncStore
 from .vault import CredentialVault
-from .team_memory import KINDS, MemoryOutbox, job_kind, valid_binding, valid_list, valid_record
+from .team_memory import KINDS, MemoryOutbox, job_kind, valid_binding, valid_list, valid_page, valid_record
 
 from backend.local_api.domain.phynite_core import ApiError, public_item, response
 from backend.local_api.domain.project_sync import canonical
@@ -70,6 +70,7 @@ class DesktopConnections:
         self._research_owner: str | None = None
         self._restoring = False
         self._memory_retry = 0.0
+        self._history_retry = 0.0
         if self.monitor:
             services.on_attempt_finished = self._attempt_finished
             services.on_job_finished = self._job_finished
@@ -377,8 +378,24 @@ class DesktopConnections:
         if binding and MemoryOutbox(self.services, account).capture(binding, kind, project, entity, job, state, error):
             self._delivery_ready.set()
 
+    def research_event(self, identity: list, project: str, source: str, summary: dict) -> bool:
+        # Only local services call this from their existing write transaction.
+        # Never accept an arbitrary event, project assignment or membership from a client.
+        account = self._research_owner
+        if not account or identity[:2] != [self.services.owner, account]:
+            return False
+        binding = self._memory_binding(account, project)
+        current = binding and self.services.get_item(self.services.owner, "PROJECT", project)
+        if not current or identity != [self.services.owner, account, current.get("createdAt")]:
+            return False
+        if MemoryOutbox(self.services, account).event(binding, project, source, summary):
+            self._delivery_ready.set()
+            return True
+        return False
+
     def _memory_metric(self, payload: dict) -> dict:
-        if (not isinstance(payload, dict) or set(payload) != {"project", "jobId", "metric"}
+        if (not isinstance(payload, dict) or set(payload) - {"proof"} != {"project", "jobId", "metric"}
+                or ("proof" in payload and not isinstance(payload["proof"], dict))
                 or not all(isinstance(payload[k], str) and re.fullmatch(r"[A-Za-z0-9_-]{1,96}", payload[k])
                            for k in ("project", "jobId"))):
             raise CloudError(400, "MEMORY_INVALID", "Check the project and comparison.")
@@ -386,7 +403,8 @@ class DesktopConnections:
         binding = account and self._memory_binding(account, payload["project"])
         if not binding:
             return {"eligible": False, "queued": False}
-        result = MemoryOutbox(self.services, account).metric(payload["project"], payload["jobId"], binding, payload["metric"])
+        result = MemoryOutbox(self.services, account).metric(payload["project"], payload["jobId"], binding,
+                                                            payload["metric"], proof=payload.get("proof"))
         if result["queued"]:
             self._delivery_ready.set()
         return result
@@ -413,7 +431,12 @@ class DesktopConnections:
         return {"active": False}
 
     def _memory_list(self, payload: dict) -> dict:
-        self._memory_target(payload)
+        if isinstance(payload, dict) and "page" in payload:
+            if not valid_page(payload["page"]):
+                raise CloudError(400, "MEMORY_INVALID", "Check the history cursor.")
+            self._memory_target({k: v for k, v in payload.items() if k != "page"})
+        else:
+            self._memory_target(payload)
         # Current team members can read, including guests who do not own the
         # local project. The relay enforces project membership and visibility.
         account = self._research_owner
@@ -424,11 +447,15 @@ class DesktopConnections:
             reply = self.cloud._json(_CANVAS_URL, "POST", {**payload, "action": "memoryList"},
                                      {"Authorization": "Bearer " + token, "X-Phynite-Canvas": "memory-v1"}, timeout=4)
         except CloudError as exc:
+            # Pre-pagination Workers reject the new field. Fall back only for
+            # the latest page, never for a denied or revoked request.
+            if exc.status == 400 and payload.get("page") == {"direction": "older", "cursor": ""}:
+                return self._memory_list({k: v for k, v in payload.items() if k != "page"})
             status = exc.status if exc.status in (401, 403, 404, 429) else 502
             raise CloudError(status, "MEMORY_UNAVAILABLE", "Could not load team memory.") from None
         if self._stopping(account) or self._research_owner != account or not self._research_user():
             raise CloudError(403, "CANVAS_DENIED", "The Research session ended.")
-        if not valid_list(reply):
+        if not valid_list(reply) or (reply["version"] == 2 and "page" not in payload):
             raise CloudError(502, "MEMORY_UNAVAILABLE", "Could not verify team memory.")
         return reply
 
@@ -436,7 +463,7 @@ class DesktopConnections:
         if time.monotonic() < self._memory_retry:
             return
         queue = MemoryOutbox(self.services, account)
-        entry = queue.pending()
+        entry = queue.pending(legacy_only=time.monotonic() < self._history_retry)
         if not entry:
             return
         project, binding, record = entry.get("project"), entry.get("binding"), entry.get("record")
@@ -473,6 +500,11 @@ class DesktopConnections:
                 return
         except (ApiError, CloudError) as exc:
             if self._stopping(account) or self._research_owner != account:
+                return
+            if exc.status == 400 and record["version"] == 2:
+                # Legacy Workers reject unrecognized schemas with 400. Keep
+                # the event queued. Each retry must revalidate team membership.
+                self._history_retry = time.monotonic() + 300
                 return
             if exc.status in (400, 403, 404, 409, 413, 422, 507):
                 full = exc.code == "MEMORY_FULL" or exc.status == 507

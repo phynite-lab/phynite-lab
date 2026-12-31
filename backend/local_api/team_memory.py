@@ -6,6 +6,7 @@ import math
 import re
 import secrets
 import time
+import unicodedata
 from datetime import datetime, timezone
 from typing import Any
 
@@ -72,7 +73,63 @@ def valid_metric(kind: str, metric: Any) -> bool:
         return False
 
 
+EVENT_REASONS = ("approved", "measured", "paused", "resumed", "review-warnings", "user-stop", "access-revoked",
+                 "case-failed", "duration-limit", "wall-limit", "review-required", "within-tolerance", "job-limit",
+                 "cases-complete", "collected-with-warnings", "missing-evidence", "duplicate-seed", "unordered")
+CITATION = r"(?:doi:10\.\d{4,9}/[A-Za-z0-9._:;()+/-]{1,220}|arXiv:(?:\d{4}\.\d{4,5}|[a-z-]+(?:\.[A-Z]{2})?/\d{7})(?:v\d{1,3})?)"
+
+
+def valid_claim(claim: Any, *, local=False) -> bool:
+    if not isinstance(claim, dict) or set(claim) != {"text", "citation", "level"}:
+        return False
+    text = claim["text"]
+    return (isinstance(text, str) and bool(text.strip()) and len(text) <= 320
+            and not any(unicodedata.category(c) in ("Cc", "Cf", "Cs") for c in text)
+            and claim["level"] in ("metadata", "abstract", "full-text")
+            and ((local and claim["citation"] == "") or (_matches(CITATION, claim["citation"]) and len(claim["citation"]) <= 240)))
+
+
+def _finite(value: Any) -> bool:
+    return type(value) in (float, int) and abs(value) <= 1.7976931348623157e308 and math.isfinite(value)
+
+
+def valid_event(record: dict) -> bool:
+    if not _matches("[a-f0-9]{32}", record.get("id")) or not _utc(record.get("finishedAt")):
+        return False
+    if record.get("kind") == "claim":
+        return (set(record) == BASE | {"claim"} and record["state"] == "RECORDED" and valid_claim(record["claim"]))
+    if (record.get("kind") != "study" or set(record) != BASE | {"progress"}
+            or record["state"] not in ("RUNNING", "PAUSED", "STOPPING", "COMPLETED", "STOPPED")):
+        return False
+    p = record["progress"]
+    keys = {"studyId", "measured", "limit", "reason"}
+    if (not isinstance(p, dict) or not keys <= set(p) <= keys | {"measurement"}
+            or not _matches("[a-f0-9]{32}", p["studyId"]) or p["reason"] not in EVENT_REASONS
+            or type(p["limit"]) is not int or not 1 <= p["limit"] <= 32
+            or type(p["measured"]) is not int or not 0 <= p["measured"] <= p["limit"]):
+        return False
+    if "measurement" not in p:
+        return True
+    m = p["measurement"]
+    fields = {"name", "unit", "value"}
+    if (record["state"] != "COMPLETED" or not p["measured"] or p["reason"] == "collected-with-warnings"
+            or not isinstance(m, dict) or not fields <= set(m) <= fields | {"standardError"}
+            or not isinstance(m["name"], str) or not isinstance(m["unit"], str) or not _finite(m["value"])
+            or (METRICS["scf"] | METRICS["md"]).get(m["name"]) != m["unit"]
+            or (m["name"] == "tempK" and m["value"] < 0)):
+        return False
+    return ("standardError" not in m or (p["measured"] >= 3 and m["name"] != "energy"
+            and _finite(m["standardError"]) and m["standardError"] >= 0))
+
+
+def valid_page(page: Any) -> bool:
+    return (isinstance(page, dict) and set(page) == {"direction", "cursor"} and page["direction"] in ("older", "newer")
+            and ((page["direction"] == "older" and page["cursor"] == "") or _matches("[a-f0-9]{32}", page["cursor"])))
+
+
 def valid_record(value: Any) -> bool:
+    if isinstance(value, dict) and type(value.get("version")) is int and value["version"] == 2:
+        return valid_event(value)
     if (not isinstance(value, dict) or not BASE <= set(value) <= BASE | {"diagnostic", "metric", "result", "sourceId"}
             or type(value["version"]) is not int or value["version"] != 1
             or not _matches("[a-f0-9]{32}", value["id"]) or value["kind"] not in KINDS
@@ -93,12 +150,21 @@ def valid_record(value: Any) -> bool:
 
 
 def valid_list(value: Any) -> bool:
-    if (not isinstance(value, dict) or set(value) != {"version", "records"}
-            or type(value["version"]) is not int or value["version"] != 1):
+    if not isinstance(value, dict) or type(value.get("version")) is not int:
         return False
-    rows = value["records"]
-    return (isinstance(rows, list) and len(rows) <= 128 and all(valid_record(item) for item in rows)
-            and len({item["id"] for item in rows}) == len(rows))
+    rows = value.get("records")
+    if (not isinstance(rows, list) or len(rows) > 128 or not all(valid_record(item) for item in rows)
+            or len({item["id"] for item in rows}) != len(rows)):
+        return False
+    if value["version"] == 1:
+        return set(value) == {"version", "records"} and all(item["version"] == 1 for item in rows)
+    page = value.get("pageInfo")
+    return (value["version"] == 2 and set(value) == {"version", "records", "pageInfo"} and len(rows) <= 64
+            and isinstance(page, dict) and set(page) == {"older", "newer", "total", "bytes"}
+            and type(page["total"]) is int and len(rows) <= page["total"] < 2**53
+            and type(page["bytes"]) is int and 0 <= page["bytes"] < 2**53
+            and page["older"] in ("", rows[-1]["id"] if rows else "")
+            and page["newer"] in ("", rows[0]["id"] if rows else ""))
 
 
 def _diagnostic(reason: Any) -> str:
@@ -134,7 +200,10 @@ class MemoryOutbox:
         return {"PK": self.pk + "#JOB#" + project, "SK": job}
 
     def _queue(self, project: str, binding: dict, record: dict, *, job: str) -> None:
-        self.table.put_item(Item={"PK": self.pk, "SK": f"{time.time_ns():020d}#{record['id']}",
+        # Leave the chronological key and opaque ID intact. Only new event
+        # types need a discriminator during a rolling Worker upgrade.
+        marker = "v2#" if record["version"] == 2 else ""
+        self.table.put_item(Item={"PK": self.pk, "SK": f"{time.time_ns():020d}#{marker}{record['id']}",
                                   "project": project, "binding": binding, "record": record, "job": job,
                                   "measure": record["state"] == "COMPLETED" and record["kind"] in METRICS
                                              and "metric" not in record})
@@ -162,8 +231,35 @@ class MemoryOutbox:
             return None
         return source["completedAt"]
 
+    def event(self, binding: dict, project: str, source: str, summary: dict) -> bool:
+        """Write a closed event and a receipt in the same transaction as its local source."""
+        grant = binding.get("grant")
+        if not valid_memory_grant(grant):
+            return False
+        now = datetime.now(timezone.utc)
+        if now <= _utc(grant["since"]):
+            return False
+        key = {"PK": self.pk + "#EVENT#" + project, "SK": source}
+        record = {**summary, "version": 2, "finishedAt": now.isoformat().replace("+00:00", "Z"),
+                  "id": secrets.token_hex(16)}
+        if not valid_record(record):
+            return False
+        with self.table.atomic():
+            if self.table.get_item(Key=key):
+                return False
+            self.table.put_item(Item={**key, "digest": hashlib.sha256(canonical([binding, record])).hexdigest()})
+            self._queue(project, binding, record, job=source)
+            return True
+
     def current(self, entry: dict) -> bool:
         record = entry["record"]
+        if record.get("version") == 2:
+            key = {"PK": self.pk + "#EVENT#" + entry["project"], "SK": entry.get("job")}
+            grant = entry["binding"].get("grant")
+            return (isinstance(key["SK"], str) and valid_memory_grant(grant)
+                    and _utc(grant["since"]) < _utc(record["finishedAt"]) <= datetime.now(timezone.utc)
+                    and self.table.get_item(Key=key).get("Item", {}).get("digest")
+                    == hashlib.sha256(canonical([entry["binding"], record])).hexdigest())
         return self._completion(entry["binding"], entry["project"], entry.get("job"),
                                 record["kind"], record["state"]) == record["finishedAt"]
 
@@ -213,10 +309,36 @@ class MemoryOutbox:
         self.table.put_item(Item=receipt)
         return True
 
-    def metric(self, project: str, job: str, binding: dict, metric: Any) -> dict:
+    def _check_proof(self, project, job, binding, metric, proof) -> bool:
+        # Recompute outside the write transaction. The two digests and sampling
+        # interval are local verification inputs and never leave this computer.
+        receipt = self.table.get_item(Key=self._job(project, job)).get("Item")
+        if not receipt or receipt.get("binding") != binding:
+            return False
+        kind = receipt["kind"]
+        window = proof.get("windowPs")
+        if (kind not in ("scf", "md") or not valid_metric(kind, metric)
+                or set(proof) != {"inputSha256", "manifestSha256", "windowPs"}
+                or not all(_matches("[a-f0-9]{64}", proof[k]) for k in ("inputSha256", "manifestSha256"))
+                or (kind == "scf" and window is not None)
+                or (kind == "md" and not (isinstance(window, list) and len(window) == 2
+                                            and all(map(_finite, window)) and 0 <= window[0] < window[1]))):
+            raise ApiError(400, "Check the comparison evidence.", "MEMORY_INVALID")
+        source = self.services.get_item(self.services.owner, self._kind(kind), job)
+        sample = source and source.get("projectId") == project and observation(self.services, source, kind,
+            study={"metric": metric["name"], "axis": "", "x": None, "windowPs": window})
+        if (not sample or sample.get("warning") or sample.get("warnings") or sample["value"] != metric["value"]
+                or any(proof[key] != sample[key] for key in ("inputSha256", "manifestSha256"))):
+            raise ApiError(409, "Recheck the retained measurement in Compare.", "MEMORY_STALE")
+        return True
+
+    def metric(self, project: str, job: str, binding: dict, metric: Any, *, proof=None) -> dict:
         # Only a newly captured completion can grant metric eligibility. There is
         # no browser-supplied timestamp, state, node kind, workspace or relay ID.
         skip = {"eligible": False, "queued": False}
+        # 0.1.39 sends only the original metric.
+        if proof is not None and not self._check_proof(project, job, binding, metric, proof):
+            return skip
         with self.table.atomic():
             receipt = self.table.get_item(Key=self._job(project, job)).get("Item")
             if not receipt or receipt.get("binding") != binding:
@@ -281,10 +403,14 @@ class MemoryOutbox:
                     receipt.setdefault("delivery", {})[digest] = outcome
                     self.table.put_item(Item=receipt)
 
-    def pending(self) -> dict | None:
-        # Indexed lookup instead of scanning the project store on each idle tick.
+    def pending(self, *, legacy_only=False) -> dict | None:
+        # An older Worker cannot accept new event types. Keep run receipts
+        # moving while an upgrade is pending, without losing the original IDs.
+        query = "SELECT sk FROM records WHERE pk=?"
+        if legacy_only:
+            query += " AND sk NOT GLOB '*#v2#*'"
         with self.table.atomic() as db:
-            row = db.execute("SELECT sk FROM records WHERE pk=? ORDER BY sk LIMIT 1", (self.pk,)).fetchone()
+            row = db.execute(query + " ORDER BY sk LIMIT 1", (self.pk,)).fetchone()
             return self.table.get_item(Key={"PK": self.pk, "SK": row[0]})["Item"] if row else None
 
     def comparisons(self, entry: dict) -> list[dict]:
@@ -326,7 +452,7 @@ class MemoryOutbox:
 
     def forget(self, project: str) -> None:
         with self.table.atomic() as db:
-            db.execute("DELETE FROM records WHERE pk=?", (self.pk + "#JOB#" + project,))
+            db.execute("DELETE FROM records WHERE pk IN (?,?)", (self.pk + "#JOB#" + project, self.pk + "#EVENT#" + project))
             self.table.delete_item(Key={"PK": self.pk + "#DELIVERY", "SK": project})
             keys = db.execute("SELECT sk FROM records WHERE pk=?", (self.pk,)).fetchall()
             for (key,) in keys:

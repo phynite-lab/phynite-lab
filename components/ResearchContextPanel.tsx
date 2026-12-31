@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ArrowUpRight, ChevronRight, Download, X } from 'lucide-react';
 import { SchedulerHistory, statusLabel } from './SchedulerHistory';
 import { activityPhase } from '@/lib/scheduler-reading';
@@ -8,6 +8,9 @@ import type { WorkflowNode } from '@/lib/project-workflow';
 import { projectToolSet, reviewToolSet } from '@/lib/tool-set';
 import { toolKey } from '@/lib/tools-sdk-registry';
 import { useLocalTools, downloadToolJson } from './use-local-tools';
+import { localRequest } from '@/lib/local-api';
+import type { Library } from '@/lib/paper-evidence';
+import { useStudyPlans } from './StudyAutomation';
 import { ResearchMemory } from './ResearchMemory';
 import { useCanvasWorkspace } from './CanvasWorkspace';
 import { useProjectLedger } from './useProjectLedger';
@@ -110,8 +113,49 @@ function CanvasTools({ nodes }: { nodes:WorkflowNode[] }) {
   </details>;
 }
 
-export function ResearchContextPanel({ projectId, nodes, onClose, onCompare }: {
-  nodes:WorkflowNode[]; projectId:string; onClose:()=>void; onCompare?:(md:boolean)=>void;
+type OpenStudies = (target?:{md:boolean;study:{id:string;name:string}})=>void;
+function ProjectEvidence({projectId,onStudies}:{projectId:string;onStudies?:OpenStudies}){
+  const {t}=useLocale();
+  const [open,setOpen]=useState(false);
+  const {rows,issue}=useStudyPlans(projectId,open);
+  const [library,setLibrary]=useState<Library>();
+  const [error,setError]=useState('');
+  useEffect(()=>{
+    if(!open)return;
+    const abort=new AbortController();
+    localRequest<Library>('papers/'+projectId,'POST',{action:'list'},abort.signal)
+      .then(data=>{if(!abort.signal.aborted)setLibrary(data);})
+      .catch(e=>{if(!abort.signal.aborted)setError(e.message);});
+    return ()=>abort.abort();
+  },[open,projectId]);
+  return <details className="ledger-evidence" onToggle={e=>{setOpen(e.currentTarget.open);if(!e.currentTarget.open){setLibrary(undefined);setError('');}}}>
+    <summary>{t('Evidence & studies','Bukti & studi')}</summary>
+    {open && <>
+      {(issue || error) && <p role="alert">{issue || error}</p>}
+      {!issue && !error && !(library && rows) && <p role="status">{t('Loading…','Memuat…')}</p>}
+      {library && rows && <div>
+        <small>{library.sources.length} {t('sources','sumber')} · {library.claims.length} {t('claims','klaim')} · {rows.length} {t('plans','rencana')}</small>
+        {library.claims.map(claim=><article key={claim.id}>
+          <strong>{claim.text}</strong>
+          <small>{claim.citation || 'PDF '+claim.sourceId.slice(0,8)} · {claim.level} {claim.page && ' · p. '+claim.page}</small>
+        </article>)}
+        {rows.map(row=><article key={row.id}>
+          <strong>{row.spec.question}</strong>
+          {row.spec.reference && <small>{row.replication && !row.replication.citation
+            ? 'PDF '+row.replication.sourceId.slice(0,10)+' · p. '+row.replication.page : row.spec.reference}</small>}
+          <small>{row.reason || row.status} · {row.attempts.filter(a=>a.state==='verified').length}/{row.spec.maxJobs}</small>
+          {row.attempts.map(a=><code key={a.runId}>{a.runId.slice(-8)} · {a.diagnostic || a.warning || a.state}</code>)}
+          {onStudies && row.study && row.attempts.length>=2 && <button type="button" className="v6-button"
+            onClick={()=>onStudies({md:row.spec.metric!=='energy',study:{id:row.study!,name:row.spec.question}})}>Scientific Compare <ArrowUpRight/></button>}
+        </article>)}
+        {onStudies && <button type="button" className="v6-button" onClick={()=>onStudies()}>{t('Open Studies','Buka Studi')} <ArrowUpRight/></button>}
+      </div>}
+    </>}
+  </details>;
+}
+
+export function ResearchContextPanel({ projectId, nodes, onClose, onCompare, onStudies }: {
+  nodes:WorkflowNode[]; projectId:string; onClose:()=>void; onCompare?:(md:boolean)=>void; onStudies?:OpenStudies;
 }) {
   const { t, intlLocale } = useLocale();
   const team = useCanvasWorkspace().projects.find(item=>item.id === projectId);
@@ -131,6 +175,7 @@ export function ResearchContextPanel({ projectId, nodes, onClose, onCompare }: {
     <header><div><strong>{label}</strong><small>{data?.project.name}</small></div>
       <button type="button" onClick={onClose} aria-label={t('Close research context','Tutup konteks riset')}><X size={15}/></button>
     </header>
+    <ProjectEvidence projectId={projectId} onStudies={onStudies}/>
     {team && <ResearchMemory key={team.workspace+team.code} workspace={team.workspace} code={team.code}/>}
     {nodes.some(node => node.kind === 'tool') && <CanvasTools nodes={nodes}/>}
     <div className="ledger-tabs">

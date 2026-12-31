@@ -40,6 +40,8 @@
 .team-memory > div { max-height:min(52vh,450px); overflow:auto; color:var(--v6-mid); }
 .team-memory p { margin:4px 0; }
 .team-memory article { padding:8px 0; display:grid; gap:3px; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.team-memory .memory-pages { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin:6px 0; }
+.team-memory .memory-pages > span { margin-right:auto; font-variant-numeric:tabular-nums; }
 .team-memory input[type=search] {
   width:100%; padding:6px 8px; background:var(--v6-bg); color:var(--v6-ink); border:0; border-radius:7px; font:inherit; margin:6px 0;
 }
