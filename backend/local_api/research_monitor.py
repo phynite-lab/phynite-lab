@@ -166,21 +166,28 @@ def _sessions(db: Any, owner: str, projects: dict[str, dict], grants: dict[str, 
         if count >= 1000 or (not session and len(sessions) >= 200) or remaining <= 0:
             project["sessionsTruncated"] = True
             continue
-        if not session:
+        entry = unpack(stored)
+        external = entry.get("external")
+        if not session and not external:
             row = db.execute("SELECT value FROM records WHERE pk=? AND sk=?", (partition, "AI_CONVERSATION#" + cid)).fetchone()
             chat = unpack(row[0]) if row else {}
             if (chat.get("ownerId") != owner or chat.get("id") != cid or chat.get("deletedAt")
                     or chat.get("entityType") != "AI_CONVERSATION"
                     or chat.get("projectKey") not in ("project:" + project["id"], "md:" + project["id"])):
                 continue
-        row = db.execute("SELECT value FROM records WHERE pk=? AND sk=?", (partition, "AI_MESSAGE#" + cid + "#" + mid)).fetchone()
-        message = unpack(row[0]) if row else {}
+        if external:
+            if external.get("projectId") != project["id"] or not cid.startswith("ext_"):
+                continue
+            message = external
+        else:
+            row = db.execute("SELECT value FROM records WHERE pk=? AND sk=?", (partition, "AI_MESSAGE#" + cid + "#" + mid)).fetchone()
+            message = unpack(row[0]) if row else {}
         text = message.get("text")
         stamp = _timestamp(message.get("createdAt"))
         if (message.get("ownerId") != owner or message.get("id") != mid or message.get("order") != order
                 or message.get("conversationId") != cid or message.get("entityType") != "AI_MESSAGE"
                 or message.get("role") != "user" or not stamp or not isinstance(text, str)
-                or hashlib.sha256(text.encode()).hexdigest() != unpack(stored)["digest"]):
+                or hashlib.sha256(text.encode()).hexdigest() != entry["digest"]):
             continue
         # Local queue IDs can repeat in another session. Reports require unique IDs.
         prompt_id = "aim_" + hashlib.sha256(sk.encode()).hexdigest()[:32]
@@ -251,6 +258,7 @@ class ResearchMonitor:
         self.saved = services.table.get_item(Key=SETTINGS).get("Item") or {**SETTINGS, "shares": {}, "sequence": 0}
         self.review: dict | None = None
         self.sent: dict[str, tuple[float, bytes]] = {}
+        self.awaiting_prompts: set[str] = set()
         self.errors: dict[str, str] = {}
         self.running_processes: Callable[[], dict[str, float]] = dict
         services.research_monitor = self
@@ -264,6 +272,37 @@ class ResearchMonitor:
             # history or authorize any pre-consent rows already in the outbox.
             self.save(shares=shares)
 
+    @staticmethod
+    def _new_grant() -> dict:
+        return {"id": secrets.token_hex(16),
+                "since": datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")}
+
+    def team_projects(self, projects: dict[str, dict]) -> None:
+        """Authorize future summaries of bound team projects, without enrolling
+        computers, prompts or personal projects in live monitoring."""
+        defaults = self.saved.get("teamDefaults", {})
+        next_defaults = {}
+        for project, row in projects.items():
+            if project in defaults:
+                next_defaults[project] = defaults[project]
+            elif project in self.saved["shares"].get(row["workspace"], {}).get("projects", []):
+                # Existing monitoring decisions (including paused ones) win.
+                next_defaults[project] = None
+            else:
+                next_defaults[project] = {**row, "device": self.device, "grant": self._new_grant()}
+        if next_defaults != defaults:
+            self.save(teamDefaults=next_defaults)
+
+    def team_grant(self, row: dict, project: str) -> dict | None:
+        grant = self.memory_grant(row["workspace"], row["membership"], project)
+        if grant:
+            return grant
+        default = self.saved.get("teamDefaults", {}).get(project)
+        if (default and default.get("device") == self.device and valid_memory_grant(default.get("grant"))
+                and all(default.get(key) == value for key, value in row.items())):
+            return default["grant"]
+        return None
+
     def memory_grant(self, workspace: str, membership: str, project: str) -> dict | None:
         share = self.saved["shares"].get(workspace, {})
         if (share.get("device") != self.device or share.get("membership") != membership
@@ -272,6 +311,51 @@ class ResearchMonitor:
         grants = share.get("memoryGrants")
         grant = grants.get(project) if isinstance(grants, dict) else None
         return grant if valid_memory_grant(grant) else None
+
+    def prompt_grant(self, user: dict, project: str) -> str | None:
+        """Only an uninterrupted reviewed grant in the current membership can receive prompts."""
+        if user.get("id") != self.saved.get("account"):
+            return None
+        for space in user.get("spaces", []):
+            share = self.saved["shares"].get(space["id"], {})
+            if (share.get("device") == self.device and share.get("membership") == space.get("membership")
+                    and not share.get("paused") and not share.get("revoked") and project in share.get("projects", [])):
+                grant = share.get("promptGrants", {}).get(project)
+                if grant:
+                    return grant["id"]
+        return None
+
+    def record_prompt(self, grant: str, project: str, agent: str, session: str, event: str, text: str) -> dict:
+        """Keep only submitted text under the revocable local monitoring partition."""
+        def opaque(*parts: str) -> str:
+            return hashlib.sha256(json.dumps([grant, agent, *parts]).encode()).hexdigest()[:32]
+
+        cid, mid = "ext_" + opaque(session), opaque(session, event)
+        suffix = "#" + cid + "#" + mid
+        pk = "LOCAL_PROMPTS#" + grant
+        withheld = bool(_PRIVATE.search(text))
+        body = WITHHELD if withheld else text
+        digest = hashlib.sha256(body.encode()).hexdigest()
+        receipt = {"queued": True, "withheld": withheld, "duplicate": False}
+        with self.services.table.atomic() as db:
+            existing = db.execute("SELECT value FROM records WHERE pk=? AND substr(sk,-?)=?",
+                                  (pk, len(suffix), suffix)).fetchone()
+            if existing:
+                if unpack(existing[0])["digest"] != digest:
+                    raise ApiError(409, "Prompt event already recorded.", "PROMPT_CONFLICT")
+                return {**receipt, "duplicate": True}
+            order = str(time.time_ns())
+            self.services.table.put_item(Item={
+                "PK": pk, "SK": order + suffix, "digest": digest,
+                "external": {"id": mid, "order": order, "conversationId": cid, "ownerId": self.services.owner,
+                             "entityType": "AI_MESSAGE", "role": "user", "text": body, "projectId": project,
+                             "createdAt": utc_now()},
+            })
+            # Keep one extra event so the report can surface its truncation indicator.
+            db.execute("DELETE FROM records WHERE pk=? AND sk IN (SELECT sk FROM records "
+                       "WHERE pk=? AND sk GLOB '*#ext_*#*' ORDER BY sk DESC LIMIT -1 OFFSET 1001)", (pk, pk))
+        self.awaiting_prompts.add(grant)
+        return receipt
 
     def index_prompt(self, conversation: dict, message: dict, source: dict) -> None:
         """Keep an unexported reference, never an extra copy of the prompt.
@@ -308,21 +392,33 @@ class ResearchMonitor:
                 # monitoring. Stopping and reselecting before the next network
                 # tick must not revive an old queue item or comparison receipt.
                 shares = {}
+                defaults = dict(updated.get("teamDefaults", {}))
                 for key, share in updated["shares"].items():
                     grants = {}
                     if share.get("device") == self.device and not share.get("paused") and not share.get("revoked"):
                         for project in share["projects"]:
-                            grants[project] = self.memory_grant(key, share["membership"], project) or {
-                                "id": secrets.token_hex(16),
-                                "since": datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z"),
-                            }
+                            # Enabling live progress must not lose a queued
+                            # team result. An explicit stop must not revive it.
+                            default = defaults.get(project) or {}
+                            grant = self.memory_grant(key, share["membership"], project)
+                            if default.get("workspace") == key:
+                                if (default.get("device") == self.device and default.get("membership") == share["membership"]
+                                        and valid_memory_grant(default.get("grant"))):
+                                    grant = default["grant"]
+                                defaults[project] = None
+                            grants[project] = grant or self._new_grant()
                     shares[key] = {**share, "memoryGrants": grants}
                 updated["shares"] = shares
+                updated["teamDefaults"] = defaults
                 for key, share in self.saved["shares"].items():
                     expired = _references(share) - _references(updated["shares"].get(key, {}))
                     db.executemany("DELETE FROM records WHERE pk=?", [(pk,) for pk in expired])
             self.services.table.put_item(Item=updated)
             self.saved = updated
+            if "shares" in fields:
+                self.awaiting_prompts.intersection_update(
+                    grant["id"] for share in updated["shares"].values()
+                    for grant in share.get("promptGrants", {}).values())
 
     def bind(self, account: str) -> None:
         if self.saved.get("account", account) != account:
@@ -332,7 +428,9 @@ class ResearchMonitor:
 
     def pause(self) -> None:
         self.review = None
-        self.save(shares={key: {**share, "paused": True, "promptGrants": {}, "revoked": False}
+        defaults = {pid: {**row, "grant": self._new_grant()} if row else None
+                    for pid, row in self.saved.get("teamDefaults", {}).items()}
+        self.save(teamDefaults=defaults, shares={key: {**share, "paused": True, "promptGrants": {}, "revoked": False}
                           if share["projects"] else share for key, share in self.saved["shares"].items()})
 
     def _deny(self, key: str, share: dict, *, revoked: bool = False) -> None:
@@ -352,6 +450,13 @@ class ResearchMonitor:
         return {"machineName": "Computer " + self.device[:6], "shares": [
             {"workspace": key, "projects": share["projects"], "error": self.errors.get(key),
              "shareTargets": share.get("shareTargets") is True, "sharePrompts": bool(share.get("promptGrants")),
+             # Expose only counts acknowledged by Research. The browser never
+             # receives local grant identifiers, message text or event IDs.
+             "promptReports": {
+                 pid: {**grant.get("receipt", {}),
+                       "waiting": key not in self.sent or grant["id"] in self.awaiting_prompts}
+                 for pid, grant in share.get("promptGrants", {}).items()
+             },
              "revoked": share.get("revoked") is True,
              "lastSentAt": share.get("lastSentAt"), "paused": bool(share.get("paused"))}
             for key, share in self.saved["shares"].items()
@@ -466,7 +571,19 @@ class ResearchMonitor:
             shares = dict(self.saved["shares"])
             if projects:
                 ids = [p["id"] for p in projects]
-                grants = {pid: grant for pid, grant in share.get("promptGrants", {}).items() if pid in ids}
+                grants = {}
+                for project in projects:
+                    pid = project["id"]
+                    grant = share.get("promptGrants", {}).get(pid)
+                    if grant:
+                        sessions = project.get("sessions", [])
+                        messages = [row for session in sessions for row in session["prompts"]]
+                        grants[pid] = {**grant, "receipt": {
+                            "sessions": len(sessions), "prompts": len(messages),
+                            "withheld": sum(row["text"] == WITHHELD for row in messages),
+                            "truncated": "sessions" not in project or bool(project.get("sessionsTruncated")),
+                        }}
+                        self.awaiting_prompts.discard(grant["id"])
                 shares[key] = {**share, "projects": ids, "promptGrants": grants, "lastSentAt": utc_now()}
             else:
                 shares.pop(key)

@@ -51,6 +51,7 @@ function useLiveBoard({ workspace, code, host }: Join, area: Area, source?: Sour
   const [offline, setOffline] = useState(0);
   const others = useMemo(() => peers.filter(peer => peer.id !== self), [peers, self]);
   const { screenToFlowPosition } = useReactFlow();
+  const { renewAccess } = useCanvasWorkspace();
   const socket = useRef<ReturnType<typeof followCanvas> | null>(null);
   const pointers = useRef(new Map<string, Pointer>());
   const pending = useRef(new Map<number, Point>());
@@ -71,6 +72,7 @@ function useLiveBoard({ workspace, code, host }: Join, area: Area, source?: Sour
       if (frame.type === 'ready') {
         id = frame.id;
         setSelf(id);
+        window.dispatchEvent(new CustomEvent('phynite:memory-connected', { detail: { workspace, code } }));
         if (host && current.current && base) {
           const local = current.current;
           initial = projectLayout(local.latest.current);
@@ -81,6 +83,8 @@ function useLiveBoard({ workspace, code, host }: Join, area: Area, source?: Sour
             }
           }).catch(fail);
         }
+      } else if (frame.type === 'memory') {
+        window.dispatchEvent(new Event('phynite:team-memory'));
       } else if (frame.type === 'peers') {
         for (const key of pointers.current.keys()) if (!frame.peers.some(peer => peer.id === key)) pointers.current.delete(key);
         setPeers(frame.peers);
@@ -128,6 +132,10 @@ function useLiveBoard({ workspace, code, host }: Join, area: Area, source?: Sour
         pending.current.clear();
         setLayout(undefined);
         setPeers([]);
+        if (host && frame.code === 4003) renewAccess(true);
+        if ([4001, 4003, 1008].includes(frame.code)) {
+          window.dispatchEvent(new CustomEvent('phynite:memory-revoked', { detail: { workspace, code } }));
+        }
         setOffline(frame.code);
       }
     });
@@ -157,7 +165,7 @@ function useLiveBoard({ workspace, code, host }: Join, area: Area, source?: Sour
       link.close();
       socket.current = null;
     };
-  }, [workspace, code, host, area, screenToFlowPosition]);
+  }, [workspace, code, host, area, screenToFlowPosition, renewAccess]);
 
   function send(index: number, { x,y }: Point) {
     lastPositions.current[index] = { x,y };
@@ -209,7 +217,7 @@ function SharedEditor({ source, area, workspace, code }: { source: Source; area:
 }
 
 export function useTeamProjects(workspace: string) {
-  const { account, spaces, projects: owned, ready } = useCanvasWorkspace();
+  const { account, spaces, projects: owned, ready, renewAccess } = useCanvasWorkspace();
   const teams = useMemo(() => spaces.filter(space => workspace === 'all' || space.id === workspace), [spaces, workspace]);
   const ids = JSON.stringify(teams.map(team => team.id));
   const scope = account && ready && teams.length ? JSON.stringify([account, workspace, ids]) : '';
@@ -220,8 +228,8 @@ export function useTeamProjects(workspace: string) {
     return watchDirectories(JSON.parse(ids), directory => {
       update({ scope, directory });
       select(item => item?.scope === scope && directory.get(item.workspaceId)?.some(p => p.code === item.code) ? item : undefined);
-    });
-  }, [scope, ids]);
+    }, followCanvas, () => renewAccess(true));
+  }, [scope, ids, renewAccess]);
   const directory = scope && snapshot?.scope === scope ? snapshot.directory : undefined;
   const projects = useMemo(() => directory ? directoryItems(directory, teams, owned) : [], [directory, teams, owned]);
   const active = selected?.scope === scope && projects.find(item => item.workspaceId === selected.workspaceId && item.code === selected.code);

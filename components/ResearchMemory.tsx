@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useLocale } from '@/app/locale-provider';
+import { groupMeasurements } from '@/lib/memory-entries';
 import { localRequest } from '@/lib/local-api';
 import { useCanvasWorkspace } from './CanvasWorkspace';
 
@@ -10,54 +11,112 @@ type Delivery = { active:false } | {
 };
 
 type Summary = {
-  id: string; kind: string; state: string; finishedAt: string; diagnostic?: string;
-  metric?: { name:string; value:number; unit:string; tolerance:number };
+  id: string; sourceId?: string; kind: string; state: string; finishedAt: string; diagnostic?: string;
+  result?: { energyEvPerAtom: number } | { timePs: number; tempK: number; pressureBar: number; potentialEnergyEv: number };
+  metric?: { name:'energy'|'tempK'|'pressureBar'|'potentialEnergyEv'; value:number; unit:string; tolerance:number };
 };
 
+function Reading({ label, value, unit }: { label: string; value: number; unit: string }) {
+  return <span className="memory-reading">{label} <strong>{value} {unit}</strong></span>;
+}
+
 export function ResearchMemory({ workspace, code }: { workspace:string; code:string }) {
-  const { t, intlLocale } = useLocale();
   const { account, ready, spaces } = useCanvasWorkspace();
   const [open, setOpen] = useState(false);
-  const [snapshot, setSnapshot] = useState<{ scope:string; records?:Summary[]; delivery?:Delivery }>();
-  const [refresh, setRefresh] = useState(0);
-  const scope = ready && open && account && spaces.some(space => space.id === workspace) ? JSON.stringify([account,workspace,code]) : '';
-  useEffect(() => {
-    if (!scope) return;
-    let active = true;
-    let timer:number;
-    const load = async () => {
-      if (!document.hidden) {
-        const [local, team] = await Promise.allSettled([
-          localRequest<Delivery>('cloud/memory/status', 'POST', { workspace,code }),
-          localRequest<{ records:Summary[] }>('cloud/memory', 'POST', { workspace,code }),
-        ]);
-        if (active) setSnapshot({
-          scope,
-          delivery: local.status === 'fulfilled' ? local.value : undefined,
-          records: team.status === 'fulfilled' ? team.value.records : undefined,
-        });
-      }
-      if (active) timer = window.setTimeout(load, 30000);
-    };
-    void load();
-    return () => { active = false; clearTimeout(timer); };
-  }, [scope,workspace,code,refresh]);
-  const current = scope && snapshot?.scope === scope ? snapshot : undefined;
-  const delivery = current?.delivery;
-  const records = current?.records;
-  return <details className="team-memory" onToggle={event => {
-    setOpen(event.currentTarget.open);
-    if (!event.currentTarget.open) setSnapshot(undefined);
-  }}>
+  return <details className="team-memory" onToggle={event => setOpen(event.currentTarget.open)}>
     <summary>Research Memory</summary>
-    <div>
-      <p>{t('New team runs and comparison summaries. Local files and logs stay private.', 'Run tim baru dan ringkasan perbandingan. Berkas lokal dan log tetap privat.')}</p>
-      {current && <button type="button" className="v6-button" onClick={() => {
+    {open && ready && account && spaces.some(space => space.id === workspace)
+      && <History key={JSON.stringify([account, workspace, code])} workspace={workspace} code={code} />}
+  </details>;
+}
+
+function History({ workspace, code }: { workspace:string; code:string }) {
+  const { t, intlLocale } = useLocale();
+  const [snapshot, setSnapshot] = useState<{ records?:Summary[]; delivery?:Delivery }>();
+  const [refresh, setRefresh] = useState(0);
+  const [search, filter] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    let timer: number, pending = false, loading = false;
+    function queue(delay = 100) {
+      window.clearTimeout(timer);
+      if (controller.signal.aborted || document.hidden) return;
+      if (loading) { pending = true; return; }
+      timer = window.setTimeout(load, delay);
+    }
+    function changed() { queue(); }
+    function connected(event: Event) {
+      if (!(event instanceof CustomEvent) || event.detail?.workspace !== workspace || event.detail.code !== code) return;
+      // A topology change closes the old socket too. Reauthorize after the
+      // replacement socket is ready, without restoring a cached snapshot.
+      if (controller.signal.aborted) {
         setSnapshot(undefined);
         setRefresh(value => value + 1);
-      }}>{t('Refresh', 'Muat ulang')}</button>}
+      } else queue();
+    }
+    function revoked(event: Event) {
+      if (!(event instanceof CustomEvent) || event.detail?.workspace !== workspace || event.detail.code !== code) return;
+      controller.abort();
+      window.clearTimeout(timer);
+      setSnapshot({});
+    }
+    async function load() {
+      loading = true;
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
+      const [local, team] = await Promise.allSettled([
+        localRequest<Delivery>('cloud/memory/status', 'POST', { workspace, code }, signal),
+        localRequest<{ records:Summary[] }>('cloud/memory', 'POST', { workspace, code }, signal),
+      ]);
+      if (controller.signal.aborted) return;
+      setSnapshot(team.status === 'fulfilled' ? {
+        delivery: local.status === 'fulfilled' ? local.value : undefined, records: team.value.records,
+      } : {});
+      loading = false;
+      queue(pending ? 150 : 30000);
+      pending = false;
+    }
+    queue(0);
+    window.addEventListener('phynite:team-memory', changed);
+    window.addEventListener('phynite:memory-revoked', revoked);
+    window.addEventListener('phynite:memory-connected', connected);
+    window.addEventListener('focus', changed);
+    document.addEventListener('visibilitychange', changed);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+      window.removeEventListener('phynite:team-memory', changed);
+      window.removeEventListener('phynite:memory-revoked', revoked);
+      window.removeEventListener('phynite:memory-connected', connected);
+      window.removeEventListener('focus', changed);
+      document.removeEventListener('visibilitychange', changed);
+    };
+  }, [workspace, code, refresh]);
+  const delivery = snapshot?.delivery;
+  const records = snapshot?.records;
+  const metrics = {
+    energy: t('Energy', 'Energi'), tempK: t('Temperature', 'Suhu'),
+    pressureBar: t('Pressure', 'Tekanan'), potentialEnergyEv: t('Potential energy', 'Energi potensial'),
+  };
+  const query = search.trim().toLowerCase();
+  const entries = groupMeasurements(records ?? []);
+  const rows = entries.filter(({ row, comparisons }) => [row.kind, row.state, row.diagnostic?.replaceAll('-', ' '), row.id,
+    row.metric && metrics[row.metric.name], row.metric?.name, row.metric?.unit, row.metric?.value, row.metric?.tolerance,
+    row.metric && t('Tolerance','Toleransi'),
+    row.result && ('timePs' in row.result
+      ? [t('Final sample','Sampel terakhir'), metrics.tempK, metrics.pressureBar, metrics.potentialEnergyEv, 'K bar eV ps'].join(' ')
+      : metrics.energy + ' eV/atom'), ...Object.values(row.result ?? {}),
+    ...comparisons.flatMap(item => [item.id, item.metric?.value, item.metric?.tolerance, t('Tolerance','Toleransi'),
+      item.metric && item.metric.name !== 'energy' && t('Mean', 'Rerata') + ' ' + metrics[item.metric.name]])].join(' ').toLowerCase().includes(query));
+  const utc = new Intl.DateTimeFormat(intlLocale, { timeZone:'UTC', dateStyle:'medium', timeStyle:'medium' });
+  return <div>
+      <p>{t('Team runs and verified results appear automatically.', 'Run tim dan hasil terverifikasi muncul otomatis.')}</p>
+      {records && records.length > 0 && <>
+        <input type="search" placeholder={t('Filter records', 'Cari catatan')} aria-label={t('Filter records', 'Cari catatan')}
+          value={search} onChange={event => filter(event.currentTarget.value)} />
+        <div className="memory-count">{t(`${rows?.length} of ${entries.length} records`, `${rows?.length} dari ${entries.length} catatan`)} · UTC</div>
+      </>}
       {delivery?.active && <p role="status">
-        {t('This device during active monitoring', 'Perangkat ini selama pemantauan aktif')}<br/>
+        {t('From this device', 'Dari perangkat ini')}<br/>
         {t(`${delivery.queued} queued · ${delivery.delivered} delivered · ${delivery.rejected} rejected`,
           `${delivery.queued} dalam antrean · ${delivery.delivered} terkirim · ${delivery.rejected} ditolak`)}
         {delivery.capacityRejected > 0 && <><br/>{t(
@@ -67,16 +126,37 @@ export function ResearchMemory({ workspace, code }: { workspace:string; code:str
       {records && records.length >= 128 && <p role="status">{t(
         'Team history is full (128 summaries). Keep new evidence locally.',
         'Riwayat tim penuh (128 ringkasan). Simpan bukti baru secara lokal.')}</p>}
-      {!current ? <p role="status">{t('Loading…','Memuat…')}</p>
-        : !records ? <p role="status">{t('Team history unavailable.', 'Riwayat tim belum tersedia.')}</p>
-        : !records.length ? <p>{t('No new records.', 'Belum ada catatan baru.')}</p>
-        : records.map(row => <article key={row.id}>
-          <strong>{row.kind.toUpperCase()} · {row.metric ? t('Comparison','Perbandingan') : row.state.toLowerCase()}</strong>
-          <time dateTime={row.finishedAt}>{new Date(row.finishedAt).toLocaleString(intlLocale)}</time>
-          {row.diagnostic && <span>{row.diagnostic.replaceAll('-', ' ')}</span>}
-          {row.metric && <span>{row.metric.name} · {row.metric.value.toPrecision(7)} {row.metric.unit}
-            {' · '}{t('Tolerance','Toleransi')} {row.metric.tolerance} {row.metric.unit}</span>}
+      {!snapshot ? <p role="status">{t('Loading…','Memuat…')}</p>
+        : !records ? <p role="alert">{t('Team history unavailable.', 'Riwayat tim belum tersedia.')} <button type="button"
+            className="v6-button" onClick={() => { setSnapshot(undefined); setRefresh(value => value + 1); }}>
+              {t('Retry','Coba lagi')}</button></p>
+        : !records.length ? <p>{t('No runs yet.', 'Belum ada run.')}</p>
+        : !rows?.length ? <p>{t('No matching records.', 'Tidak ada catatan yang cocok.')}</p>
+        : rows.map(({ row, comparisons }) => <article key={row.id}>
+          <strong>{row.kind.toUpperCase()} · {row.metric ? t('Measurement','Pengukuran') : row.state[0] + row.state.slice(1).toLowerCase()}</strong>
+          <time dateTime={row.finishedAt} title={row.finishedAt}>{utc.format(Date.parse(row.finishedAt))}</time>
+          {row.diagnostic && <span>{row.diagnostic === 'solver-warning'
+            ? t('Solver warning · Review the source log before interpreting the energy.', 'Peringatan solver · Periksa log sumber sebelum menafsirkan energi.')
+            : row.diagnostic.replaceAll('-', ' ')}</span>}
+          {row.result && ('energyEvPerAtom' in row.result
+            ? <Reading label={metrics.energy} value={row.result.energyEvPerAtom} unit="eV/atom" />
+            : <div>{t('Final sample', 'Sampel terakhir')} · {row.result.timePs} ps
+              <Reading label={metrics.tempK} value={row.result.tempK} unit="K" />
+              <Reading label={metrics.pressureBar} value={row.result.pressureBar} unit="bar" />
+              <Reading label={metrics.potentialEnergyEv} value={row.result.potentialEnergyEv} unit="eV" />
+            </div>)}
+          {row.metric && <div>
+            <Reading label={metrics[row.metric.name]} value={row.metric.value} unit={row.metric.unit} />
+            <Reading label={t('Tolerance', 'Toleransi')} value={row.metric.tolerance} unit={row.metric.unit} />
+          </div>}
+          {comparisons.map(item => item.metric && <div key={item.id}>
+            {item.metric.name !== 'energy' && <Reading label={t('Mean', 'Rerata') + ' ' + metrics[item.metric.name].toLowerCase()}
+              value={item.metric.value} unit={item.metric.unit} />}
+            <Reading label={t('Tolerance', 'Toleransi')} value={item.metric.tolerance} unit={item.metric.unit} />
+          </div>)}
+          <details><summary>{t('Record ID', 'ID catatan')} · {row.id.slice(0, 7)}</summary><code>{row.id}</code>
+            {comparisons.map(item => <div key={item.id}>Compare · <code>{item.id}</code></div>)}
+          </details>
         </article>)}
-    </div>
-  </details>;
+    </div>;
 }

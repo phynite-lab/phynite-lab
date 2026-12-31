@@ -290,8 +290,8 @@ export function WorkspaceShell() {
     <dialog ref={dialog} className="studio-dialog" aria-labelledby="create-project-title" onCancel={event => { if (creating) event.preventDefault(); }}>
       <form onSubmit={event => void create(event)}>
         <h2 id="create-project-title">{t('New project', 'Project baru')}</h2>
-        <p>{team ? t(`${team.name} members can see the project name and live cursors, and edit the layout. Monitoring is optional.`,
-          `Anggota ${team.name} bisa melihat nama project dan kursor langsung, serta mengedit tata letak. Pemantauan bersifat opsional.`)
+        <p>{team ? t(`${team.name} members can edit the layout and see cursors, run summaries and verified results. Files stay local.`,
+          `Anggota ${team.name} bisa mengedit tata letak, melihat kursor, ringkasan run dan hasil terverifikasi. Berkas tetap lokal.`)
           : combined && !destination ? t('Choose where to create this project.', 'Pilih tempat untuk membuat project ini.')
           : t('Choose a name for your local project.', 'Pilih nama untuk project lokal Anda.')}</p>
         {combined && <select aria-label={t('Workspace', 'Workspace')} required value={destination} disabled={creating}

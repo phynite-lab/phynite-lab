@@ -13,7 +13,7 @@ export function directoryItems(directory: Directory, spaces: { id: string; name:
 
 // The native bridge permits four streams. Reserve room for the active board
 // and another tab. Larger inventories rotate through two directory readers.
-export function watchDirectories(ids: string[], receive: (directory: Directory) => void, follow = followCanvas) {
+export function watchDirectories(ids: string[], receive: (directory: Directory) => void, follow = followCanvas, onRevoked?: () => void) {
   const inventory: Directory = new Map();
   const teams = [...new Set(ids.filter(id => id && id !== 'personal' && id !== 'all'))];
   const readers = new Set<() => void>();
@@ -44,7 +44,9 @@ export function watchDirectories(ids: string[], receive: (directory: Directory) 
       const link = follow({ workspace, code: '000000000000', host: false }, frame => {
         if (frame.type !== 'projects' && frame.type !== 'closed') return;
         clearTimeout(timeout);
+        if (stopped || !readers.has(close)) return;
         accept(frame.type === 'projects' ? frame.projects : null);
+        if (frame.type === 'closed' && frame.code === 4003) onRevoked?.();
       });
       readers.add(close);
     }

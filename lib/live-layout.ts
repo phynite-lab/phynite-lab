@@ -10,7 +10,7 @@ export type Outgoing = Publication | ({ type: 'move'; index: number } & Point)
 export type TeamProject = { code: string; name: string; updatedAt: string };
 export type Incoming = { type: 'projects'; projects: TeamProject[] } | Layout | { type: 'peers'; peers: Peer[] } | { type: 'ready' | 'hide'; id: string }
   | ({ type: 'cursor'; id: string } & Point) | ({ type: 'move'; index: number; id: string } & Point)
-  | { type: 'closed'; code: number } | { type: 'pong' };
+  | { type: 'closed'; code: number } | { type: 'pong' | 'memory' };
 
 export const validPoint = (p: Point) => !!p && [p.x, p.y].every(n => Number.isFinite(n) && Math.abs(n) <= 100000);
 

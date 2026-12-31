@@ -12,16 +12,26 @@ from typing import Any
 from .domain.failure_digest import classify_scientific_failure
 from .domain.phynite_core import ApiError
 from .domain.project_sync import canonical
+from .domain.project_workflow import DFT_TYPES, JOB_KINDS
 from .sqlite_store import unpack
+from .team_observation import observation, valid_result
 
 KINDS = ("scf", "relax", "bands", "dos", "phonon", "btp2", "md", "md-analysis")
 DIAGNOSTICS = ("not-completed", "not-converged", "missing-evidence", "incompatible", "stale",
-               "missing-model", "scheduler", "isolation", "memory", "walltime", "unverified")
+               "missing-model", "atom-overlap", "md-instability", "scheduler", "isolation", "memory", "walltime", "unverified", "solver-warning")
 METRICS = {
     "scf": {"energy": "eV/atom"}, "relax": {"energy": "eV/atom"},
     "md": {"tempK": "K", "pressureBar": "bar", "potentialEnergyEv": "eV"},
 }
 BASE = {"version", "id", "kind", "state", "finishedAt"}
+
+
+def job_kind(job: dict) -> str | None:
+    """Only accept the workflow vocabulary, never the user's run name or label."""
+    entity = job.get("entityType")
+    if entity == "CALCULATION":
+        return next((k for k in KINDS if k in DFT_TYPES and DFT_TYPES[k] == job.get("calculationType")), None)
+    return next((k for k in KINDS if k in JOB_KINDS and JOB_KINDS[k] == entity), None)
 
 
 def _matches(pattern: str, value: Any) -> bool:
@@ -63,12 +73,21 @@ def valid_metric(kind: str, metric: Any) -> bool:
 
 
 def valid_record(value: Any) -> bool:
-    if (not isinstance(value, dict) or not BASE <= set(value) <= BASE | {"diagnostic", "metric"}
+    if (not isinstance(value, dict) or not BASE <= set(value) <= BASE | {"diagnostic", "metric", "result", "sourceId"}
             or type(value["version"]) is not int or value["version"] != 1
             or not _matches("[a-f0-9]{32}", value["id"]) or value["kind"] not in KINDS
             or value["state"] not in ("COMPLETED", "FAILED", "CANCELLED")
             or _utc(value["finishedAt"]) is None
             or ("diagnostic" in value and value["diagnostic"] not in DIAGNOSTICS)):
+        return False
+    if "sourceId" in value and ("metric" not in value or "diagnostic" in value
+                                or not _matches("[a-f0-9]{32}", value["sourceId"]) or value["id"] == value["sourceId"]):
+        return False
+    if "result" in value:
+        return (value["state"] == "COMPLETED" and "metric" not in value
+                and ("diagnostic" not in value or (value["kind"] in ("scf", "relax") and value["diagnostic"] == "solver-warning"))
+                and valid_result(value["kind"], value["result"]))
+    if value.get("diagnostic") == "solver-warning":
         return False
     return "metric" not in value or (value["state"] == "COMPLETED" and valid_metric(value["kind"], value["metric"]))
 
@@ -85,6 +104,10 @@ def valid_list(value: Any) -> bool:
 def _diagnostic(reason: Any) -> str:
     text = reason[:4000] if isinstance(reason, str) else ""
     category = classify_scientific_failure(text)
+    if category == "ATOM_OVERLAP":
+        return "atom-overlap"
+    if category == "MD_INSTABILITY":
+        return "md-instability"
     if category == "OUT_OF_MEMORY":
         return "memory"
     if category == "SCF_CONVERGENCE" or re.search(r"not converged|convergence not achieved", text, re.I):
@@ -112,11 +135,13 @@ class MemoryOutbox:
 
     def _queue(self, project: str, binding: dict, record: dict, *, job: str) -> None:
         self.table.put_item(Item={"PK": self.pk, "SK": f"{time.time_ns():020d}#{record['id']}",
-                                  "project": project, "binding": binding, "record": record, "job": job})
+                                  "project": project, "binding": binding, "record": record, "job": job,
+                                  "measure": record["state"] == "COMPLETED" and record["kind"] in METRICS
+                                             and "metric" not in record})
 
     @staticmethod
     def _kind(kind: str) -> str:
-        return {"md": "MD_SIMULATION", "md-analysis": "MD_ANALYSIS"}.get(kind, "CALCULATION")
+        return JOB_KINDS.get(kind, "CALCULATION")
 
     def _completion(self, binding: dict, project: str, job: str, kind: str, state: str) -> str | None:
         # Polling can reconcile a terminal job long after it ended. Only the
@@ -142,27 +167,51 @@ class MemoryOutbox:
         return self._completion(entry["binding"], entry["project"], entry.get("job"),
                                 record["kind"], record["state"]) == record["finishedAt"]
 
-    def capture(self, binding: dict, kind: str, attempt: dict) -> None:
-        # Called in the same SQLite transaction as the new terminal transition.
-        # Never enumerate attempts, completed jobs or imported history here.
-        project, job = attempt["projectId"], attempt.get("jobId")
-        if attempt.get("jobKind") != self._kind(kind):
-            return
-        state = attempt["status"].upper()
+    def prepare(self, entry: dict) -> bool:
+        """Read evidence outside the workflow transaction. Freeze the first
+        payload before sending so retries cannot change the meaning of an id.
+        Older status-only queue entries must never gain measurements."""
+        record = entry["record"]
+        if not entry.get("measure") and "result" not in record:
+            return True
+        job = self.services.get_item(self.services.owner, self._kind(record["kind"]), entry["job"])
+        values = observation(self.services, job, record["kind"])
+        if "result" in record:
+            return bool(values and record["result"] == values["result"] and record.get("diagnostic") == values.get("diagnostic"))
+        with self.table.atomic():
+            key = {"PK": self.pk, "SK": entry["SK"]}
+            if self.table.get_item(Key=key).get("Item") != entry:
+                return False
+            entry["measure"] = False
+            if values:
+                record.update(values)
+            self.table.put_item(Item=entry)
+        return True
+
+    def capture(self, binding: dict, kind: str, project: str, entity: str | None,
+                job: str | None, state: str, error: Any) -> bool:
+        # A worker can finish before the workflow next polls, or run without
+        # a workflow. Both paths share one receipt in the same SQLite transaction.
+        if not job or entity != self._kind(kind):
+            return False
         completed = self._completion(binding, project, job, kind, state)
         if not completed:
-            return
+            return False
+        key = self._job(project, job)
+        if self.table.get_item(Key=key):
+            return False
         record = {"version": 1, "id": secrets.token_hex(16), "kind": kind,
                   "state": state, "finishedAt": completed}
         if record["state"] == "FAILED":
-            record["diagnostic"] = _diagnostic(attempt.get("error"))
+            record["diagnostic"] = _diagnostic(error)
         if not valid_record(record):
-            return
+            return False
         self._queue(project, binding, record, job=job)
-        if record["state"] == "COMPLETED" and kind in METRICS and job:
-            key = self._job(project, job)
-            if not self.table.get_item(Key=key):
-                self.table.put_item(Item={**key, "binding": binding, "kind": kind, "finishedAt": record["finishedAt"], "sent": []})
+        receipt = {**key, "sourceId": record["id"]}
+        if state == "COMPLETED" and kind in METRICS:
+            receipt.update(binding=binding, kind=kind, finishedAt=completed, sent=[])
+        self.table.put_item(Item=receipt)
+        return True
 
     def metric(self, project: str, job: str, binding: dict, metric: Any) -> dict:
         # Only a newly captured completion can grant metric eligibility. There is
@@ -170,7 +219,7 @@ class MemoryOutbox:
         skip = {"eligible": False, "queued": False}
         with self.table.atomic():
             receipt = self.table.get_item(Key=self._job(project, job)).get("Item")
-            if not receipt or receipt["binding"] != binding:
+            if not receipt or receipt.get("binding") != binding:
                 return skip
             kind = receipt["kind"]
             if not valid_metric(kind, metric):
@@ -186,6 +235,10 @@ class MemoryOutbox:
                 return {"eligible": True, "queued": False, "delivery": "full"}
             record = {"version": 1, "id": secrets.token_hex(16), "kind": kind, "state": "COMPLETED",
                       "finishedAt": receipt["finishedAt"], "metric": metric}
+            # Never correlate by solver name or time. Legacy receipts without
+            # an opaque completion id remain independent measurements.
+            if "sourceId" in receipt:
+                record["sourceId"] = receipt["sourceId"]
             if not valid_record(record):
                 return skip
             self._queue(project, binding, record, job=job)
@@ -233,6 +286,40 @@ class MemoryOutbox:
         with self.table.atomic() as db:
             row = db.execute("SELECT sk FROM records WHERE pk=? ORDER BY sk LIMIT 1", (self.pk,)).fetchone()
             return self.table.get_item(Key={"PK": self.pk, "SK": row[0]})["Item"] if row else None
+
+    def comparisons(self, entry: dict) -> list[dict]:
+        """Coalesce adjacent, authorized measurements from just this project."""
+        batch = [entry]
+        if "sourceId" not in entry["record"]:
+            return batch
+        with self.table.atomic() as db:
+            rows = db.execute("SELECT value FROM records WHERE pk=? AND sk>? ORDER BY sk LIMIT 31",
+                              (self.pk, entry["SK"]))
+            for row in rows:
+                item = unpack(row[0])
+                record = item.get("record")
+                if (item.get("project") != entry["project"] or item.get("binding") != entry["binding"]
+                        or not valid_record(record) or "sourceId" not in record or not self.current(item)):
+                    break
+                batch.append(item)
+        return batch
+
+    def settle_batch(self, entries: list[dict], response: dict) -> bool:
+        # Validate every id in order before dropping a single local row.
+        if (not isinstance(response, dict) or set(response) != {"version", "receipts"}
+                or type(response["version"]) is not int or response["version"] != 1
+                or not isinstance(response["receipts"], list) or len(response["receipts"]) != len(entries)):
+            return False
+        pairs = list(zip(entries, response["receipts"]))
+        for item, receipt in pairs:
+            if (not isinstance(receipt, dict) or set(receipt) != {"id", "delivery"}
+                    or receipt["id"] != item["record"]["id"]
+                    or receipt["delivery"] not in ("delivered", "full", "rejected")):
+                return False
+        with self.table.atomic():
+            for item, receipt in pairs:
+                self.settle(item, receipt["delivery"])
+        return True
 
     def discard(self, entry: dict) -> None:
         self.table.delete_item(Key={"PK": self.pk, "SK": entry["SK"]})

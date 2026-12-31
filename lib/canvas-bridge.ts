@@ -76,6 +76,7 @@ function serverFrame(frame: Fields, count: number, directory: boolean) {
     case 'peers': return exact(frame, 'type', 'peers') && Array.isArray(frame.peers) && frame.peers.length <= 16
       && frame.peers.every(peer => exact(peer, 'id', 'name', 'host') && id(peer.id) && typeof peer.host === 'boolean'
         && typeof peer.name === 'string' && peer.name.length <= 48);
+    case 'memory':
     case 'pong': return exact(frame, 'type');
     case 'layout': return layoutSize(frame) >= 0;
     default: return movement(frame, count, true);

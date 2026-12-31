@@ -407,6 +407,7 @@ class ResearchAccessTests(unittest.TestCase):
                 if "action" in message:
                     self.assertLessEqual(timeout, 4)
                     return io.BytesIO(json.dumps(self.canvas_ack).encode())
+                self.assertEqual(request.get_header("X-phynite-canvas"), "memory-v1")
                 return io.BytesIO(json.dumps({"ticket": "d" * 32, "private": self.fixture.access}).encode())
             return self.open(request, timeout)
 

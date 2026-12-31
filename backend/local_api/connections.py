@@ -19,7 +19,7 @@ from .snapshots import build_project_snapshot
 from .research_monitor import ResearchMonitor, profile_id
 from .sync import SyncEngine, SyncStore
 from .vault import CredentialVault
-from .team_memory import KINDS, MemoryOutbox, valid_binding, valid_list, valid_record
+from .team_memory import KINDS, MemoryOutbox, job_kind, valid_binding, valid_list, valid_record
 
 from backend.local_api.domain.phynite_core import ApiError, public_item, response
 from backend.local_api.domain.project_sync import canonical
@@ -56,6 +56,7 @@ class DesktopConnections:
         self.sync = SyncEngine(self.store, self.cloud, stopping=self._stopping) if self.cloud else None
         self.compute = CloudCompute(self.root, self.cloud) if self.cloud else None
         self.closed = threading.Event()
+        self._delivery_ready = threading.Event()
         self.thread: threading.Thread | None = None
         self.lock = threading.RLock()
         self.stop_lock = threading.Lock()
@@ -71,6 +72,7 @@ class DesktopConnections:
         self._memory_retry = 0.0
         if self.monitor:
             services.on_attempt_finished = self._attempt_finished
+            services.on_job_finished = self._job_finished
         self.resume_account: str | None = None
         self.resume_attempt = 0.0
         if self.state_path.exists():
@@ -198,6 +200,8 @@ class DesktopConnections:
         table = self.services.table
         with table.atomic():
             rows = table.get_item(Key=self._canvas_key(account)).get("Item", {}).get("projects", {})
+            if self.monitor:
+                self.monitor.team_projects(rows)
             return {"projects": [
                 {"id": project, "workspace": row["workspace"], "code": row["code"]}
                 for project, row in rows.items()
@@ -319,7 +323,9 @@ class DesktopConnections:
                     receipt["id"] = project["id"]
                     self.services.table.put_item(Item=record)
                 self._canvas_publish(row, token, "create" if project_id is None else "rename", project["name"])
-                return result
+            if self.monitor and project_id is None:
+                self.monitor.team_projects(record["projects"])
+            return result
 
     def _memory_binding(self, account: str, project: str) -> dict | None:
         """Read only the locally bound principal and team assignment.
@@ -336,7 +342,7 @@ class DesktopConnections:
         row = record and record["projects"].get(project)
         if not valid_binding(row) or not self._canvas_project(project):
             return None
-        grant = self.monitor.memory_grant(row["workspace"], row["membership"], project)
+        grant = self.monitor.team_grant(row, project)
         if not grant:
             return None
         # A cached membership can enqueue offline. Every send still requires a
@@ -354,9 +360,22 @@ class DesktopConnections:
         if (not account or owner != self.services.owner or attempt.get("ownerId") != owner
                 or attempt.get("entityType") != "WORKFLOW_ATTEMPT" or kind not in KINDS):
             return
-        binding = self._memory_binding(account, attempt["projectId"])
-        if binding:
-            MemoryOutbox(self.services, account).capture(binding, kind, attempt)
+        self._capture_terminal(account, kind, attempt["projectId"], attempt.get("jobKind"), attempt.get("jobId"),
+                               attempt["status"].upper(), attempt.get("error"))
+
+    def _job_finished(self, job: dict) -> None:
+        account = self._research_owner
+        if not account or job.get("ownerId") != self.services.owner or job.get("computeBackend") != "LOCAL_MAC":
+            return
+        kind = job_kind(job)
+        if kind and job.get("projectId"):
+            self._capture_terminal(account, kind, job["projectId"], job["entityType"], job["id"],
+                                   job["status"], job.get("failureReason"))
+
+    def _capture_terminal(self, account, kind, project, entity, job, state, error) -> None:
+        binding = self._memory_binding(account, project)
+        if binding and MemoryOutbox(self.services, account).capture(binding, kind, project, entity, job, state, error):
+            self._delivery_ready.set()
 
     def _memory_metric(self, payload: dict) -> dict:
         if (not isinstance(payload, dict) or set(payload) != {"project", "jobId", "metric"}
@@ -367,7 +386,10 @@ class DesktopConnections:
         binding = account and self._memory_binding(account, payload["project"])
         if not binding:
             return {"eligible": False, "queued": False}
-        return MemoryOutbox(self.services, account).metric(payload["project"], payload["jobId"], binding, payload["metric"])
+        result = MemoryOutbox(self.services, account).metric(payload["project"], payload["jobId"], binding, payload["metric"])
+        if result["queued"]:
+            self._delivery_ready.set()
+        return result
 
     @staticmethod
     def _memory_target(payload: dict) -> None:
@@ -400,7 +422,7 @@ class DesktopConnections:
         token = self._canvas_authorize(dict(payload))
         try:
             reply = self.cloud._json(_CANVAS_URL, "POST", {**payload, "action": "memoryList"},
-                                     {"Authorization": "Bearer " + token}, timeout=4)
+                                     {"Authorization": "Bearer " + token, "X-Phynite-Canvas": "memory-v1"}, timeout=4)
         except CloudError as exc:
             status = exc.status if exc.status in (401, 403, 404, 429) else 502
             raise CloudError(status, "MEMORY_UNAVAILABLE", "Could not load team memory.") from None
@@ -422,6 +444,10 @@ class DesktopConnections:
                 or self._memory_binding(account, project) != binding or not queue.current(entry)):
             queue.discard(entry)
             return
+        if not queue.prepare(entry):
+            queue.settle(entry, "rejected")
+            return
+        batch = [entry]
         try:
             token = self._canvas_authorize(binding)
             if self._stopping(account) or self._research_owner != account:
@@ -429,9 +455,19 @@ class DesktopConnections:
             if self._memory_binding(account, project) != binding or not queue.current(entry):
                 queue.discard(entry)
                 return
-            payload = {"action": "memoryAdd", "workspace": binding["workspace"], "code": binding["code"], "record": record}
-            reply = self.cloud._json(_CANVAS_URL, "POST", payload, {"Authorization": "Bearer " + token}, timeout=4)
-            if (set(reply) == {"version", "id"} and type(reply["version"]) is int
+            batch = queue.comparisons(entry)
+            payload = {"workspace": binding["workspace"], "code": binding["code"]}
+            headers = {"Authorization": "Bearer " + token}
+            if len(batch) > 1:
+                payload.update(action="memoryBatch", records=[item["record"] for item in batch])
+                headers["X-Phynite-Canvas"] = "memory-batch-v1"
+            else:
+                payload.update(action="memoryAdd", record=record)
+            reply = self.cloud._json(_CANVAS_URL, "POST", payload, headers, timeout=4)
+            if len(batch) > 1:
+                if queue.settle_batch(batch, reply):
+                    return
+            elif (set(reply) == {"version", "id"} and type(reply["version"]) is int
                     and reply["version"] == 1 and reply["id"] == record["id"]):
                 queue.settle(entry, "delivered")
                 return
@@ -440,7 +476,8 @@ class DesktopConnections:
                 return
             if exc.status in (400, 403, 404, 409, 413, 422, 507):
                 full = exc.code == "MEMORY_FULL" or exc.status == 507
-                queue.settle(entry, "full" if full else "rejected")
+                for item in batch:
+                    queue.settle(item, "full" if full else "rejected")
                 return
         # Retry ambiguous delivery with the same opaque id, without hammering
         # the relay or delaying every local monitoring heartbeat.
@@ -467,7 +504,7 @@ class DesktopConnections:
         # error messages, headers, credentials or response fields to the BFF.
         try:
             grant = cloud._json(_CANVAS_URL, "POST", payload,
-                                {"Authorization": "Bearer " + session["accessToken"]})
+                                {"Authorization": "Bearer " + session["accessToken"], "X-Phynite-Canvas": "memory-v1"})
         except CloudError as exc:
             status = exc.status if exc.status in (401, 403, 404, 409, 429) else 502
             raise CloudError(status, "CANVAS_DENIED", "Could not join the live canvas.") from None
@@ -593,7 +630,14 @@ class DesktopConnections:
     def _run(self) -> None:
         interval = 2 if self.monitor else 5
         delay = 0 if self._restoring else interval
-        while not self.closed.wait(delay):
+        while not self.closed.is_set():
+            # Group comparison rows from one UI action. A completion should
+            # not wait for the next periodic monitoring heartbeat.
+            if self._delivery_ready.wait(delay) and self.closed.wait(0.18):
+                break
+            self._delivery_ready.clear()
+            if self.closed.is_set():
+                break
             delay = interval
             try:
                 self.tick()
@@ -727,6 +771,7 @@ class DesktopConnections:
 
     def close(self) -> None:
         self.closed.set()
+        self._delivery_ready.set()
         if self.thread:
             self.thread.join(timeout=2)
 

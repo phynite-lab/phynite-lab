@@ -1,6 +1,7 @@
 """Only bound Research projects can emit new team attempt summaries."""
 from __future__ import annotations
 
+import hashlib
 import io
 from datetime import datetime, timezone
 import json
@@ -15,6 +16,7 @@ from backend.local_api.domain.api import PhyniteApi
 from backend.local_api.domain.phynite_core import ApiError
 from backend.local_api.domain.project_workflow import ProjectWorkflowApi
 from backend.local_api.team_memory import MemoryOutbox, valid_list, valid_record
+from backend.local_api.team_observation import observation
 from backend.tests import test_local_research_monitor as research
 
 URL = "https://research.phynitelab.com/api/research/canvas"
@@ -53,6 +55,12 @@ class MemoryTests(unittest.TestCase):
         self.relay.append(body)
         if body["action"] == "memoryList":
             return io.BytesIO(json.dumps({"version": 1, "records": self.records}).encode())
+        if body["action"] == "memoryBatch":
+            self.assertEqual(request.get_header("X-phynite-canvas"), "memory-batch-v1")
+            self.records.extend(body["records"])
+            return io.BytesIO(json.dumps({"version": 1, "receipts": [
+                {"id": record["id"], "delivery": "delivered"} for record in body["records"]
+            ]}).encode())
         self.assertEqual(body["action"], "memoryAdd")
         self.records.append(body["record"])
         return io.BytesIO(json.dumps({"version": 1, "id": body["record"]["id"]}).encode())
@@ -78,8 +86,185 @@ class MemoryTests(unittest.TestCase):
     def metric(self, **changes):
         return self.fixture.post(ENDPOINT + "/metric", {"project": self.project, "jobId": "job", "metric": METRIC, **changes})
 
-    def test_monitoring_requires_confirmation_in_the_same_team_and_project(self):
+    def retained_fixture(self, kind="scf", job="job"):
+        """Tiny protocol fixture, never used as scientific reference data."""
+        prefix = "fixture/" + job
+        def put(path, raw):
+            self.services.s3.put_object(Bucket=self.services.bucket, Key=prefix + "/" + path, Body=raw)
+
+        inventory = []
+        def artifact(path, role, content):
+            raw = content.encode()
+            digest = hashlib.sha256(raw).hexdigest()
+            inventory.append({"path": path, "role": role, "sizeBytes": len(raw), "sha256": digest})
+            put(path, raw)
+            return digest
+
+        provenance = {"syntheticData": False, "secret": "PRIVATE"}
+        manifest = {"calculationId": job, "status": "completed", "provenance": provenance, "artifacts": inventory}
+        if kind == "scf":
+            inputs = artifact("inputs/scf.in", "input", "&SYSTEM\nnat=2\n/\n")
+            artifact("logs/scf.out", "log", "PRIVATE\nnumber of atoms/cell = 2\n! total energy = -1.0 Ry\n JOB DONE.\nNote: The following floating-point exceptions are signalling: IEEE_INVALID_FLAG\n")
+            xml = artifact("evidence/scf.xml", "evidence", "PRIVATE")
+            provenance.update(modelIdentity=[{"sha256": "a" * 64}], solverExecutables=[{"name": "pw.x", "sha256": "b" * 64}],
+                              executedStructure=[{"inputFile": "inputs/scf.in", "inputSha256": inputs, "atomicNumbers": [14, 14]}])
+            stage = {"stage": "scf", "calculationMode": "scf", "totalEnergyRy": -1, "jobDone": True,
+                     "electronicConvergence": "converged", "hybridConvergence": "not-applicable",
+                     "scfAccuracy": {"status": "verified", "residualRy": 1e-9, "residualUpperRy": 1e-9, "thresholdRy": 1e-8,
+                                     "source": "qe-stage-xml", "xmlSha256": xml, "xmlPath": "evidence/scf.xml"}}
+            manifest.update(calculationType="Total energy",
+                            summary={"totalEnergyRy": -1, "converged": True, "jobDone": True, "stageConvergence": [stage]})
+        else:
+            artifact("data.structure", "input", "PRIVATE")
+            artifact("in.lammps", "input", "PRIVATE")
+            source = artifact("source.xyz", "data", "PRIVATE")
+            model = {"kind": "builtin", "id": "fixture"}
+            artifact("potential-provenance.json", "data", json.dumps(model))
+            rows = [{"tempK": 0, "step": 0, "timePs": .0}, {"timePs": .5, "step": 2, "tempK": 300, "pressureBar": -1, "potentialEnergyEv": -.5, "other": "PRIVATE"}]
+            artifact("thermo.json", "data", json.dumps(rows))
+            provenance.update(timeUnits="ps", lammpsVersion="fixture", source={"path": "source.xyz", "sha256": source}, potential=model)
+            manifest.update(kind="md-simulation", summary={"thermoSamples": len(rows)})
+        put("result.json", json.dumps(manifest).encode())
+        return prefix, manifest, put
+
+    def direct(self, job, entity="CALCULATION", **changes):
+        return self.workflow.put_new(self.owner, entity, job, {
+            "projectId": self.project, "status": "RUNNING", "localWorkerId": "worker",
+            "computeBackend": "LOCAL_MAC", "calculationType": "Total energy", "name": "PRIVATE",
+            **changes,
+        })
+
+    @staticmethod
+    def stamp():
+        return datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
+
+    def test_direct_worker_finishes_without_a_canvas_poll_and_reconciliation_is_idempotent(self):
+        prefix, _, _ = self.retained_fixture()
+        item = self.direct("job", outputPrefix=prefix)
+        self.services.finish_local_calculation(item, "worker", "COMPLETED", None, self.stamp())
+        self.app.tick()
+        self.assertEqual(len(self.records), 1)
+        self.assertEqual(self.records[0]["result"], {"energyEvPerAtom": -13.605693122990 / 2})
+        self.assertFalse(self.fixture.reports)
+        self.attempt()
+        self.assertIsNone(self.queue.pending())
+        self.assertTrue(self.metric()["queued"])
+        self.app.tick()
+        self.assertEqual(self.records[1]["sourceId"], self.records[0]["id"])
+        self.assertNotIn("PRIVATE", json.dumps(self.relay))
+
+    def test_direct_md_completion_and_queued_cancellation_are_atomic_and_scoped(self):
+        prefix, _, _ = self.retained_fixture("md")
+        item = self.direct("job", "MD_SIMULATION", outputPrefix=prefix)
+        self.services.finish_local_calculation(item, "worker", "COMPLETED", None, self.stamp())
+        self.app.tick()
+        self.assertEqual(self.records[0]["kind"], "md")
+        self.assertEqual(self.records[0]["result"]["tempK"], 300)
+        other = self.direct("other", status="QUEUED", calculationType="Band structure")
+        with self.assertRaises(RuntimeError), self.services.table.atomic():
+            self.services.cancel_queued_local_calculation(other, self.stamp())
+            self.assertIsNotNone(self.queue.pending())
+            raise RuntimeError("rollback")
+        self.assertIsNone(self.queue.pending())
+        self.services.cancel_queued_local_calculation(other, self.stamp())
+        self.app.tick()
+        self.assertEqual(self.records[1]["kind"], "bands")
+        self.assertEqual(self.records[1]["state"], "CANCELLED")
+        self.assertFalse(self.metric(jobId="other")["eligible"])
+        self.assertNotIn("PRIVATE", json.dumps(self.relay))
+
+    def test_direct_terminal_updates_filter_source_ownership_and_do_not_backfill(self):
+        for index, patch in enumerate(({"calculationType": "PRIVATE"}, {"imported": True}, {"resultRecovery": {}},
+                                       {"projectId": "outside"}, {"interrupted": True}, {"ownerId": "another"})):
+            item = self.direct(f"job_{index}", **patch)
+            self.services.finish_local_calculation(item, "worker", "FAILED", "PRIVATE", self.stamp())
+            self.assertIsNone(self.queue.pending())
+        item = self.direct("job", "MD_SIMULATION")
+        self.services.finish_local_calculation(item, "worker", "FAILED", "Lost atoms PRIVATE", self.stamp())
+        self.app.tick()
+        self.assertEqual(len(self.records), 1)
+        self.assertEqual(self.records[0]["diagnostic"], "md-instability")
+        self.assertNotIn("PRIVATE", json.dumps(self.relay))
+
+    def test_team_completion_automatically_includes_only_retained_energy_and_legacy_reads_still_work(self):
+        prefix, _, _ = self.retained_fixture()
+        self.attempt(outputPrefix=prefix)
+        self.app.tick()
+        self.assertEqual(self.records[0]["diagnostic"], "solver-warning")
+        self.assertEqual(self.records[0]["result"], {"energyEvPerAtom": -13.605693122990 / 2})
+        self.assertNotIn("metric", self.records[0])
+        self.assertNotIn("PRIVATE", json.dumps(self.relay))
+        self.assertFalse(self.fixture.reports)
+        self.assertEqual(self.fixture.post(ENDPOINT, self.target)["records"], self.records)
+        self.assertTrue(self.metric()["queued"])
+
+    def test_final_sample_omits_inputs_and_is_never_labelled_as_a_window_average(self):
+        prefix, manifest, put = self.retained_fixture("md")
+        job = {"id": "job", "outputPrefix": prefix}
+        sample = {"timePs": .5, "tempK": 300, "pressureBar": -1, "potentialEnergyEv": -.5}
+        self.assertEqual(observation(self.services, job, "md"), {"result": sample})
+        record = {"version": 1, "id": "1" * 32, "kind": "md", "state": "COMPLETED",
+                  "finishedAt": "2026-01-02T12:34:56Z", "result": sample}
+        self.assertTrue(valid_record(record))
+        for invalid in ({"metric": METRIC}, {"state": "FAILED"}, {"kind": "scf"}, {"diagnostic": "unverified"}):
+            self.assertFalse(valid_record({**record, **invalid}))
+        for invalid in ({"timePs": -1}, {"tempK": True}, {"tempK": -1}, {"pressureBar": float("inf")}, {"other": 1}):
+            self.assertFalse(valid_record({**record, "result": {**sample, **invalid}}))
+        manifest["provenance"]["timeUnits"] = "fs"
+        put("result.json", json.dumps(manifest).encode())
+        self.assertIsNone(observation(self.services, job, "md"))
+
+    def test_inconsistent_or_unretained_artifacts_only_publish_status(self):
+        for i, edit in enumerate(("source", "metadata", "count", "xml", "failed", "duplicated", "synthetic")):
+            job = "calc_" + str(i)
+            prefix, manifest, put = self.retained_fixture(job=job)
+            if edit == "source":
+                put("inputs/scf.in", b"changed")
+            elif edit == "metadata":
+                manifest["summary"]["totalEnergyRy"] = 2
+            elif edit == "count":
+                manifest["provenance"]["executedStructure"][0]["atomicNumbers"] = [14]
+            elif edit == "xml":
+                put("evidence/scf.xml", b"changed")
+            elif edit == "failed":
+                manifest["summary"]["converged"] = False
+            elif edit == "duplicated":
+                manifest["artifacts"].append(manifest["artifacts"][0])
+            else:
+                manifest["provenance"]["syntheticData"] = True
+            put("result.json", json.dumps(manifest).encode())
+            self.attempt(job=job, outputPrefix=prefix)
+            self.app.tick()
+            self.assertEqual(set(self.records[i]), {"version", "id", "kind", "state", "finishedAt"}, edit)
+
+    def test_membership_rotation_during_automatic_delivery_drops_the_result(self):
+        prefix, _, _ = self.retained_fixture()
+        self.attempt(outputPrefix=prefix)
+        self.fixture.spaces[0]["membership"] = "b" * 32
+        self.app.tick()
+        self.assertFalse(self.relay)
+        self.assertIsNone(self.queue.pending())
+        self.assertFalse(self.metric()["eligible"])
+
+    def test_retry_with_changed_evidence_cannot_replace_the_original_result(self):
+        prefix, _, put = self.retained_fixture()
+        self.attempt(outputPrefix=prefix)
+        entry = self.queue.pending()
+        self.assertTrue(self.queue.prepare(entry))
+        self.assertIn("result", entry["record"])
+        put("logs/scf.out", b"changed")
+        self.app.tick()
+        self.assertFalse(self.relay)
+        self.assertIsNone(self.queue.pending())
+        self.assertEqual(self.fixture.post(ENDPOINT + "/status", self.target)["rejected"], 1)
+
+    def test_bound_team_needs_no_monitoring_review_and_never_routes_to_another_team(self):
+        self.assertEqual(self.app.monitor.status()["shares"], [])
         self.attempt(job="unselected")
+        self.app.tick()
+        self.assertEqual(len(self.relay), 1)
+        self.assertEqual(self.fixture.reports, [])
+        self.assertEqual(self.records[0]["state"], "COMPLETED")
         self.fixture.post(research.ROUTE + "review", self.fixture.payload)
         self.attempt(job="review-only")
         self.fixture.spaces.append({"id": "other", "name": "Other", "membership": "b" * 32})
@@ -89,19 +274,39 @@ class MemoryTests(unittest.TestCase):
         self.fixture.payload.update(workspace=research.TEAM["id"], projects=[self.fixture.project])
         self.fixture.confirm()
         self.attempt(job="other-project")
+        for _ in range(3):
+            self.app.tick()
+        self.assertEqual(len(self.relay), 4)
+        self.assertTrue(all(row["workspace"] == research.TEAM["id"] and
+                            row["code"] == self.target["code"] for row in self.relay))
         self.assertIsNone(self.queue.pending())
         self.fixture.payload["projects"] = [self.project]
         self.fixture.confirm()
         self.app.tick()
-        self.assertEqual(self.relay, [])
+        self.assertEqual(len(self.relay), 4)
         for job in ("unselected", "review-only", "other-team", "other-project"):
-            self.assertFalse(self.metric(jobId=job)["eligible"])
+            self.assertTrue(self.metric(jobId=job)["eligible"])
+        self.app.tick()
+        self.assertEqual(len(self.records), 8)
         self.attempt()
         self.app.tick()
+        self.assertEqual(len(self.records), 9)
+
+    def test_enabling_live_progress_keeps_a_pending_team_delivery_and_explicit_stop_ends_it(self):
+        self.attempt()
+        entry = self.queue.pending()
+        self.fixture.confirm()
+        self.assertEqual(self.queue.pending(), entry)
+        self.app.tick()
         self.assertEqual(len(self.records), 1)
+        self.fixture.post(research.ROUTE + "stop", self.fixture.payload)
+        self.app._canvas_workspaces()
+        self.attempt(job="stopped")
+        self.assertIsNone(self.queue.pending())
+        self.assertFalse(self.metric()["eligible"])
 
     def test_delayed_reconciliation_checks_the_actual_job_completion_against_consent(self):
-        self.attempt(job="before", delayed=True)
+        self.attempt(job="before", delayed=True, completedAt="2000-01-01T00:00:00Z")
         self.fixture.confirm()
         self.workflow.advance(self.owner, self.project, "run_before")
         self.attempt(job="earlier-grant", delayed=True)
@@ -241,6 +446,58 @@ class MemoryTests(unittest.TestCase):
         self.assertEqual(self.app.monitor.status()["shares"][0]["projects"], [self.project])
         self.assertFalse(self.metric()["eligible"])
 
+    def test_failing_md_categories_never_expose_local_diagnostics(self):
+        self.fixture.confirm()
+        for job, reason, category in (("unstable", "Lost atoms in PRIVATE /path", "md-instability"),
+                                      ("overlap", "Unphysical atom overlap PRIVATE", "atom-overlap")):
+            self.attempt(job=job, status="FAILED", failureReason=reason)
+            self.app.tick()
+            self.assertEqual(self.records[-1]["diagnostic"], category)
+            self.assertTrue(valid_record(self.records[-1]))
+        self.assertNotIn("PRIVATE", json.dumps(self.relay))
+
+    def test_one_compare_has_per_run_receipts_without_disclosing_native_ids(self):
+        for job in ("one-private", "two-private"):
+            prefix, _, _ = self.retained_fixture(job=job)
+            self.attempt(job=job, outputPrefix=prefix)
+            self.app.tick()
+        metric = {**METRIC, "value": -13.605693122990 / 2}
+        for job in ("one-private", "two-private"):
+            self.assertTrue(self.metric(jobId=job, metric=metric)["queued"])
+        batch = self.queue.comparisons(self.queue.pending())
+        self.assertEqual(len(batch), 2)
+        self.assertEqual([item["record"]["sourceId"] for item in batch], [row["id"] for row in self.records])
+        ids = [item["record"]["id"] for item in batch]
+        replies = [{"id": identifier, "delivery": "delivered"} for identifier in ids]
+        for invalid in (None, [], replies[:1], replies[::-1], [replies[0]] * 2,
+                        [replies[0], {**replies[1], "delivery": "unknown"}]):
+            self.assertFalse(self.queue.settle_batch(batch, {"version": 1, "receipts": invalid}))
+            self.assertEqual(self.queue.status(self.project, batch[0]["binding"])["queued"], 2)
+        self.app.tick()
+        self.assertEqual(len(self.relay), 3)
+        self.assertEqual(self.relay[-1]["action"], "memoryBatch")
+        self.assertNotIn("-private", json.dumps(self.relay[-1]))
+        for job in ("one-private", "two-private"):
+            self.assertEqual(self.metric(jobId=job, metric=metric)["delivery"], "delivered")
+        self.assertEqual(self.fixture.post(ENDPOINT + "/status", self.target)["delivered"], 4)
+        self.assertIsNone(self.queue.pending())
+
+    def test_partial_delivery_preserves_each_comparison_outcome(self):
+        self.attempt()
+        self.app.tick()
+        for index in range(3):
+            self.metric(metric={**METRIC, "tolerance": index+1})
+        batch = self.queue.comparisons(self.queue.pending())
+        self.assertEqual(len(batch), 3)
+        outcomes = ["delivered", "full", "rejected"]
+        self.assertTrue(self.queue.settle_batch(batch, {"version": 1, "receipts": [
+            {"id": item["record"]["id"], "delivery": outcome} for item, outcome in zip(batch, outcomes)]}))
+        self.assertIsNone(self.queue.pending())
+        for index, outcome in enumerate(outcomes):
+            self.assertEqual(self.metric(metric={**METRIC, "tolerance": index+1})["delivery"], outcome)
+        self.assertEqual(self.fixture.post(ENDPOINT + "/status", self.target),
+                         {"active": True, "queued": 0, "delivered": 2, "rejected": 2, "capacityRejected": 1})
+
     def test_metric_requires_new_job_unit_and_tolerance_and_deduplicates(self):
         self.fixture.confirm()
         self.attempt()
@@ -264,7 +521,7 @@ class MemoryTests(unittest.TestCase):
         def status():
             return self.fixture.post(ENDPOINT + "/status", self.target)
 
-        self.assertEqual(status(), {"active": False})
+        self.assertEqual(status(), {"active": True, "queued": 0, "delivered": 0, "rejected": 0, "capacityRejected": 0})
         self.fixture.confirm()
         self.attempt()
         self.assertEqual(self.metric()["delivery"], "queued")
@@ -361,7 +618,7 @@ class MemoryTests(unittest.TestCase):
             return self.open(request, timeout)
         with patch.object(self.cloud.opener, "open", side_effect=wrong_ack):
             self.app.tick()
-        self.assertEqual(self.queue.pending(), first)
+        self.assertEqual(self.queue.pending(), {**first, "measure": False})
         self.assertEqual(self.fixture.post(ENDPOINT + "/status", self.target),
                          {"active": True, "queued": 1, "delivered": 0, "rejected": 0, "capacityRejected": 0})
         self.assertTrue(self.metric()["queued"])
