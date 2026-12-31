@@ -25,7 +25,7 @@ export type WorkflowAttempt = {
   nodeId: string; fingerprint: string; status: WorkflowAttemptStatus; jobId?: string; jobKind?: string; error?: string; outdated?: boolean; result?: Record<string, unknown>; sourceAttemptId?: string };
 export type ProjectRun = { id: string; projectId: string; workflowRevision: number; status: string; createdAt: string; targets: string[]; attempts: WorkflowAttempt[] };
 export type WorkflowHpcCompute = {
-  target: 'hpc'; clusterId: string; computeTarget: 'personal';
+  target: 'hpc'; clusterId: string; computeTarget: 'personal'; mdEnvironmentSha256?: string;
   executionAffinity: { scheduler: 'slurm' | 'pbs'; profileSha256: string };
   vcpus: number; memoryMiB: number;
 };

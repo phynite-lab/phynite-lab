@@ -18,7 +18,6 @@ from typing import Any
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from ovito.io import export_file, import_file
 
 
 WORK = Path(os.environ.get("PHYNITE_WORK_DIR", "/work")).resolve()
@@ -222,6 +221,7 @@ def build_recipe_data(config: dict[str, Any], thermo: list[dict[str, float]]) ->
 
 
 def run() -> None:
+    from ovito.io import export_file, import_file
     payload = validate_job(json.loads(INPUT.read_text(encoding="utf-8")))
     simulation_id = payload["simulationId"]
     source = WORK / payload["localSourcePath"]

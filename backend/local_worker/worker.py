@@ -1199,10 +1199,14 @@ def retain_terminal_worker_log(job_dir: Path, manifest: dict[str, Any]) -> None:
     (job_dir / "results" / "result.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
 
-def prepare_remote_workspace(client: ApiClient, job: dict[str, Any], directory: Path, pseudo_root: Path) -> dict[str, Path]:
-    """Reuse personal QE input/pseudopotential checks, then send reviewed sources."""
+def prepare_remote_workspace(client: ApiClient, job: dict[str, Any], directory: Path, pseudo_root: Path) -> dict[str, Path | str]:
+    """Reuse the local input checks, then stage only the required scientific sources."""
     prepare_workspace(client, job, directory, pseudo_root)
     files = {path.relative_to(directory).as_posix(): path for path in directory.rglob("*") if path.is_file()}
+    if job.get("kind") == "md-simulation":
+        from backend.local_worker.remote_md import stage
+        payload = json.loads((directory / "input.json").read_text())
+        return stage(payload, files)
     root = Path(__file__).resolve().parents[1] / "compute"
     for name in ("local_runner.py", "scientific_runner.py", "results.py", "qe_model.py", "kpath.py", "compute_clock.py", "scf_reuse.py", "workflow_scf.py", "neb.py", "neb_inputs.py", "btp2_soc.py", "projected_bands.py", "hpc_manifest.py"):
         path = root / name
@@ -1213,7 +1217,7 @@ def prepare_remote_workspace(client: ApiClient, job: dict[str, Any], directory: 
 
 
 def remote_result(job_dir: Path, job: dict[str, Any], outcome: dict[str, Any]) -> None:
-    """Write the broker result envelope for a verified remote QE outcome.
+    """Write the broker result envelope for a verified remote QE or MD outcome.
 
     Remote files are already sparse-harvested into ``results``.  The local
     broker still receives the same immutable result envelope as personal QE;
@@ -1224,24 +1228,46 @@ def remote_result(job_dir: Path, job: dict[str, Any], outcome: dict[str, Any]) -
     if state in {"monitoring-deferred", "lease-lost"}:
         raise WorkerError("An active or unowned remote job cannot be finalized as a scientific result.")
     completed = state == "completed" and outcome.get("manifestValidated") is True
+    receipt = outcome.get("receipt") or {}
+    # The original receipt stays in the private desktop workspace. Portable
+    # evidence excludes remote paths, account names and PBS server suffixes.
+    summary = {key: receipt[key] for key in ("calculationId", "scheduler", "profileSha256", "scriptSha256",
+               "inputSha256", "state", "kind", "cancelSent") if key in receipt}
+    if "schedulerJobId" in receipt:
+        summary["jobNumber"] = str(receipt["schedulerJobId"]).split(".")[0]
+    summary["allocation"] = {k: v for k, v in receipt.get("allocation", {}).items() if k in {
+        "nodes", "ranksPerNode", "memoryMiBPerNode", "wallSeconds"}}
+    scheduler_status = {k: v for k, v in (outcome.get("status") or {}).items() if k in {"state", "exitCode", "terminal", "reason"}}
     results = job_dir / "results"
     results.mkdir(mode=0o700, parents=True, exist_ok=True)
     if completed:
         manifest = json.loads((results / "result.json").read_text())
-        from qe_model import dft_result_error
-        failure = dft_result_error(manifest, str((job.get("input") or {}).get("calculationType", "")))
+        if job.get("kind") == "md-simulation":
+            from backend.local_worker.remote_md import verify
+            verify(results, job["input"], outcome["receipt"])
+            failure = None
+        else:
+            from qe_model import dft_result_error
+            failure = dft_result_error(manifest, str((job.get("input") or {}).get("calculationType", "")))
         if manifest.get("calculationId") != job["calculationId"] or manifest.get("status") != "completed" or failure:
             raise WorkerError(f"Remote scientific results do not match the accepted job: {failure or 'identity/status mismatch'}")
         # Keep the checksummed scientific result bytes intact. Scheduler and
         # profile evidence live in a separate artifact beside that manifest.
-        atomic = {"profileSha256": job.get("executionAffinity", {}).get("profileSha256"), "receipt": outcome.get("receipt"), "status": outcome.get("status")}
+        atomic = {"profileSha256": job.get("executionAffinity", {}).get("profileSha256"),
+                  "receipt": summary, "status": scheduler_status,
+                  "transfer": "verified", "science": "verified", **({"evidence": outcome["evidence"]} if outcome.get("evidence") else {})}
         (results / "hpc-execution.json").write_text(json.dumps(atomic, indent=2))
         return
-    status = "completed" if completed else "failed"
+    status = "cancelled" if state == "cancelled" else "failed"
     reason = None if completed else str(outcome.get("reason") or "Remote HPC execution requires manual reconciliation; scratch and checkpoints were retained.")[:1000]
     receipt = outcome.get("receipt")
     scheduler = receipt.get("scheduler") if isinstance(receipt, dict) else None
+    (results / "hpc-execution.json").write_text(json.dumps({
+        "receipt": summary, "status": scheduler_status,
+        "transfer": outcome.get("transfer", "pending"), "science": outcome.get("science", "pending"),
+    }, indent=2))
     manifest = {
+        **({"kind": "md-simulation", "workflowVersion": 2} if job.get("kind") == "md-simulation" else {}),
         "version": 2,
         "calculationId": job["calculationId"],
         "calculationType": (job.get("input") or {}).get("calculationType"),
@@ -1255,7 +1281,7 @@ def remote_result(job_dir: Path, job: dict[str, Any], outcome: dict[str, Any]) -
             "scheduler": scheduler,
             "profileSha256": job.get("executionAffinity", {}).get("profileSha256"),
             "syntheticData": False,
-            "manualResumeRequired": not completed,
+            "manualResumeRequired": status == "failed",
             "scratchRetained": True,
         },
     }
@@ -2089,7 +2115,7 @@ def main(argv: list[str] | None = None) -> int:
                 except Exception as exc:
                     if args.once:
                         raise
-                    print(f"Remote HPC worker: {exc}", file=sys.stderr, flush=True)
+                    print(f"Remote HPC worker: {type(exc).__name__}", file=sys.stderr, flush=True)
                     time.sleep(max(5, args.poll_seconds))
                     continue
                 if result.get("state") == "no-job":
@@ -2100,7 +2126,7 @@ def main(argv: list[str] | None = None) -> int:
                 if result.get("state") in {"monitoring-deferred", "lease-lost"}:
                     # An unobserved allocation is still active. Do not fabricate
                     # a FAILED scientific result or upload under a rejected lease.
-                    print(json.dumps({"state": result["state"], "reason": result.get("reason")}), flush=True)
+                    print(json.dumps({"state": result["state"]}), flush=True)
                     if args.once or args.calculation_id:
                         return 3
                     time.sleep(max(5, args.poll_seconds))
@@ -2112,7 +2138,7 @@ def main(argv: list[str] | None = None) -> int:
                 job_dir = args.work_dir / calculation_id
                 remote_result(job_dir, job, result)
                 status = upload_results(client, remote.worker_id, job, job_dir)
-                print(json.dumps({**result, "status": status}, sort_keys=True))
+                print(json.dumps({"calculationId": calculation_id, "state": result["state"], "status": status}, sort_keys=True))
                 if args.once or args.calculation_id:
                     return 0 if status == "completed" else 2
         except Exception as exc:

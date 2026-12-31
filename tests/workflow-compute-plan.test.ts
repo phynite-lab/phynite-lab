@@ -101,3 +101,17 @@ test('existing transport nodes require a local dependency only when actually run
   const remote = fixture([node('transport', 'btp2', 'hpc')]);
   assert.equal(buildWorkflowComputePlan(remote.graph, remote.plan, { runtime, inputSaved: true }).ready, true);
 });
+
+test('remote MD requires an exact profile and qualified environment, analysis remains personal', () => {
+  const {graph,plan} = fixture([node('md','md','hpc')]);
+  const review = () => buildWorkflowComputePlan(graph, plan, { inputSaved: true, runtime: absentRuntime });
+  assert.equal(review().ready, false);
+  plan.nodes[0].compute!.mdEnvironmentSha256 = 'e'.repeat(64);
+  assert.equal(review().ready, true);
+  assert.match(review().checks.find(check => check.id === 'hpc:md')!.detail,/potential files/);
+  assert.equal(workflowComputeRequirements(graph, plan).local.length, 0);
+  plan.nodes[0].compute!.mdEnvironmentSha256 = 'stale';
+  assert.equal(review().ready, false);
+  graph.nodes[0].kind = 'md-analysis';
+  assert.equal(workflowComputeRequirements(graph, plan).hpc.length, 0);
+});

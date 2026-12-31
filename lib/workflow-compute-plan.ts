@@ -18,8 +18,8 @@ export function workflowComputeRequirements(graph: ProjectWorkflow, plan: Workfl
     const node = graph.nodes.find(node => node.id === item.nodeId);
     if (!node || !['scf', 'relax', 'bands', 'dos', 'phonon', 'btp2', 'md', 'md-analysis', 'extract-frame'].includes(node.kind)) continue;
     const target = workflowComputeSelection(node).computeTarget;
-    // MD always needs personal compute, including an invalid imported remote choice.
-    if (workloadForNode(node) !== 'qe' || target === 'personal' || !target) local.push(node);
+    if (node.kind === 'md' && target === 'hpc' && isHpcComputeSelection(workflowComputeSelection(node).hpc)) hpc.push(node);
+    else if (workloadForNode(node) !== 'qe' || target === 'personal' || !target) local.push(node);
     else if (target === 'hpc') hpc.push(node);
     else cloud.push(node);
   }
@@ -75,13 +75,16 @@ export function buildWorkflowComputePlan(graph: ProjectWorkflow, plan: WorkflowP
     const selection = workflowComputeSelection(node).hpc;
     const receipt = item.compute;
     const affinity = receipt?.executionAffinity;
-    const verified = !item.error && isHpcComputeSelection(selection) && receipt?.target === 'hpc' && receipt.clusterId === selection.clusterId
+    const qualified = node.kind !== 'md' || /^[a-f0-9]{64}$/.test(receipt?.mdEnvironmentSha256 ?? '');
+    const verified = qualified && !item.error && isHpcComputeSelection(selection) && receipt?.target === 'hpc' && receipt.clusterId === selection.clusterId
       && receipt.computeTarget === 'personal' && affinity && ['slurm', 'pbs'].includes(affinity.scheduler)
       && /^[a-f0-9]{64}$/.test(affinity.profileSha256) && (!selection.profileSha256 || selection.profileSha256 === affinity.profileSha256)
       && receipt.vcpus === selection.nodes * selection.ranksPerNode && Number.isSafeInteger(receipt.memoryMiB) && receipt.memoryMiB > 0
       && (selection.memoryMiBPerNode === undefined || receipt.memoryMiB === selection.nodes * selection.memoryMiBPerNode);
     result.checks.push({ id: `hpc:${node.id}`, label: `HPC submission · ${node.name}`, status: verified ? 'ready' : 'blocked',
-      detail: verified ? `${affinity!.scheduler.toUpperCase()} · ${receipt!.vcpus} MPI ranks · ${receipt!.memoryMiB / 1024} GiB RAM. Profile ${affinity!.profileSha256.slice(0, 12)}. Submission prerequisites are verified; QE runs on the cluster.`
+      detail: verified ? `${affinity!.scheduler.toUpperCase()} · ${receipt!.vcpus} MPI ranks · ${receipt!.memoryMiB / 1024} GiB RAM. Profile ${affinity!.profileSha256.slice(0, 12)}. ${node.kind === 'md'
+        ? 'The selected cluster receives the structure, workflow and potential files. Check the model license before submitting.'
+        : 'QE runs on the selected cluster.'}`
         : item.error || 'Resolve the node inputs and review a valid cluster profile and allocation before submitting.',
     });
   }

@@ -299,16 +299,25 @@ class HpcProfileStore:
                         return True
         return False
 
+    def _check_idle(self, profile: dict) -> None:
+        from backend.local_api.hpc_qualification import ACTIVE, PREFIX
+        check = self._get(PREFIX + profile["profileSha256"])
+        if check and check["state"] in ACTIVE:
+            raise ApiError(409, "Finish or cancel the active compute-node check first.", "HPC_PROFILE_IN_USE")
+
     def save(self, raw: Any, identifier: str | None = None, *, expected_checksum: str | None = None) -> dict[str, Any]:
         transaction = self.services.table.atomic() if hasattr(self.services.table, "atomic") else nullcontext()
         with transaction:
             existing = self.get(identifier) if identifier else None
+            if existing:
+                self._check_idle(existing)
             if expected_checksum is not None and (not existing or existing.get('profileSha256') != expected_checksum):
                 raise ApiError(409, 'HPC profile changed during venv setup. Reload the profile before applying the Python path.', 'HPC_PROFILE_CHANGED')
             profile = validate_profile(raw, self.owner_id, profile_id=identifier, created_at=existing.get("createdAt") if existing else None)
             if profile.get("isDefault"):
                 for item in self.list():
                     if item.get("id") != profile["id"] and item.get("isDefault"):
+                        self._check_idle(item)
                         updated = dict(item); updated.pop("profileSha256", None); updated["isDefault"] = False; updated["updatedAt"] = profile["updatedAt"]; updated["profileSha256"] = _profile_digest(updated)
                         self.services.table.put_item(Item={**updated, "PK": self.pk, "SK": PROFILE_PREFIX + updated["id"]})
                         self.services.table.put_item(Item={**updated, "PK": self.pk, "SK": f"{SNAPSHOT_PREFIX}{updated['id']}#{updated['profileSha256']}", "immutable": True})
@@ -317,12 +326,15 @@ class HpcProfileStore:
             return profile
 
     def delete(self, identifier: str) -> bool:
-        profile = self.get(identifier)
-        if not profile:
-            return False
-        if self._active_reference(str(profile.get("profileSha256", "")), identifier):
-            raise ApiError(409, "This HPC profile is referenced by an active job. Wait for a terminal scheduler result before deleting it.", "HPC_PROFILE_IN_USE")
-        self.services.table.delete_item(Key={"PK": self.pk, "SK": PROFILE_PREFIX + identifier})
+        transaction = self.services.table.atomic() if hasattr(self.services.table, "atomic") else nullcontext()
+        with transaction:
+            profile = self.get(identifier)
+            if not profile:
+                return False
+            self._check_idle(profile)
+            if self._active_reference(str(profile.get("profileSha256", "")), identifier):
+                raise ApiError(409, "This HPC profile is referenced by an active job. Wait for a terminal scheduler result before deleting it.", "HPC_PROFILE_IN_USE")
+            self.services.table.delete_item(Key={"PK": self.pk, "SK": PROFILE_PREFIX + identifier})
         # Immutable snapshots remain if a receipt might still be reconciled. A
         # later maintenance pass may remove only unreferenced snapshots.
         return True

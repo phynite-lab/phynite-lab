@@ -22,6 +22,8 @@ export function useSettingsAnchor(ready: boolean) {
         frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => {
           if (activeGeneration !== generation || location !== window.location.pathname + window.location.search + window.location.hash
             || !element.isConnected || !element.getClientRects().length) return;
+          // A control focused while the section loaded already has the user's attention.
+          if (element !== document.activeElement && element.contains(document.activeElement)) return;
           element.scrollIntoView({ block: 'start', behavior: 'instant' });
           // Anchor navigation announces the section without selecting a control.
           // Some legacy/Billing sections are not normally focusable.

@@ -375,3 +375,20 @@ export function validateHpcProfile(raw: unknown): HpcClusterProfile {
     updatedAt,
   };
 }
+
+/** Local-only status. SSH configuration and the solver inventory stay in the broker. */
+export type MdClusterCheck = {
+  id: string;
+  state: 'scheduled' | 'submitting' | 'polling' | 'collecting' | 'ready' | 'outdated' | 'cancelled' | 'failed' | 'reconcile';
+  message?: string; schedulerState?: string; jobNumber?: string; cancelRequested?: boolean;
+  lammpsVersion?: string; architecture?: string; transfer: string; science: string;
+};
+export function checkingMd(check?: MdClusterCheck) {
+  return !!check && ['scheduled', 'submitting', 'polling', 'collecting'].includes(check.state);
+}
+export function qualifiedForMd(clusters: HpcClusterProfile[], checks?: Record<string, MdClusterCheck>) {
+  return clusters.filter(cluster => {
+    const check = cluster.profileSha256 && checks?.[cluster.profileSha256];
+    return check && check.state === 'ready' && check.transfer === 'verified' && check.science === 'verified';
+  });
+}

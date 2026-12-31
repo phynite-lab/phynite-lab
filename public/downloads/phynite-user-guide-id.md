@@ -1207,7 +1207,7 @@ Simulasi LAMMPS mengubah sistem fisik; inspeksi dan analisis trajectory mengukur
 
 ### Prasyarat dan pemetaan sumber
 
-- Buka Alat → LAMMPS untuk simulasi dan Alat → OVITO untuk analisis. Periksa ketersediaan runtime dan isolasi native sebelum mengirim job. MD memakai Your computer pada workflow saat ini.
+- Buka Alat → LAMMPS untuk simulasi dan Alat → OVITO untuk analisis. Periksa ketersediaan runtime dan isolasi native sebelum mengirim job. Canvas juga mendukung MD di kluster setelah uji LAMMPS di Pengaturan → Komputasi → Host jarak jauh. Analisis tetap lokal.
 - Gunakan struktur atau trajectory dengan sel simulasi valid, koordinat diketahui, identitas partikel, dan massa. Dump yang hanya memiliki nomor tipe tidak cukup untuk menyimpulkan elemen atau massa.
 - Petakan setiap tipe partikel sebelum memilih force field. Periksa bahwa aset potential yang diunggah mendukung seluruh elemen, atom style terpilih, dan sistem satuan yang diperlukan.
 - Jeda playback trajectory dan selesaikan analisis frame sebelum mengirim simulasi. Simpan trajectory asli dan sitasi model; pemeriksaan integritas/runtime yang berhasil tidak membuktikan akurasi fisik.

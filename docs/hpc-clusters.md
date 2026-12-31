@@ -31,7 +31,7 @@ The local service retains results for up to ten minutes in memory, keyed to the
 saved profile checksum. Test again after editing settings or restarting the
 service. A successful login cannot qualify a scientific job.
 
-Compute nodes need Quantum ESPRESSO, the scheduler's MPI launcher, and Python 3.10+
+For QE calculations, compute nodes need Quantum ESPRESSO, the scheduler's MPI launcher, and Python 3.10+
 with the scientific runner dependencies (`numpy`, `scipy`, `matplotlib`,
 `seekpath`, and `spglib`). Transport calculations also need BoltzTraP2.
 In **Environment Modules**, enter one module name per line, for example:
@@ -63,7 +63,48 @@ Choose **HPC Cluster** in a QE run configuration. Phynite freezes the profile
 checksum, scheduler allocation, exact inputs and verified pseudopotentials;
 the local worker stages the source-bound scientific runner over SSH. Keep the
 local application running while the scheduler is queued or computing.
-Native MD continues to use **Your computer**; remote LAMMPS is unavailable.
+
+## Qualifying a cluster for molecular dynamics
+
+1. Save the profile with a simple absolute scratch path, the partition and account
+   you intend to use. Choose an MPI launcher and a Python 3.10+ interpreter
+   with NumPy and OVITO on the compute nodes. The cluster needs an MPI-enabled
+   `lmp` or `lammps` on PATH. Use the cluster's modules or an absolute Python path.
+   **Set up QE Python** covers QE dependencies only.
+2. Open **LAMMPS on compute node** under the profile. Review the allocation and
+   choose **Submit test job**. This spends resources on your cluster. The
+   check uses one node, one MPI rank, 2 GiB and a five-minute wall limit.
+   Discovery, login tests and loading a project never submit a check.
+3. Phynite stages eight argon atoms, a built-in Lennard-Jones interaction
+   (σ = 3.4 Å, ε = 0.0103 eV, cutoff = 8.5 Å), initial temperature 70 K,
+   seed 91823 and ten 1 fs NVE steps. The check uses no project data. It verifies
+   the scheduler exit, complete transfer, final 0.01 ps time, initial temperature,
+   LAMMPS inventory, executed input and processor grid. This short integration
+   check does not establish an equilibrium distribution or validate a material.
+4. A **Verified** profile enables the MD simulation node. Select the qualified
+   cluster in Canvas, review the CPU, RAM and walltime, then start the run.
+   The queue and account must match the check. Changing the profile, approved
+   runner or compute environment requires another check. A different binary,
+   OVITO version or loaded module set causes execution to stop. One allocation
+   runs per profile at a time.
+
+Remote MD accepts generated version 2 Simple and Guided workflows. Raw commands,
+manual directives, legacy recipes and MD analysis stay local. The compute node
+receives the selected structure, workflow, required potential files and reviewed
+runner code over SSH. Check your permission to transfer licensed potentials.
+The web service receives no SSH key, user input, scientific files or log. Keep
+your application open for timely polling and collection.
+
+The desktop regenerates the LAMMPS input from the approved workflow, masses
+and atom types. It checks the returned script, model metadata, hashes, stage
+order, thermo samples and physical clock against the log. Local execution
+evidence includes runtime fingerprints, numerical job ID, requested resources,
+observed nodes and ranks, and available Slurm per-task CPU and memory settings.
+OpenPBS node names are counted locally on the cluster and omitted from evidence.
+A successful job establishes that the requested computation ran. Interpretation
+and model validity remain separate scientific questions.
+
+## Transfer and recovery
 
 Results require a terminal scheduler status with a successful exit code, a
 checksum-valid result inventory and positive scientific convergence evidence.
@@ -82,11 +123,28 @@ Queue wait and monitoring slices do not consume the solver's scheduler walltime.
 A valid saved HPC profile can queue work while its dispatcher starts, without
 requiring the personal QE runtime to be ready.
 
-Uncertain scheduler submission, invalid scientific results and cancellation
-still require manual reconciliation. Inspect the
-receipt in the local workspace's `work/hpc` directory, the scheduler job and
-remote scratch before explicitly starting another run. Phynite never resubmits
-an uncertain job or automatically restarts the solver.
+**Cancel** stops submission when possible. After submission, Phynite checks
+the saved receipt and the live allocation name before asking Slurm or OpenPBS
+to cancel. A request stays pending until the scheduler reports an end state.
+If the job completed before cancellation, its output still requires validation.
+
+An uncertain submission needs manual reconciliation. Inspect the private
+receipt in the local workspace's `work/hpc` directory or
+`work/qualification/<check-id>/receipts` for test jobs. Compare its scheduler
+ID and job name with the cluster and retained scratch. A missing or invalid
+receipt does not authorize a new submission. Restore an original receipt from
+backup when available. For a node check, choose **Check saved receipt** to
+resume polling without a submission. Never edit the receipt to mark a run successful or assign a job
+number by guesswork. Unverified results stay separate from completed science.
+Phynite never resubmits an uncertain job or automatically restarts the solver.
+
+To exercise the transfer and restart paths without a cluster, run
+`python scripts/check-cluster-md.py --prefix /path/to/managed/md/env`
+with the desktop backend dependencies installed. The script probes the native
+sandbox, launches a real local LAMMPS/OVITO calculation and uses in-process
+SSH and scheduler fixtures. It checks a one-rank Slurm fixture and a two-rank
+OpenPBS fixture, including corrupted artifacts. These checks cannot qualify
+a remote profile.
 
 ## Reading a scheduled run
 
@@ -111,7 +169,7 @@ scheduler IDs, transition history, comments, hostnames and SSH configuration.
 
 ## Python setup and SCF state reuse
 
-**Setup Venv** explicitly creates a private remote `$HOME/.phynite-venv`
+**Set up QE Python** explicitly creates a private remote `$HOME/.phynite-venv`
 and installs the displayed scientific packages. It requires writable home storage,
 Python 3.10+ and access to the package index. Existing unmanaged directories and
 symlinks are rejected. Concurrent setup is locked; a profile changed during setup

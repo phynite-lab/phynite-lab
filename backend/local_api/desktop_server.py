@@ -82,6 +82,8 @@ class DesktopApplication:
         self.worker_failures = 0
         self.worker_retry_at = 0.0
         self.hpc_probes: dict[str, tuple[float, dict]] = {}
+        from backend.local_api.hpc_qualification import MdQualifications
+        self.md_qualifications = MdQualifications(self.services)
         self.hpc_workers: dict[str, subprocess.Popen] = {}
         self.hpc_worker_signatures: dict[str, str] = {}
         self.worker_environment: str | None = None
@@ -176,15 +178,23 @@ class DesktopApplication:
         collection = path == "/__local/hpc/clusters"
         probe = re.fullmatch(r"/__local/hpc/clusters/([A-Za-z0-9][A-Za-z0-9_.@-]{0,95})/probe", path)
         setup_venv = re.fullmatch(r"/__local/hpc/clusters/([A-Za-z0-9][A-Za-z0-9_.@-]{0,95})/setup-venv", path)
+        qualify = re.fullmatch(r"/__local/hpc/clusters/([A-Za-z0-9][A-Za-z0-9_.@-]{0,95})/qualify-md", path)
+        if qualify and method == "POST":
+            return response(202, {"check": self.md_qualifications.request(qualify[1], json.loads(raw or b"{}"))})
         if collection and method == "GET":
+            from backend.local_api.hpc_qualification import PREFIX, public
             clusters = store.list()
             probes = {}
+            checks = {}
             for cluster in clusters:
                 checksum = cluster["profileSha256"]
+                check = store._get(PREFIX + checksum)
+                if check:
+                    checks[checksum] = public(check)
                 cached = self.hpc_probes.get(checksum)
                 if cached and cached[0] > time.monotonic():
                     probes[checksum] = cached[1]
-            return response(200, {"clusters": clusters, "probes": probes})
+            return response(200, {"clusters": clusters, "probes": probes, "mdChecks": checks})
         if collection and method == "POST":
             payload = json.loads(raw or b"{}")
             if not isinstance(payload, dict):
@@ -275,7 +285,7 @@ class DesktopApplication:
             process.kill(); process.wait(timeout=5)
 
     def maintain_hpc_workers(self) -> None:
-        """Keep one affinity-pinned remote QE worker per configured profile."""
+        """Keep one affinity-pinned remote worker per configured profile."""
         import re
         from backend.local_api.hpc_profiles import HpcProfileStore
 
@@ -286,7 +296,9 @@ class DesktopApplication:
         # allocation. Keep those snapshots alive through the terminal receipt.
         store = HpcProfileStore(self.services)
         checksums = {profile["profileSha256"] for profile in profiles}
-        for job in self.services.list_owner_items(self.services.owner, 'CALCULATION'):
+        active_jobs = (job for kind in ("CALCULATION", "MD_SIMULATION")
+                       for job in self.services.list_owner_items(self.services.owner, kind))
+        for job in active_jobs:
             checksum = (job.get('executionAffinity') or {}).get('profileSha256')
             if job.get('status') in {'PREPARING', 'QUEUED', 'RUNNING', 'CANCEL_REQUESTED'} and checksum and checksum not in checksums:
                 snapshot = store.snapshot_by_checksum(checksum)
@@ -394,6 +406,7 @@ class DesktopApplication:
                 self.campaigns.tick()
 
                 self.discovery.tick()
+                self.md_qualifications.tick()
                 self.maintain_hpc_workers()
                 hpc_ready = any(process.poll() is None for process in self.hpc_workers.values())
                 if not self.runtime or not self.scheduler:

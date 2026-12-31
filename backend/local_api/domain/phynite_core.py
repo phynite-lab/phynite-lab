@@ -575,6 +575,11 @@ class MetadataServices:
             names['#stage'] = 'statusMessage'
             values[':stage'] = stage
             update_expression += ', #stage = :stage'
+            if item.get("executionAffinity") and stage in {
+                    "REMOTE_COLLECTING", "REMOTE_VERIFIED", "REMOTE_TRANSFER_REVIEW", "REMOTE_SCIENCE_REVIEW"}:
+                names['#verification'] = 'hpcVerification'
+                values[':verification'] = stage.removeprefix('REMOTE_')
+                update_expression += ', #verification = :verification'
         if log_tail is not None:
             names['#log_tail'] = 'logTail'
             values[':log_tail'] = log_tail
@@ -592,6 +597,8 @@ class MetadataServices:
         assignments = '#status = :status, #progress = :progress, #updated = :timestamp, #completed = :timestamp, #message = :message, #phase = :phase, #artifacts_expire_at = :artifacts_expire_at, #artifacts_expire_epoch = :artifacts_expire_epoch'
         names['#message'] = 'statusMessage'
         destination = 'paid cloud' if item.get('computeBackend') in {'CLOUD_PAID_EC2', 'CLOUD_PILOT_EC2'} else 'Cloud pilot' if item.get('computeBackend') == 'CLOUD_EC2' else 'your computer'
+        if (item.get('executionAffinity') or {}).get('scheduler') in {'slurm', 'pbs'}:
+            destination = 'the HPC cluster'
         values[':message'] = f'Completed on {destination}' if status == 'COMPLETED' else f'Cancelled on {destination}' if status == 'CANCELLED' else f'Calculation failed on {destination}'
         if failure_reason:
             names['#failure'] = 'failureReason'

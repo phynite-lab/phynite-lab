@@ -63,7 +63,8 @@ export function freezeWorkflowCompute(node: WorkflowNode, account: LabAccount, f
 export function resolvedWorkflowCompute(node: WorkflowNode, account: LabAccount, fallback: ComputeSelection = {}): ComputeSelection {
   const workload: ComputeWorkload = workloadForNode(node);
   const own = { ...(workload === 'qe' ? fallback : {}), ...workflowComputeSelection(node) };
-  const computeTarget = workload === 'qe' ? own.computeTarget ?? account.computeTarget : 'personal';
+  const computeTarget = workload === 'qe' ? own.computeTarget ?? account.computeTarget
+    : node.kind === 'md' && own.computeTarget === 'hpc' ? 'hpc' : 'personal';
   const allocation = account.personalDefaults?.[workload];
   return {
     computeTarget,

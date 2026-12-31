@@ -24,16 +24,13 @@ from typing import Any
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from ovito.io import export_file, import_file
 
 try:
     from md_local.clock import instrument_clock, parse_clock, physical_time, repair_trajectory_clock, analysis_time_index
     from md_local.research_evidence import mechanical_series, stage_quality
-    from md_local.source_snapshot import load_source_snapshot
 except ModuleNotFoundError:
     from backend.md_local.clock import instrument_clock, parse_clock, physical_time, repair_trajectory_clock, analysis_time_index
     from backend.md_local.research_evidence import mechanical_series, stage_quality
-    from backend.md_local.source_snapshot import load_source_snapshot
 
 try:  # Container/package import.
     from md_local.legacy_runner import (
@@ -1172,6 +1169,7 @@ def validate_berendsen_cell_contract(workflow: dict[str, Any], *, source_orthogo
 
 def export_source_data(data: Any, path: Path) -> bool:
     """Preserve the source basis; avoid general-triclinic for a diagonal box."""
+    from ovito.io import export_file
     orthogonal = is_axis_aligned_orthogonal_cell(data.cell)
     export_file(data, str(path), "lammps/data", atom_style="atomic", precision=17, restricted_triclinic=orthogonal)
     return orthogonal
@@ -1248,6 +1246,13 @@ def solver_command(executable: str, input_name: str, vcpus: int) -> list[str]:
 
 
 def run() -> None:
+    # The desktop can regenerate the input and read clock/thermo evidence
+    # without loading OVITO or installing a second molecular dynamics runtime.
+    from ovito.io import import_file
+    try:
+        from md_local.source_snapshot import load_source_snapshot
+    except ModuleNotFoundError:
+        from backend.md_local.source_snapshot import load_source_snapshot
     payload = validate_job(json.loads(INPUT.read_text(encoding="utf-8")))
     simulation_id = payload["simulationId"]
     source = WORK / payload["localSourcePath"]

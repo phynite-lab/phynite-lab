@@ -1,6 +1,6 @@
 import { localComputeReadiness, type LocalRuntimeState } from './local-compute-readiness.ts';
 import { hpcProfileSelection, type ComputeSelection } from './compute-selection.ts';
-import { hpcProbeHasQe, type HpcClusterProfile, type HpcProbeResult } from './hpc-profile.ts';
+import { hpcProbeHasQe, qualifiedForMd, type MdClusterCheck, type HpcClusterProfile, type HpcProbeResult } from './hpc-profile.ts';
 import { installingTool } from './runtime-progress.ts';
 import type { WorkflowKind, WorkflowNode } from './project-workflow.ts';
 import { workflowComputeSelection } from './workflow-compute.ts';
@@ -68,7 +68,7 @@ export function readyModules(state: ModuleRuntimeState | null, disabled: Readonl
     && moduleReadiness(id, state).status === 'ready');
 }
 
-export type ClusterInventory = { clusters: HpcClusterProfile[]; probes?: Record<string, HpcProbeResult> };
+export type ClusterInventory = { clusters: HpcClusterProfile[]; probes?: Record<string, HpcProbeResult>; mdChecks?: Record<string, MdClusterCheck> };
 
 /** Only the chosen profile's current, explicitly probed snapshot may supply remote QE. */
 export function verifiedQeSelection(inventory: ClusterInventory | null, selection: ComputeSelection) {
@@ -82,11 +82,21 @@ export function verifiedQeSelection(inventory: ClusterInventory | null, selectio
   return saved ?? hpcProfileSelection(profile);
 }
 
-export function availableNodeKinds(state: ModuleRuntimeState | null, disabled: ReadonlySet<ResearchModule>, remoteQe = false): ReadonlySet<WorkflowKind> {
+export function verifiedMdSelection(inventory: ClusterInventory | null, selection: ComputeSelection) {
+  if (!inventory || (selection.computeTarget && selection.computeTarget !== 'hpc')) return;
+  const ready = qualifiedForMd(inventory.clusters, inventory.mdChecks);
+  const saved = selection.hpc;
+  const profile = saved ? ready.find(c => c.id === saved.clusterId && c.profileSha256 === saved.profileSha256)
+    : ready.find(c => c.isDefault) ?? (ready.length === 1 ? ready[0] : undefined);
+  if (profile) return saved ?? hpcProfileSelection(profile);
+}
+
+export function availableNodeKinds(state: ModuleRuntimeState | null, disabled: ReadonlySet<ResearchModule>, remoteQe = false, remoteMd = false): ReadonlySet<WorkflowKind> {
   const kinds = new Set<WorkflowKind>(moduleNodes.phynite);
   for (const id of readyModules(state, disabled)) {
     for (const kind of moduleNodes[id]) kinds.add(kind);
   }
+  if (remoteMd && !disabled.has('lammps')) kinds.add('md');
   if (remoteQe && !disabled.has('qe')) for (const kind of moduleNodes.qe) kinds.add(kind);
   return kinds;
 }
@@ -101,6 +111,7 @@ export function localModuleMissing(node: WorkflowNode, state: ModuleRuntimeState
   if (!state || node.kind === 'legacy') return false;
   const moduleId = moduleIds.find(id => (moduleNodes[id] as readonly WorkflowKind[]).includes(node.kind));
   if (!moduleId || moduleId === 'phynite') return false;
+  if (moduleId === 'lammps' && workflowComputeSelection(node).computeTarget === 'hpc') return false;
   if (moduleId === 'qe' || moduleId === 'btp') {
     const target = workflowComputeSelection(node).computeTarget ?? defaultTarget;
     if (target === 'hpc' || target === 'shared') return false;

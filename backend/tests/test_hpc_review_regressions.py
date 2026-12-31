@@ -354,8 +354,8 @@ class HpcReviewRegressions(unittest.TestCase):
                 self.assertIn('REMOTE_SUBMITTING', heartbeats, 'guard must refresh ownership after staging')
                 self.assertEqual(scheduler_calls, [], 'neither raw nor wrapped sbatch/qsub may be reached')
                 self.assertFalse((root / 'calc-1' / 'receipts' / 'calc-1.json').exists())
-                self.assertEqual(outcome['state'], 'manual-resume-required' if failure == 'cancel' else 'lease-lost', outcome)
-                self.assertIn('Cancellation requested' if failure == 'cancel' else 'rejected', outcome['reason'])
+                self.assertEqual(outcome['state'], 'cancelled' if failure == 'cancel' else 'lease-lost', outcome)
+                self.assertIn('Cancelled before scheduler submission' if failure == 'cancel' else 'rejected', outcome['reason'])
                 builder.assert_called_once()
 
 

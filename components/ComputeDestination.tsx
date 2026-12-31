@@ -13,7 +13,7 @@ import { ComputeResourcePicker } from './ComputeResourcePicker';
 import { startBrowserPoll } from '@/lib/browser-poll';
 import { UiSelect } from './UiSelect';
 import { LocalComputeReadiness } from './LocalComputeReadiness';
-import type { HpcClusterProfile } from '@/lib/hpc-profile';
+import { qualifiedForMd, type HpcClusterProfile, type MdClusterCheck } from '@/lib/hpc-profile';
 import { localRequest } from '@/lib/local-api';
 import './compute-destination.css';
 
@@ -90,7 +90,9 @@ export function LabComputeDestination({
   const run = scope === 'run', draft = scope === 'draft';
   const local = run || draft ? selection ?? runSelection : {};
   const localOnly = requiredCapability.startsWith('md-');
-  const target = localOnly ? 'personal' : fixedTarget ?? local.computeTarget ?? account?.computeTarget ?? 'personal';
+  const mdRun = requiredCapability === 'md-simulation' && run && desktop;
+  const target = fixedTarget ?? (localOnly ? mdRun && local.computeTarget === 'hpc' ? 'hpc' : 'personal'
+    : local.computeTarget ?? account?.computeTarget ?? 'personal');
   const mode = local.cloudMode ?? account?.cloudMode ?? 'paid';
   const profileId = local.computeProfileId ?? account?.computeProfileId;
   const seconds = local.estimatedComputeSeconds ?? account?.estimatedComputeSeconds ?? 3600;
@@ -114,16 +116,19 @@ export function LabComputeDestination({
   const [hpcClusters, setHpcClusters] = useState<HpcClusterProfile[]>([]);
   const [hpcLocalAvailable, setHpcLocalAvailable] = useState(false);
   useEffect(() => {
-    localRequest<{ clusters?: unknown }>('hpc/clusters')
+    let active = true;
+    localRequest<{ clusters?: unknown; mdChecks?: Record<string, MdClusterCheck> }>('hpc/clusters')
       .then(data => {
         const clusters = data && typeof data === 'object' && Array.isArray((data as { clusters?: unknown }).clusters)
           ? (data as { clusters: HpcClusterProfile[] }).clusters
           : [];
-        setHpcClusters(clusters);
+        if (!active) return;
+        setHpcClusters(mdRun ? qualifiedForMd(clusters, data.mdChecks) : clusters);
         setHpcLocalAvailable(true);
       })
-      .catch(() => { setHpcClusters([]); setHpcLocalAvailable(false); });
-  }, []);
+      .catch(() => { if (active) { setHpcClusters([]); setHpcLocalAvailable(false); } });
+    return () => { active = false; };
+  }, [mdRun]);
   const { matchedCluster, selectedCluster, hpcSelection, missingClusterProfile, staleClusterProfile } =
     resolveHpcProfileSelection(local.hpc, hpcClusters, hpcLocalAvailable, defaultClusterId);
 
@@ -194,7 +199,7 @@ export function LabComputeDestination({
     <UiSelect ariaLabel={ariaLabel} compact disabled={!account || busy || Boolean(fixedTarget)} value={target}
       options={[
         { value: 'personal', label: t('Your computer', 'Komputer Anda'), detail: (status?.status ?? account?.computer.status) === 'connected' ? t('Connected', 'Terhubung') : (status?.status ?? account?.computer.status) === 'offline' ? t('Worker offline', 'Worker offline') : t('Connect your worker', 'Hubungkan worker') },
-        { value: 'hpc', label: t('HPC Cluster', 'Kluster HPC'), disabled: requiredCapability.startsWith('md-') || !hpcLocalAvailable, detail: requiredCapability.startsWith('md-') ? t('Not available for MD yet', 'Belum tersedia untuk MD') : !hpcLocalAvailable ? t('Available in the local workspace', 'Tersedia di workspace lokal') : (selectedCluster ? `${selectedCluster.name} · ${selectedCluster.scheduler.toUpperCase()}` : t('Connect cluster', 'Hubungkan kluster')) },
+        { value: 'hpc', label: t('HPC Cluster', 'Kluster HPC'), disabled: (localOnly && !mdRun) || !hpcLocalAvailable || (mdRun && !hpcClusters.length), detail: mdRun && !hpcClusters.length ? t('Test LAMMPS in Compute settings', 'Uji LAMMPS di pengaturan Komputasi') : localOnly && !mdRun ? t('Analysis runs locally', 'Analisis berjalan lokal') : !hpcLocalAvailable ? t('Available in the local workspace', 'Tersedia di workspace lokal') : (selectedCluster ? `${selectedCluster.name} · ${selectedCluster.scheduler.toUpperCase()}` : t('Connect cluster', 'Hubungkan kluster')) },
         { value: 'shared', label: 'Phynite Cloud', disabled: desktop || !sharedAvailable || requiredCapability.startsWith('md-'), detail: requiredCapability.startsWith('md-') ? t('Not available for MD yet', 'Belum tersedia untuk MD') : desktop ? session.cloud?.research ? t('Unavailable in Research', 'Tidak tersedia di Research') : t('Open Compute → Phynite Cloud', 'Buka Komputasi → Phynite Cloud') : t('Choose CPU and RAM for this job', 'Pilih CPU dan RAM untuk job') },
       ]} onChange={value => {
         const nextTarget = value as ComputeTarget;
@@ -213,6 +218,9 @@ export function LabComputeDestination({
       <PersonalResourceFields live={draft} key={draft ? requiredCapability : `${requiredCapability}:${allocation.vcpus ?? ''}:${allocation.memoryMiB ?? ''}`} allocation={allocation} limit={limit} disabled={!account || busy} onApply={next => change(next)} />
       <p>{t('Uses your connected computer. No Quanta charge.', 'Memakai komputer yang terhubung. Tanpa biaya Quanta.')}</p>
     </>}
+    {mdRun && hpcLocalAvailable && !hpcClusters.length && <Link className="lab-caption" href="/account/compute#hpc-clusters">
+      {t('Test LAMMPS on a cluster', 'Uji LAMMPS di kluster')}
+    </Link>}
     {target === 'hpc' && <>
       {hpcClusters.length === 0 ? (
         <div className="hpc-empty-state">

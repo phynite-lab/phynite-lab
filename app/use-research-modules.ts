@@ -5,7 +5,7 @@ import { browserEnvironment, coalescedBrowserRead, startBrowserPoll } from '@/li
 import { localRequest } from '@/lib/local-api';
 import { installingTool, type RuntimeInstallProgress } from '@/lib/runtime-progress';
 import type { ComputeSelection } from '@/lib/compute-selection';
-import { availableNodeKinds, disabledModules, verifiedQeSelection, type ClusterInventory, type ModuleRuntimeState, type ResearchModule } from '@/lib/research-modules';
+import { availableNodeKinds, disabledModules, verifiedQeSelection, verifiedMdSelection, type ClusterInventory, type ModuleRuntimeState, type ResearchModule } from '@/lib/research-modules';
 
 const changed = 'phynite:module-preferences';
 function subscribe(listener: () => void) {
@@ -83,7 +83,10 @@ export function useResearchModules(local: boolean, interval = 30_000, selection?
   const remoteQe = useMemo(() => watchClusters && selection && state &&
     (selection.computeTarget === 'hpc' || !state.capabilities?.solver?.includes('qe'))
     ? verifiedQeSelection(inventory, selection) : undefined, [watchClusters, selection, state, inventory]);
-  const availableKinds = useMemo(() => availableNodeKinds(state, disabled, !!remoteQe), [state, disabled, remoteQe]);
+  const remoteMd = useMemo(() => watchClusters && selection && state &&
+    (selection.computeTarget === 'hpc' || !state.capabilities?.solver?.includes('md-simulation'))
+    ? verifiedMdSelection(inventory, selection) : undefined, [watchClusters, selection, state, inventory]);
+  const availableKinds = useMemo(() => availableNodeKinds(state, disabled, !!remoteQe, !!remoteMd), [state, disabled, remoteQe, remoteMd]);
   function setEnabled(id: ResearchModule, enabled: boolean) {
     if (!key || id === 'phynite') return false;
     const next = disabledModules(preference(key));
@@ -95,5 +98,5 @@ export function useResearchModules(local: boolean, interval = 30_000, selection?
       return true;
     } catch { return false; }
   }
-  return { state, availableKinds, remoteQe, disabled, setEnabled, error, acceptProgress };
+  return { state, availableKinds, remoteQe, remoteMd, disabled, setEnabled, error, acceptProgress };
 }
