@@ -18,8 +18,10 @@ Phynite Lab account. The website handles any Google sign-in.
 
 Research restores a valid saved session on later launches. If it expires,
 choose **Reconnect to Phynite Lab** and approve the computer with the same
-account. Signing out locks Research and preserves your projects. Connecting
-leaves sharing off.
+account. Signing out locks Research and preserves your projects. Signing
+in alone never uploads a project. In a team workspace, members automatically
+see the project name, Canvas layout and [new run summaries](#research-memory).
+This leaves live progress, prompt recording and file sync off.
 Review the projects, destination and metadata under **Settings → Account →
 Live monitoring** before enabling [monitoring](../README.md#optional-research-monitoring).
 
@@ -35,13 +37,21 @@ Click the sidebar edge to collapse it or drag to resize. Move the pointer
 to the far left of the window to reveal it temporarily. Press `[` outside
 text fields to toggle the sidebar. Settings uses the same controls.
 
+On the first visit, choose any external agent guides or continue without
+agents. The tour highlights controls in this workspace. Use the arrow keys
+or **Next** to move through it. Press **Escape**, then **Later**, to pause.
+Choose **Replay product tour** in the sidebar to resume. Inside a project
+that action opens a separate Canvas walkthrough.
+
 - The workspace picker lists **All workspaces**, **Personal** and your teams.
   Search by name and press Enter to select a match. From All workspaces,
   choose a destination explicitly when creating a project.
 - **Projects** opens a project on Canvas. Sort by a column heading, including
-  **Updated**. On a phone, **Filter and sort** also contains project creation,
-  search and Trash. Each row shows the method and latest run when available.
-  Start with **New project**. Use **Project options → New category** to organize existing projects. You can rename or delete a
+  **Updated**. Start with **New project**. On a phone, tap **+** beside
+  **Filter and sort**. Open that menu to search, sort, change the category
+  filter or open Trash when available. Each row shows the method and latest
+  run when available. Use **Project options → New category** on desktop to
+  organize existing projects. You can rename or delete a
   category without deleting any projects. Click the color beside a project
   to choose a suggestion, use the color picker or enter a six-digit HEX
   color. Categories and colors are personal browser preferences. Clearing
@@ -87,8 +97,8 @@ BoltzTraP2 requires the matching Phynite DFT build or an already working
 transport setup. The installer preserves system QE and incompatible older
 builds. A working QE calculation alone does not enable the transport node.
 Only a [verified companion package](transport-runtime.md) can enable Install.
-The package has passed native checks on Apple Silicon. Other platforms await
-native verification. Disabling either QE or BoltzTraP2 hides the transport
+See the [platform checks](transport-runtime.md) for build availability and
+limits on reproducibility. Disabling either QE or BoltzTraP2 hides the transport
 node in Add node and preserves existing graphs.
 
 Use **Tools → Installed → ⋯ → Import JSON** for a [v2 tool file](tools-sdk.md).
@@ -107,7 +117,7 @@ omitted. Unmeasured values remain unknown. Local disk measurements are
 separate from the cloud quota. The same summaries appear in **Workspace
 resources**. Access Settings through your account menu or the offline
 sidebar. With the sidebar closed, click the top-left pane icon to pin it,
-move to the left screen edge to peek or press **[** to toggle.
+move to the left screen edge to peek or press `[` to toggle.
 
 ## Edit a workflow
 
@@ -117,12 +127,19 @@ node, drag between compatible ports, then double-click a node to review its
 inputs. Press **Shift+R** to review a run or **?** for Canvas shortcuts. Text
 fields and scientific editors keep their own controls.
 
-Use **Research context** for the project timeline and run evidence. The project
-**Labbook** tab opens the existing project Notes editor for longer documents,
-drafts and revisions. The workspace sidebar's **Labbook** opens a separate
+In **Research context → Runs**, expand a run to check its evidence. Enter a
+decision and choose **Record decision** to link it to that run in **Timeline**.
+The CSV and JSON exports contain the filtered run metadata. Keep the original
+artifacts separately. For imported tools, use **Canvas tools → Export tool set**
+to [transfer the exact definitions](tools-sdk.md#reproduce-a-canvas-tool-set-on-another-computer).
+
+The project **Labbook** tab opens Notes for longer documents, drafts and
+revisions. The workspace sidebar's **Labbook** opens a separate
 local board. Use **+** in **Open**, **In progress** or **Resolved** to record
 a question, issue, decision or observation. Linking an entry to a project keeps
 it on this board. Research monitoring does not publish the board.
+Use [Literature](local-evidence.md#public-literature) on the board to look up
+a public paper, screen related studies and save an editable reading list.
 
 ## Studies and Scientific Compare
 
@@ -147,10 +164,16 @@ confirm execution. Use **Compare cases** to show jobs from the saved study.
 
 In **Scientific Compare**, select 2–32 jobs, a baseline and a positive
 tolerance in the displayed units. For SCF, the app converts verified energy
-to eV per executed atom. Only a common study's declared cutoff or k-grid
-change can be excluded from the input check. For MD, select an equilibrated
-window in ps. Each run contributes the arithmetic mean of its recorded
-samples, including both endpoints. Identical repeated rows count once.
+to eV per executed atom. In one saved study the app allows the declared
+change after verifying it against each executed input. This covers the
+wavefunction or density cutoff, k-grid, total charge, smearing width and
+cell deformations. Other settings must still agree. Differences across
+charge states or geometries need a physical interpretation specific to the
+study. A pair of points within tolerance cannot establish convergence.
+
+For MD, select an equilibrated window in ps. Each run contributes the
+arithmetic mean of its recorded samples, including both endpoints.
+Identical repeated rows count once.
 Conflicting states at one time in the window prevent a measurement. Choose
 a start time after minimization. Deltas require matching sample times, model,
 source, solver version and compatible executed inputs. Temperature studies
