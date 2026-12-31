@@ -50,7 +50,7 @@ function ToolButton({ label, shortcut, active = false, onClick, children }: Tool
   return (
     <button
       type="button"
-      aria-label={label}
+      aria-label={label} data-hint-key={shortcut} data-hint-side="right"
       aria-pressed={active}
       onClick={onClick}
       className={cn(
@@ -59,15 +59,6 @@ function ToolButton({ label, shortcut, active = false, onClick, children }: Tool
       )}
     >
       {children}
-      <span
-        role="tooltip"
-        className="pointer-events-none absolute left-11 z-50 hidden h-7 items-center whitespace-nowrap rounded-[5px] border border-[#2d2d2d] bg-[#1a1a1a] px-2.5 text-[11px] font-medium text-white shadow-lg group-hover:flex"
-      >
-        {label}
-        {shortcut && (
-          <kbd className="ml-1.5 font-mono text-[9px] text-[#929ba5]">{shortcut}</kbd>
-        )}
-      </span>
     </button>
   );
 }

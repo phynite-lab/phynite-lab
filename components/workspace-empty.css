@@ -1,0 +1,8 @@
+.p6-empty { min-height:min(86dvh,calc(100dvh - 115px)); display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:16px; padding:20px; }
+.p6-empty > svg,.p6-empty p { color:var(--v6-muted); }
+.research-v6 .p6-empty > h2 { font:500 calc(18px * var(--ui-text-scale,1))/24px var(--font-ui); margin:10px 0 0; }
+.research-v6 .p6-empty > p { margin:0 0 10px; font-size:calc(13px * var(--ui-text-scale,1)); line-height:18px; }
+.p6-empty .v6-button { max-width: 100%; }
+@container (max-width:600px) {
+  .p6-empty { min-height: 50dvh; }
+}

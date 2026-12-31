@@ -1,12 +1,14 @@
 'use client';
 
+import { WorkspaceEmpty } from './WorkspaceEmpty';
+import { useCanvasWorkspace, workspaceProjects } from './CanvasWorkspace';
 import { WorkspaceLoading } from './WorkspaceLoading';
 
 import { SidebarExpand } from './ResearchDestinations';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowDown, ArrowLeft, ArrowUp, Bookmark, Database, FileUp, Plus, RotateCcw, Save, Search, Workflow } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Bookmark, Box, Database, FileUp, Plus, RotateCcw, Save, Search, Workflow } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from '@/app/use-session';
 import { useLocale } from '@/app/locale-provider';
@@ -163,7 +165,10 @@ function ProjectDatabase({ projects, onSaved }: { projects: MaterialProject[]; o
 
 function EmptyProjects() {
   const { t } = useLocale();
-  return <p>{t('Create a project to save structures.', 'Buat proyek untuk menyimpan struktur.')} <Link href="/workspace">{t('Projects','Proyek')}</Link></p>;
+  return <WorkspaceEmpty icon={Box} title={t('No structures yet', 'Belum ada struktur')}
+    description={t('Create a project to import or build your first structure.', 'Buat project untuk mengimpor atau menyusun struktur pertama Anda.')}>
+    <Link className="v6-button" href="/workspace?create=1"><Plus size={14} />{t('New project', 'Project baru')}</Link>
+  </WorkspaceEmpty>;
 }
 
 function useMaterialList(projects: MaterialProject[], revision: number) {
@@ -201,13 +206,15 @@ export function ResearchMaterials() {
   }
   const [query,setQuery] = useState(''), [choice,setChoice] = useState(''), [revision,setRevision] = useState(0);
   const [sort,setSort] = useState<MaterialSort>({ key: 'updatedAt', descending: true });
-  const inventory = JSON.stringify(session?.mode === 'local' ? shell?.projects.flatMap(p => p.remoteId ? [{ id: p.remoteId, href: p.href, name: p.name, updatedAt: p.updatedAt }] : []) ?? [] : []);
+  const workspace = useCanvasWorkspace();
+  const inventory = JSON.stringify(session?.mode === 'local' ? workspaceProjects(shell?.projects ?? [], workspace).flatMap(p => p.remoteId ? [{ id: p.remoteId, href: p.href, name: p.name, updatedAt: p.updatedAt }] : []) : []);
   const projects = useMemo<MaterialProject[]>(() => JSON.parse(inventory), [inventory]);
   const result = useMaterialList(projects, revision);
   const rows = useMemo(() => sortedMaterials(result?.rows ?? [], query, sort), [query,result,sort]);
   const selected = rows.find(row => row.id === choice) ?? rows[0];
   const date = new Intl.DateTimeFormat(intlLocale, { month: 'short', day: 'numeric', year: 'numeric' });
-  const ready = shell?.projectsReady && result;
+  const ready = workspace.ready && shell?.projectsReady && result;
+  const empty = ready && !shell?.projectsError && !result.rows.length && !result.failed.length;
   const columns: Record<MaterialSort['key'], string> = { name: t('Material','Material'), atomCount: t('Atoms','Atom'), project: t('Project','Proyek'), updatedAt: t('Updated','Diubah') };
   const saved = (row: SavedMaterial) => {
     setQuery(''); setChoice(row.id); setPage('saved'); setRevision(value => value + 1);
@@ -217,9 +224,11 @@ export function ResearchMaterials() {
   const local = session?.mode === 'local';
   return <main className="research-materials">
     <header><SidebarExpand /><h1>{t('Materials','Material')}</h1>
-      {page !== 'import' && <button className="v6-button" disabled={!projects.length} onClick={() => setPage('import')}><Plus />{t('Import','Impor')}</button>}
+      {page !== 'import' && projects.length > 0 && (page === 'database' || !!result?.rows.length) && <button className="v6-button"  onClick={() => setPage('import')}><Plus />{t('Import','Impor')}</button>}
     </header>
     {!local ? <p>{t('Open Materials in the local app.', 'Buka Material di aplikasi lokal.')}</p> :
+      workspace.failed ? <p role="alert">{t('Could not load workspaces.', 'Workspace gagal dimuat.')} <button className="v6-button" onClick={() => void workspace.refresh()}>{t('Retry', 'Coba lagi')}</button></p> :
+      empty && !projects.length && page !== 'database' ? <EmptyProjects /> :
       page === 'import' ? <MaterialImport projects={projects} onSaved={saved} back={() => setPage('saved')} /> :
       <div className="mat-split" data-preview={Boolean(selected && page === 'saved')}>
         <section className="mat-library">
@@ -228,10 +237,14 @@ export function ResearchMaterials() {
             <button className="v6-button" aria-pressed={page === 'database'} onClick={() => setPage('database')}><Database />Materials Project</button>
           </div>
           {page === 'database' ? <ProjectDatabase projects={projects} onSaved={saved} /> : <>
-            <label className="mat-search"><Search size={14} /><input type="search" aria-label={placeholder} placeholder={placeholder} value={query} onChange={event => setQuery(event.target.value)} /></label>
+            {!!result?.rows.length && <label className="mat-search"><Search size={14} /><input type="search" aria-label={placeholder} placeholder={placeholder} value={query} onChange={event => setQuery(event.target.value)} /></label>}
             {shell?.projectsError && <p role="alert">{shell.projectsError}</p>}
             {Boolean(result?.failed.length) && <p role="alert">{t('Could not load','Gagal memuat')} {result?.failed.join(', ')} <button className="v6-button" onClick={() => setRevision(value => value + 1)}>{t('Retry','Coba lagi')}</button></p>}
-            {!ready ? !shell?.projectsError && <WorkspaceLoading layout="list" label={t('Loading materials…','Memuat material…')} /> : !projects.length ? <EmptyProjects /> : <>
+            {!ready ? !shell?.projectsError && <WorkspaceLoading layout="list" label={t('Loading materials…','Memuat material…')} /> : empty ? <WorkspaceEmpty icon={Box}
+              title={t('No structures yet', 'Belum ada struktur')}
+              description={t('Import a structure file or choose one from Materials Project.', 'Impor berkas struktur atau pilih dari Materials Project.')}>
+              <button className="v6-button" onClick={() => setPage('import')}><FileUp size={14} />{t('Import structure', 'Impor struktur')}</button>
+            </WorkspaceEmpty> : result.rows.length > 0 && <>
               <div className="mat-columns">{(Object.keys(columns) as MaterialSort['key'][]).map(key =>
                 <button key={key} aria-pressed={sort.key === key} onClick={() => setSort({ key, descending: sort.key === key ? !sort.descending : key === 'updatedAt' })}>
                   {columns[key]}{key === sort.key && (sort.descending ? <ArrowDown size={13} /> : <ArrowUp size={13} />)}
@@ -242,7 +255,7 @@ export function ResearchMaterials() {
                 <span>{row.atomCount ?? '—'}</span><span title={row.project.name}>{row.project.name}</span>
                 <time dateTime={row.updatedAt} title={row.updatedAt}>{Number.isFinite(Date.parse(row.updatedAt)) ? date.format(new Date(row.updatedAt)) : '—'}</time>
               </button>)}</div>
-              {!rows.length && <p role="status">{query ? t('No matching materials.','Tidak ada material yang cocok.') : t('No saved structures yet.','Belum ada struktur tersimpan.')}</p>}
+              {!rows.length && <p role="status">{t('No matching materials.','Tidak ada material yang cocok.')}</p>}
             </>}
           </>}
         </section>

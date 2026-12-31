@@ -3,6 +3,7 @@
 import { useTeamProjects } from './LiveCanvas';
 import { useCanvasWorkspace } from './CanvasWorkspace';
 
+import { WorkspaceEmpty } from './WorkspaceEmpty';
 import { LoadingRows } from './WorkspaceLoading';
 
 import { SidebarExpand } from './ResearchDestinations';
@@ -204,6 +205,7 @@ export function WorkspaceHome({ projects, owner, categories, onCategory, canCrea
       <SidebarExpand />
       <h1>{t('Projects', 'Project')}</h1>{projectReady && <span>{total}</span>}
       <div className="p6-spacer" />
+      {empty && !team && trashCount > 0 && <button className="p6-icon" aria-label={t('Trash', 'Sampah')} onClick={onTrash}><Trash2 size={14} /></button>}
       {!empty && <>
         {newButton}
         <div className="p6-phone-controls" data-filter={filter?.id ?? 'all'}>
@@ -229,22 +231,17 @@ export function WorkspaceHome({ projects, owner, categories, onCategory, canCrea
     {workspace.failed && <p role="alert" className="p6-message">{t('Could not load workspaces.', 'Workspace gagal dimuat.')} <button className="v6-button" onClick={() => void workspace.refresh()}>{t('Retry', 'Coba lagi')}</button></p>}
     {shell.projectsError && <p role="alert" className="p6-message">{shell.projectsError} <button className="v6-button" onClick={shell.refreshProjects}>{t('Retry', 'Coba lagi')}</button></p>}
     {message && <p role="status" className="p6-message">{message}</p>}
-    {workspace.failed ? null : empty ? <div className="p6-empty"><FolderOpen size={24} />
-      <h2>{team ? t(`Create a project in ${team.name}`, `Buat project di ${team.name}`) : t('Create your first project', 'Buat project pertama Anda')}</h2>
-      <p>{t('Start with a structure or build a workflow on the Canvas.', 'Mulai dengan struktur atau buat alur kerja di Canvas.')}</p>
+    {workspace.failed ? null : empty ? <WorkspaceEmpty icon={FolderOpen}
+      title={team ? t(`Create a project in ${team.name}`, `Buat project di ${team.name}`) : t('Create your first project', 'Buat project pertama Anda')}
+      description={t('Start with a structure or build a workflow on the Canvas.', 'Mulai dengan struktur atau buat alur kerja di Canvas.')}>
       {newButton}
-      <button type="button" className="v6-button" onClick={() => onCategory()}><Plus />{newCategory}</button>
-      {categories.map(item => <button type="button" key={item.id} className="v6-button" onClick={() => onCategory(item)}>
-        <Pencil /><span>{item.name}</span></button>)}
-      {!team && <button type="button" className="v6-button" onClick={onTrash}><Trash2 size={14} />{t('Trash', 'Sampah')} {trashCount || ''}</button>}
-    </div> : <>
+    </WorkspaceEmpty> : <>
       <div className="p6-filters" data-selected={!!checked.length}>
         <div className="p6-category-list">
           {filters.map(({ id, name }) => <button key={id} type="button" className="v6-button" title={name}
             aria-pressed={(filter?.id ?? '') === id} onClick={() => selectFilter(id)}><span>{name}</span></button>)}
           {filter && <button type="button" className="p6-icon" aria-label={editCategory} title={editCategory}
             onClick={() => onCategory(filter)}><Pencil size={14} /></button>}
-          <button type="button" className="v6-button" onClick={() => onCategory()}><Plus />{newCategory}</button>
         </div>
         <div className="p6-spacer" />
         {!!checked.length && <ProjectMenu title={t(`${checked.length} selected`, `${checked.length} dipilih`)} text
@@ -256,7 +253,8 @@ export function WorkspaceHome({ projects, owner, categories, onCategory, canCrea
         </ProjectMenu>}
         <button className="p6-icon" aria-label={t('Filter projects', 'Saring project')} aria-expanded={search} onClick={search ? closeSearch : toggleSearch}><Search size={14} /></button>
         <ProjectMenu trigger={<SlidersHorizontal size={14} />} title={t('Project options', 'Opsi project')}>
-          {options}
+          <button role="menuitem" onClick={() => onCategory()}><Plus />{newCategory}</button>
+          <hr />{options}
         </ProjectMenu>
       </div>
       {(search || (query && !shell?.projectSearchOpen)) && <div className="p6-search"><Search size={14} />

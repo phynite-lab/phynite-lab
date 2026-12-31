@@ -348,7 +348,7 @@ function ResearchApplicationShell({ children }: { children: ReactNode }) {
     try { localStorage.setItem('phynite:research-sidebar-width', String(next)); } catch { /* session only */ }
   };
   const replayTour = () => { setMobileOpen(false); setPreview(null); setTour(true); };
-  const searchButton = (canBrowse || workflowSidebar) && <button type="button" ref={searchTrigger} data-sidebar-search
+  const searchButton = (canBrowse || workflowSidebar) && <button type="button" ref={searchTrigger} data-sidebar-search data-hint={t('Search', 'Cari')}
     aria-label={workflowSidebar ? sidebarSearch?.label ?? t('Search nodes','Cari node') : t('Search projects','Cari proyek')}
     aria-expanded={searchOpen} aria-controls={workflowSidebar ? sidebarSearch?.controls ?? 'workflow-project-search' : 'research-project-search'}
     onClick={() => { if (searchOpen) setQuery(''); setSearchOpen(!searchOpen); }}><Search size={14}/></button>;
@@ -381,7 +381,9 @@ function ResearchApplicationShell({ children }: { children: ReactNode }) {
             {!mobileLayout && <div ref={setWorkspaceResourcesHost} className="research-resources-host" />}
             <AccountMenu session={session!} variant="sidebar" onNavigate={closeMobileNavigation} />
           </footer>}
-          {!mobileLayout && <div role="separator" aria-label={t('Resize sidebar', 'Ubah lebar sidebar')} aria-controls="research-navigation" title={docked ? t('Click to collapse, drag to resize', 'Klik untuk menutup, seret untuk mengubah lebar') : t('Click to keep open, drag to resize', 'Klik agar tetap terbuka, seret untuk mengubah lebar')} aria-orientation="vertical" aria-valuemin={208} aria-valuemax={400} aria-valuenow={width} tabIndex={0} className="research-sidebar-resizer" onKeyDown={event => {
+          {!mobileLayout && <div role="separator" aria-label={t('Resize sidebar', 'Ubah lebar sidebar')} aria-controls="research-navigation" data-hint={t('Drag to resize', 'Seret untuk mengubah lebar')}
+            data-hint-action={docked ? t('Click to collapse', 'Klik untuk menutup') : t('Click to keep open', 'Klik agar tetap terbuka')}
+            aria-keyshortcuts="[" data-hint-side="right" aria-orientation="vertical" aria-valuemin={208} aria-valuemax={400} aria-valuenow={width} tabIndex={0} className="research-sidebar-resizer" onKeyDown={event => {
             const step = event.shiftKey ? 32 : 8;
             if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleSidebar(); if (docked) requestAnimationFrame(() => expandButton()?.focus()); return; }
             const next = ({ ArrowLeft: width - step, ArrowRight: width + step, Home: 208, End: 400 } as Record<string, number>)[event.key];
