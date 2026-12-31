@@ -56,10 +56,16 @@ test('CLI and Python SDK read only a granted comparison, preserving units and ex
   const sdk = spawnSync('python3', ['-B', '-c', `
 import json, os, sys
 sys.path.insert(0, "sdk/python")
-from phynite_lab import EvidenceClient
+from phynite_lab import EvidenceClient, EvidenceError
 client = EvidenceClient("review", os.environ["PHYNITE_GRANT_FILE"], executable=sys.argv[1])
 assert len(client.projects_list()["projects"]) == 1
 assert len(client.runs_list("project-1")["runs"]) == 2
+try:
+    client.runs_list("project-1", require_live=True)
+except EvidenceError:
+    pass
+else:
+    raise AssertionError("snapshot was accepted as live data")
 assert client.diagnostics("trial")["diagnostic"] == "scheduler"
 print(json.dumps(client.studies_compare("study-1")))
 `, cli], { env, encoding: 'utf8' });

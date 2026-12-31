@@ -59,8 +59,41 @@ export function energyMeasurement(summary:Dict, provenance:Dict, input:string, i
   return { value, inputSha256, invariant:JSON.stringify([pw, models, executed.atomicNumbers, qeInvariant(input, axis)]) };
 }
 
+function mdInvariant(script:string, axis:string, expectedValue?:number) {
+  const manual = /^# Begin (?:editable|block-composed) LAMMPS input$/m.test(script);
+  const physical = axis === 'target-temperature';
+  let normalized = script;
+  let seed:number | undefined;
+  if (physical) {
+    // Match the runner's single guided, constant-temperature NVT/NPT stage.
+    // The initial velocity seed, pressure, damping and other stages stay fixed.
+    const target = /^(print "PHYNITE_STAGE_BEGIN (\d{3}) [\w-]+ (nvt|npt)"\ntimestep \S+\nfix ph\2_int all \3 temp )([\d.eE+-]+) \4(?= )/gm;
+    const matches = [...script.matchAll(target)];
+    if (manual || matches.length !== 1 || !Number.isFinite(expectedValue) || Number(matches[0][4]) !== expectedValue ||
+        expectedValue! <= 0 || expectedValue! > 100_000) throw Error('stale');
+    normalized = script.replace(target, '$1<target> <target>');
+  } else {
+    const command = /^(velocity all create \S+ )(\d+) mom yes rot yes dist gaussian$/gm;
+    const matches = [...script.matchAll(command)];
+    // A second stochastic stream shared across trajectories invalidates the
+    // independence assumption, as does initialization after dynamics starts.
+    if (!manual && matches.length === 1 && !/^fix \S+ all langevin /m.test(script) &&
+        !/^run [1-9]/m.test(script.slice(0,matches[0].index))) {
+      const recorded = Number(matches[0][2]);
+      if (Number.isInteger(recorded) && recorded >= 1 && recorded <= 2_147_483_646) {
+        seed = recorded;
+        normalized = script.replace(command, '$1<seed> mom yes rot yes dist gaussian');
+      }
+    }
+    if (axis === 'velocity-seed' && (!seed || seed !== expectedValue)) throw Error('stale');
+  }
+  // Component UUIDs in generated log markers vary even for identical settings.
+  const marker = /^(print "PHYNITE_STAGE_(?:BEGIN|END) \d{3} md-comp-)[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}(?= [a-z-]+"$)/gm;
+  return { seed, normalized: normalized.replace(marker, '$1<id>') };
+}
+
 export function mdMeasurement(metric:Exclude<Metric,'energy'>, rows:Dict[], from:number, to:number, provenance:Dict,
-    script:string, inputSha256:string) {
+    script:string, inputSha256:string, axis = '', expectedValue?:number) {
   if (![from,to].every(Number.isFinite) || from < 0 || from >= to || !rows.length ||
       rows.some((row,i) => !Number.isFinite(row.timePs) || (i && Number(row.timePs) < Number(rows[i-1].timePs))) ||
       from < Number(rows[0].timePs) || to > Number(rows.at(-1)?.timePs)) throw Error('missing-evidence');
@@ -87,14 +120,7 @@ export function mdMeasurement(metric:Exclude<Metric,'energy'>, rows:Dict[], from
   if (samples.length < 2) throw Error('missing-evidence');
   const value = samples.reduce((sum,row) => sum + Number(row[metric]) / samples.length, 0);
   if (!Number.isFinite(value)) throw Error('unverified');
-  // Only an unambiguous generated velocity seed qualifies for replica statistics.
-  const manual = /^# Begin (?:editable|block-composed) LAMMPS input$/m.test(script);
-  const command = /^(velocity +all +create +\S+ +)(\d+)(?= |$)/gm;
-  const seeds = manual ? [] : [...script.matchAll(command)];
-  const seed = seeds.length === 1 ? Number(seeds[0][2]) : undefined;
-  // Component UUIDs in generated log markers vary even for identical settings.
-  const marker = /^(print "PHYNITE_STAGE_(?:BEGIN|END) \d{3} md-comp-)[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}(?= [a-z-]+"$)/gm;
-  const normalized = (seed ? script.replace(command, '$1<seed>') : script).replace(marker, '$1<id>');
+  const { seed, normalized } = mdInvariant(script, axis, expectedValue);
   const invariant = JSON.stringify([metric, from, to, samples.map(row => row.timePs), source, version, potential, normalized]);
   return { value, count:samples.length, inputSha256, seed, invariant };
 }

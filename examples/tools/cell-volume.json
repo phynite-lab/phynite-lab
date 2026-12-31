@@ -1,0 +1,15 @@
+{
+  "schema": "phynite-tool-v1",
+  "id": "example-lab.cell-volume",
+  "publisher": "example-lab",
+  "name": "Cell volume",
+  "version": "1.0.0",
+  "target": "local",
+  "capability": "cell-volume",
+  "inputs": [
+    { "id": "cell", "type": "structure", "unit": "Å" }
+  ],
+  "outputs": [
+    { "id": "result", "type": "scalar", "unit": "Å³" }
+  ]
+}

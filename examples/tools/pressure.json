@@ -1,0 +1,15 @@
+{
+  "schema": "phynite-tool-v1",
+  "id": "example-lab.pressure",
+  "publisher": "example-lab",
+  "name": "Pressure in GPa",
+  "version": "1.0.0",
+  "target": "local",
+  "capability": "convert-units",
+  "inputs": [
+    { "id": "pressure", "type": "scalar", "unit": "kbar" }
+  ],
+  "outputs": [
+    { "id": "result", "type": "scalar", "unit": "GPa" }
+  ]
+}

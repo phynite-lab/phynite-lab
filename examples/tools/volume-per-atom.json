@@ -1,0 +1,15 @@
+{
+  "schema": "phynite-tool-v1",
+  "id": "example-lab.volume-per-atom",
+  "publisher": "example-lab",
+  "name": "Volume per atom",
+  "version": "1.0.0",
+  "target": "local",
+  "capability": "volume-per-atom",
+  "inputs": [
+    { "id": "cell", "type": "structure", "unit": "Å" }
+  ],
+  "outputs": [
+    { "id": "result", "type": "scalar", "unit": "Å³/atom" }
+  ]
+}

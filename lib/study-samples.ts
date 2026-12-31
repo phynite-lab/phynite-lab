@@ -50,13 +50,13 @@ export async function readSample(project:string, candidate:RunCandidate, metric:
           !manifest?.provenance || manifest.status !== 'completed' || manifest.calculationId !== id) throw Error('unverified');
       const input = await checkedFile(result?.artifacts, 'in.lammps', 2000000, signal);
       const thermo = await checkedFile(result?.artifacts, 'thermo.json', 20000000, signal);
-      const data = mdMeasurement(metric, readMdThermoEvidence(JSON.parse(thermo.text)), start, end, manifest.provenance, input.text, input.hash);
+      const data = mdMeasurement(metric, readMdThermoEvidence(JSON.parse(thermo.text)), start, end, manifest.provenance, input.text, input.hash, axis, attempt.executedNode?.study?.value);
       return { id, status:row.status, ...data, diagnostic:'ready' };
     }
     throw Error('missing-evidence');
   } catch (reason) {
     const code = reason instanceof Error ? reason.message : '';
-    const diagnostic = code === 'missing-model' || code === 'not-converged' || code === 'unverified' ? code : 'missing-evidence';
+    const diagnostic = code === 'stale' || code === 'missing-model' || code === 'not-converged' || code === 'unverified' ? code : 'missing-evidence';
     return { ...row, diagnostic };
   }
 }

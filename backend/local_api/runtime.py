@@ -12,6 +12,8 @@ import json
 import os
 import platform
 import re
+import secrets
+from concurrent.futures import CancelledError
 import shutil
 import subprocess
 import sys
@@ -111,6 +113,7 @@ class RuntimeManager:
         self.manifest_path = Path(manifest_path) if manifest_path else None
         self.downloader = downloader
         self._progress: dict[str, Any] = {"state": "idle", "component": None, "downloadedBytes": 0}
+        self._progress_lock = threading.Lock()
         self._mutex = installation_lock or threading.Lock()
         self.sandbox = NativeSandbox(self.data_dir, (self.root,))
 
@@ -203,14 +206,35 @@ class RuntimeManager:
                     agent_contract = {"component": value.get("component"), "requiredImports": value.get("requiredImports"), "acceptance": value.get("acceptance")}
             except (OSError, ValueError):
                 agent_contract = None
-        return {"platform": target, "transportAvailable": bool(binaries["pw.x"]) and transport_available(environment), "installed": installed, "availableComponents": available, "qualification": qualification, "requirements": requirements, "executables": binaries, "isolation": isolation, "progress": dict(self._progress), "downloadAvailable": bool(available), "agentRuntime": agent, "agentRuntimeContract": agent_contract}
+        return {"platform": target, "transportAvailable": bool(binaries["pw.x"]) and transport_available(environment), "installed": installed, "availableComponents": available, "qualification": qualification, "requirements": requirements, "executables": binaries, "isolation": isolation, "progress": self.progress(), "downloadAvailable": bool(available), "agentRuntime": agent, "agentRuntimeContract": agent_contract}
+
+    def progress(self) -> dict[str, Any]:
+        with self._progress_lock:
+            return dict(self._progress)
+
+    def cancel_download(self, installation_id: str) -> bool:
+        # A delayed click from an old tab cannot stop another installation.
+        with self._progress_lock:
+            if (self._progress.get("installationId") != installation_id or
+                    not self._progress.get("tool") or self._progress["state"] != "downloading"):
+                return False
+            self._progress["state"] = "cancelling"
+            return True
+
+    def _advance_download(self, delta: int = 0, **update) -> None:
+        # The last cancellable chunk and entry into verification share this lock.
+        with self._progress_lock:
+            if self._progress["state"] == "cancelling":
+                raise CancelledError()
+            self._progress["downloadedBytes"] += delta
+            self._progress.update(update)
 
     def begin_tool(self, tool: str, libraries: PseudopotentialManager, capabilities: list[str]) -> bool:
         """Reserve before returning 202. A browser reload never owns or restarts the job."""
         component, capability = TOOL_COMPONENTS[tool]
         if not self._mutex.acquire(blocking=False):
             return False
-        self._progress = {"state": "checking", "component": component, "tool": tool, "downloadedBytes": 0}
+        self._progress = {"state": "checking", "component": component, "tool": tool, "installationId": secrets.token_hex(16), "downloadedBytes": 0}
 
         def run():
             try:
@@ -266,14 +290,18 @@ class RuntimeManager:
                     self._progress.update(state="checking", library=name)
 
                     def report(update, offset=offset):
-                        self._progress.update(state=update["state"], downloadedBytes=offset + update["downloadedBytes"])
+                        self._advance_download(state=update["state"], downloadedBytes=offset + update["downloadedBytes"])
 
                     libraries.install_reserved(name, report)
                 self._progress["state"] = "complete"
                 return result
         except Exception as error:
             # Keep the native qualification diagnostic, including missing library/import details.
-            self._progress = {**self._progress, "state": "failed", "error": str(error)[:4096]}
+            with self._progress_lock:
+                if self._progress["state"] == "cancelling":
+                    self._progress["state"] = "cancelled"
+                else:
+                    self._progress.update(state="failed", error=str(error)[:4096])
             raise
         finally:
             self._mutex.release()
@@ -281,7 +309,7 @@ class RuntimeManager:
     def _start_download(self, size: int, **details) -> None:
         # totalBytes already includes any missing SSSP archives. Each step
         # updates the same byte count, independent of unpacking and activation.
-        self._progress.update(state="downloading", totalBytes=self._progress["totalBytes"] + size, **details)
+        self._advance_download(state="downloading", totalBytes=self._progress["totalBytes"] + size, **details)
 
     def _install(self, component: str) -> dict[str, Any]:
         target = runtime_platform()
@@ -326,9 +354,10 @@ class RuntimeManager:
                         raise RuntimeInstallError("Runtime archive exceeds its reviewed download size.")
                     sha.update(chunk)
                     output.write(chunk)
-                    self._progress["downloadedBytes"] = received
+                    self._advance_download(downloadedBytes=received)
                 output.flush()
                 os.fsync(output.fileno())
+            self._advance_download(state="verifying")
             if received != size or sha.hexdigest() != digest:
                 raise RuntimeInstallError("Runtime archive size or SHA-256 differs from the reviewed release. Existing runtime was retained.")
             self._progress["state"] = "extracting"

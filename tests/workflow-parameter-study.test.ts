@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createParameterStudy, previewParameterStudy, studyRange, studyValues, type ParameterStudy } from '../lib/workflow-parameter-study.ts';
+import { createParameterStudy, previewParameterStudy, studyRange, studyValues, type QeParameterStudy } from '../lib/workflow-parameter-study.ts';
 import { cellVectorsFromLattice, cellVolume } from '../lib/crystal-cell.ts';
 import { emptyProjectWorkflow, type ProjectWorkflow } from '../lib/project-workflow.ts';
 import { workflowQeDraft } from '../lib/project-workflow-compiler.ts';
@@ -13,7 +13,7 @@ function fixture(): ProjectWorkflow {
     ...(['bands', 'dos', 'btp2'] as const).map((kind, i) => ({ id: kind, kind, name: kind, position: { x: 600, y: i * 150 }, resources: [], configuration: { draft: { kPoint: 12, kPointY: 12, kPointZ: 12, transportTemperatureMax: 850 } } })),
   ], edges: [{ id: 'input', source: 'crystal', target: 'scf', port: 'structure' }, ...(['bands', 'dos', 'btp2'] as const).map(kind => ({ id: `e_${kind}`, source: 'scf', target: kind, port: 'electronic' as const }))] };
 }
-const study = (parameter: ParameterStudy['parameter'] = 'biaxial-ab', values = [-2, 0, 2]): ParameterStudy => ({ name: 'MnTe study', templateId: 'scf', parameter, values });
+const study = (parameter: QeParameterStudy['parameter'] = 'biaxial-ab', values = [-2, 0, 2]): QeParameterStudy => ({ name: 'MnTe study', templateId: 'scf', parameter, values });
 const near = (actual: number, expected: number, tolerance = 1e-9) => assert.ok(Math.abs(actual - expected) < tolerance, `${actual} != ${expected}`);
 
 test('hexagonal biaxial cases deform independently and retain fractional atom identity/PBC', () => {

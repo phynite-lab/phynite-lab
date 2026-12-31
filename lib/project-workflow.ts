@@ -14,7 +14,7 @@ export type ProjectWorkflow = { version: 1; projectId: string; nodes: WorkflowNo
 export type WorkflowEnvelope = { workflow: ProjectWorkflow; revision: number; migrated?: boolean };
 export type WorkflowAttemptStatus = 'pending' | 'queued' | 'running' | 'completed' | 'ready' | 'reused' | 'failed' | 'blocked' | 'cancelled';
 export type WorkflowAttempt = {
-  executedNode?: { kind: 'scf' | 'md'; name: string; study?: { id: string; parameter: string } };
+  executedNode?: { kind: 'scf' | 'md'; name: string; study?: { id: string; parameter: string; value?: number } };
   nodeId: string; fingerprint: string; status: WorkflowAttemptStatus; jobId?: string; jobKind?: string; error?: string; outdated?: boolean; result?: Record<string, unknown>; sourceAttemptId?: string };
 export type ProjectRun = { id: string; projectId: string; workflowRevision: number; status: string; createdAt: string; targets: string[]; attempts: WorkflowAttempt[] };
 export type WorkflowHpcCompute = {

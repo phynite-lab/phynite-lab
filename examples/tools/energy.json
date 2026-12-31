@@ -4,7 +4,7 @@
   "publisher": "example-lab",
   "name": "Energy per atom",
   "version": "1.0.0",
-  "target": "local-preview",
+  "target": "local",
   "capability": "convert-units",
   "inputs": [
     { "id": "energy", "type": "scalar", "unit": "eV/atom" }

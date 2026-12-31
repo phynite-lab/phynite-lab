@@ -158,7 +158,9 @@ def download(
     stalls = 0
     try:
         temporary.write_bytes(b'')
-        for _ in range(256):
+        for segment in range(256):
+            if progress and segment:  # Check cancellation before resuming a stalled transfer.
+                progress(offset)
             before = offset
             headers = {'User-Agent': 'PhyniteLocalSetup/1.0'}
             if offset > 0:
@@ -320,7 +322,11 @@ def install_library(root: Path, library: str, check: bool = False, *, progress: 
             report('downloading', downloadedBytes=0, totalBytes=size)
             download(f'SSSP_1.3.0_PBE_{library}.tar.gz', archive_path, checksum, size, sha256=ARCHIVE_SHA256[library], size=size, progress=lambda amount: report('downloading', downloadedBytes=amount, totalBytes=size))
             license_file = staging / 'SSSP-LICENSE.txt'
-            download('LICENSE.txt', license_file, LICENSE_MD5, 10_000, sha256=LICENSE_SHA256)
+            # The license is a separate bounded transfer, outside the archive byte total.
+            def license_progress(_amount):
+                report('downloading', downloadedBytes=size, totalBytes=size)
+            license_progress(0)
+            download('LICENSE.txt', license_file, LICENSE_MD5, 10_000, sha256=LICENSE_SHA256, progress=license_progress)
             files = staging / 'library'; files.mkdir()
             expected = {record['filename']: record['md5'] for record in records.values()}
             seen = set(); total = 0; member_count = 0

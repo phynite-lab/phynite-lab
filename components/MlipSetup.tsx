@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { InstallationRing } from './InstallationRing';
 import { useLocale } from '@/app/locale-provider';
 import { localRequest } from '@/lib/local-api';
 import { browserEnvironment, startBrowserPoll } from '@/lib/browser-poll';
@@ -46,6 +47,7 @@ export function MlipSetup({ disabled = false }: { disabled?: boolean }) {
       : installing ? t('Installing and qualifying…', 'Memasang dan menguji…')
       : state ? state.reason || t('MACE has not been qualified on this computer.', 'MACE belum diuji di komputer ini.')
       : t('Reading setup status…', 'Membaca status setup…')}</p>}
+    {installing && <InstallationRing />}
     {state && !state.ready && !installing && <>
       <p>{(state.freeBytes / 1024 ** 3).toLocaleString(intlLocale, { maximumFractionDigits: 1 })} GiB {t('free', 'tersedia')}{!state.supportedPlatform && ' — ' + t('Platform lock unavailable', 'Lock platform belum tersedia')}</p>
       {eligible && <>

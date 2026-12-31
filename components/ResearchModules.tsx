@@ -7,12 +7,14 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocale } from '@/app/locale-provider';
 import { useResearchModules } from '@/app/use-research-modules';
 import { useSession } from '@/app/use-session';
+import { LocalTools } from './LocalTools';
+import { InstallationRing } from './InstallationRing';
 import { LocalPseudopotentials } from './LocalPseudopotentials';
 import { MlipSetup } from './MlipSetup';
 import { localRequest } from '@/lib/local-api';
 import { workflowAllowedInputs, workflowModules } from '@/lib/project-workflow';
 import { installableComponent, installedModule, isolationBlocksSetup, macePrerequisite, missingLibraries, moduleIds, moduleNodes, moduleReadiness, moduleTitles as titles, runtimeComponent, type ResearchModule } from '@/lib/research-modules';
-import { installingTool, runtimeProgressDisplay } from '@/lib/runtime-progress';
+import { installingTool, runtimeProgressDisplay, type RuntimeInstallProgress } from '@/lib/runtime-progress';
 import { WorkflowModuleIcon } from './WorkflowStartTab';
 import './research-modules.css';
 
@@ -35,7 +37,7 @@ function Mark({ id }: { id: ResearchModule }) {
 export function ResearchModules() {
   const { session } = useSession();
   const { t, intlLocale } = useLocale();
-  const { state, availableKinds, error, disabled, setEnabled } = useResearchModules(session?.mode === 'local', 5000);
+  const { state, availableKinds, error, disabled, setEnabled, acceptProgress } = useResearchModules(session?.mode === 'local', 5000);
   const router = useRouter();
   const params = useSearchParams();
   const filter = params.get('tab');
@@ -44,7 +46,8 @@ export function ResearchModules() {
   const [query, setQuery] = useState('');
   const [availableOnly, setAvailableOnly] = useState(false);
   const [showMace, setShowMace] = useState(false);
-  const [posting, setPosting] = useState(false);
+  const [posting, setPosting] = useState<ResearchModule | null>(null);
+  const [stopping, setStopping] = useState(false);
   const [problem, setProblem] = useState('');
   const search = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -132,17 +135,23 @@ export function ResearchModules() {
 
   const nodeName = (kind: keyof typeof workflowModules) => t(workflowModules[kind].en, workflowModules[kind].id);
   const matches = (id: ResearchModule) => {
+    if (activeTool === id) return true;
     if (tab === 'installed' && !installedModule(id, state)) return false;
     if (tab === 'browse' && availableOnly && !canInstall(id)) return false;
     const terms = [titles[id], descriptions[id], id, ...moduleNodes[id].map(nodeName)].join(' ').toLocaleLowerCase();
     return query.toLocaleLowerCase().trim().split(/\s+/).every(word => terms.includes(word));
   };
-  const canInstall = (id: ResearchModule) => !!installableComponent(id, state);
-  const progress = runtime?.progress;
+  const progress = posting ? { state: 'checking', component: runtimeComponent(posting) ?? undefined } : runtime?.progress;
   const installing = installingTool(progress);
   const failed = progress?.state === 'failed';
   const job = progress?.component;
-  const jobTitle = job === 'dft' || job === 'md' ? packages[job] : titles.ovito;
+  const jobTool = posting ?? progress?.tool ?? (job === 'dft' ? 'qe' : job === 'md' ? 'lammps' : job === 'analysis' ? 'ovito' : undefined);
+  const activeTool = installing ? jobTool : undefined;
+  // Keep the catalogue stable while the single native installer is reserved.
+  const catalogState = installing && state ? { ...state, runtime: { ...state.runtime, progress: undefined },
+    pseudopotentials: state.pseudopotentials && { ...state.pseudopotentials, progress: { ...state.pseudopotentials.progress, state: 'idle' } } } : state;
+  const canInstall = (id: ResearchModule) => !!installableComponent(id, catalogState);
+  const sharedDownload = (id: ResearchModule) => installing && job === runtimeComponent(id) && activeTool !== id;
   const { stage, downloadPercent } = runtimeProgressDisplay(progress ?? {});
   const library = progress?.library === 'precision' ? 'SSSP PBE Precision' : progress?.library === 'efficiency' ? 'SSSP PBE Efficiency' : '';
   const target = detail && runtimeComponent(detail);
@@ -165,6 +174,7 @@ export function ResearchModules() {
   }[mace];
   function progressText() {
     switch (stage) {
+      case 'cancelling': return t('Stopping…', 'Menghentikan…');
       case 'checking': return t('Checking files…', 'Memeriksa berkas…');
       case 'unpacking': case 'extracting': return t('Unpacking…', 'Mengekstrak…');
       case 'verifying': return t('Verifying…', 'Memverifikasi…');
@@ -203,20 +213,37 @@ export function ResearchModules() {
   }
 
   async function install(id: ResearchModule) {
-    if (!canInstall(id) || posting) return;
-    setPosting(true); setProblem('');
+    if (!installableComponent(id, state) || installing) return;
+    setPosting(id); setProblem('');
     try {
-      await localRequest('runtime/tools/install', 'POST', { tool: id });
+      const result = await localRequest<{ progress: RuntimeInstallProgress }>('runtime/tools/install', 'POST', { tool: id });
+      if (result.progress) acceptProgress(result.progress);
     } catch (reason) { setProblem((reason as Error).message); }
-    finally { refresh(); setPosting(false); }
+    finally { refresh(); setPosting(null); }
+  }
+
+  async function cancel() {
+    if (stopping || !progress?.installationId || stage !== 'downloading') return;
+    setStopping(true); setProblem('');
+    try {
+      const result = await localRequest<{ progress: RuntimeInstallProgress }>('runtime/tools/cancel', 'POST', { installationId: progress.installationId });
+      if (result.progress) acceptProgress(result.progress);
+    }
+    catch (reason) { setProblem((reason as Error).message); }
+    finally { refresh(); setStopping(false); }
   }
 
   const enabled = (id: ResearchModule) => moduleNodes[id].some(kind => availableKinds.has(kind));
   const action = (id: ResearchModule) => {
+    if (activeTool === id || detail && sharedDownload(id)) {
+      return <InstallationRing percent={downloadPercent === undefined ? undefined : Number(downloadPercent)}
+        stage={progressText()} stop={stage === 'downloading' && progress?.installationId && !stopping ? cancel : undefined} />;
+    }
+    if (sharedDownload(id)) return <span className="rm-status">{t('Included', 'Disertakan')}</span>;
     if (canInstall(id)) {
-      const label = failed && job === runtimeComponent(id) ? t('Retry', 'Coba lagi')
+      const label = failed && id === jobTool ? t('Retry', 'Coba lagi')
         : installedModule(id, state) ? t('Finish setup', 'Lengkapi') : t('Install', 'Pasang');
-      return <button type="button" className="v6-button rm-download" disabled={posting}
+      return <button type="button" className="v6-button rm-download" disabled={installing}
         aria-label={label + ' ' + titles[id]} onClick={() => void install(id)}><Download size={14}/>{label}</button>;
     }
     if (id === 'btp' && runtime?.transportAvailable && !installedModule('qe', state)) {
@@ -228,9 +255,18 @@ export function ResearchModules() {
   };
   const installDetails = (id: ResearchModule) => {
     const component = runtimeComponent(id);
-    if (!component || !canInstall(id)) return null;
+    if (id === activeTool || detail && sharedDownload(id)) {
+      return <small className="rm-size rm-transfer">
+        <span>{progressText()}</span>
+        {downloadPercent !== undefined && progress?.totalBytes && <span>{size(progress.downloadedBytes ?? 0)} / {size(progress.totalBytes)}</span>}
+        {library && <span>{library}</span>}
+      </small>;
+    }
+    if (jobTool === id && failed) return <small className="rm-size" role="alert">{progress?.error || t('Installation failed', 'Pemasangan gagal')}</small>;
+    if (!component || !canInstall(id) || sharedDownload(id)) return null;
     const download = downloadSize(id);
     return <small className="rm-size">
+      {jobTool === id && stage === 'cancelled' && <span role="status">{t('Stopped', 'Dihentikan')}</span>}
       {download && <span>{download}</span>}
       {id === 'qe' ? <a href="https://archive.materialscloud.org/records/rcyfm-68h65" target="_blank" rel="noreferrer">
         SSSP PBE Precision + Efficiency · {t('Licenses', 'Lisensi')} ↗
@@ -242,16 +278,6 @@ export function ResearchModules() {
   const title = t('Tools', 'Alat');
   const installLabel = t('Available to install', 'Tersedia untuk dipasang');
   const visible = moduleIds.filter(matches);
-
-  const installationStatus = (installing || failed) &&
-    <div className="rm-install" role={failed ? 'alert' : 'status'}>
-      <strong>{jobTitle}{library && ' · ' + library}</strong>
-      {failed ? <span>{progress?.error || t('Installation failed', 'Pemasangan gagal')}</span> : <>
-        <span>{progressText()}</span>
-        {downloadPercent !== undefined && progress?.totalBytes && <small>{size(progress.downloadedBytes ?? 0)} / {size(progress.totalBytes)}</small>}
-        <progress aria-label={t('Tool installation', 'Pemasangan alat')} max={100} value={downloadPercent === undefined ? undefined : Number(downloadPercent)}/>
-      </>}
-    </div>;
 
   return <section className="research-modules" aria-label={title}>
     <div className="rm-page" key={detail ?? tab}>
@@ -272,7 +298,6 @@ export function ResearchModules() {
       {error && <p role="alert">{error} <button className="v6-button" onClick={refresh}>{t('Retry', 'Coba lagi')}</button></p>}
       {runtime?.error && <p role="alert">{runtime.error}</p>}
       {problem && <p role="alert">{problem}</p>}
-      {!detail && installationStatus}
       {detail ? <>
         <div className="rm-row"><SidebarExpand /><button className="v6-button" onClick={back}><ArrowLeft size={14}/>{title}</button></div>
         <div className="rm-row rm-detail">
@@ -282,7 +307,6 @@ export function ResearchModules() {
         {installDetails(detail)}
         {target && !installedModule(detail, state) && requirement?.maxInstalledBytes !== undefined &&
           <p>{runtime?.platform} · {t('Solver disk budget', 'Batas ruang disk solver')} {size(requirement.maxInstalledBytes)}</p>}
-        {(target === job || (detail === 'ovito' && job === 'analysis')) && installationStatus}
         {reason && <p role="status">{reason}</p>}
         {isolationBlocksSetup(detail, state) && <p role="status">{isolationMessage}</p>}
         {runtime && target && !runtime.downloadAvailable && !runtime.error && !reason && !installedModule(detail, state) &&
@@ -295,7 +319,7 @@ export function ResearchModules() {
           {hasDft ? <details id="mlip" onToggle={event => setShowMace(event.currentTarget.open)}>
             <summary><ChevronRight size={14}/>{t('Machine learning potential', 'Potensial machine learning')}<small>MACE</small></summary>
             {isolation?.available === false && <p role="status">{isolationMessage}</p>}
-            {showMace && <MlipSetup disabled={posting || installing || isolation?.available === false}/>}
+            {showMace && <MlipSetup disabled={installing || isolation?.available === false}/>}
           </details> : <p id="mlip" tabIndex={-1} className="rm-dependency">{maceMessage}</p>}
         </div>}
         {detail === 'lammps' && runtime && <section id="isolation" tabIndex={-1} className="rm-isolation">
@@ -331,7 +355,7 @@ export function ResearchModules() {
           const keys = section.keys.filter(id => visible.includes(id));
           return keys.length > 0 && <section key={section.title} className="rm-section">
             <h2>{section.title}</h2><div className="rm-grid">{keys.map(id => {
-              const showStatus = disabled.has(id) || !installing && (!canInstall(id) && !enabled(id) && id !== 'phynite');
+              const showStatus = disabled.has(id) || activeTool !== id && !sharedDownload(id) && (!canInstall(id) && !enabled(id) && id !== 'phynite');
               return <div key={id} className="rm-entry">
                 <div className="rm-row">
                   <button id={'rm-' + id} className="rm-tile" onClick={() => open(id)}><Mark id={id}/>
@@ -344,8 +368,8 @@ export function ResearchModules() {
             })}</div>
           </section>;
         })}
-        {!visible.length && !installing && <p role="status">{t('No matching tools.', 'Tidak ada alat yang cocok.')}</p>}
-        <footer className="rm-sdk"><a href="/tools-sdk" target="_blank" rel="noreferrer">Tools SDK ↗</a></footer>
+        {!visible.length && !installing && <p role="status">{t('No matching Phynite Lab tools.', 'Tidak ada alat Phynite Lab yang cocok.')}</p>}
+        {!(tab === 'browse' && availableOnly) && <LocalTools query={query} />}
       </>}
     </div>
   </section>;

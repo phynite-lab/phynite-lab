@@ -41,7 +41,7 @@ text fields to toggle the sidebar. Settings uses the same controls.
 - **Projects** opens a project on Canvas. Sort by a column heading, including
   **Updated**. On a phone, **Filter and sort** also contains project creation,
   search and Trash. Each row shows the method and latest run when available.
-  Use **New category** to organize projects. You can rename or delete a
+  Start with **New project**. Use **Project options → New category** to organize existing projects. You can rename or delete a
   category without deleting any projects. Click the color beside a project
   to choose a suggestion, use the color picker or enter a six-digit HEX
   color. Categories and colors are personal browser preferences. Clearing
@@ -62,7 +62,7 @@ text fields to toggle the sidebar. Settings uses the same controls.
 
 ## Choose tools
 
-Open **Tools → Browse**. Phynite Lab publishes all entries. Open a tool to inspect its Canvas
+Open **Tools → Browse**. Phynite Lab publishes the built-in catalog. Open a tool to inspect its Canvas
 nodes, inputs, outputs and dependencies. **Installed** lists available tools.
 Each tool shows installation progress and solver status.
 
@@ -75,11 +75,17 @@ Each tool shows installation progress and solver status.
 | OVITO | MD analysis and frame extraction. Shares the LAMMPS runtime download. |
 
 Choose **Install** to download the compatible build and its dependencies.
-The percentage measures download bytes. Unpacking and verification have
-separate status messages. **Finish setup** adds missing SSSP libraries to
+The ring tracks the byte count across packages and any missing libraries.
+Press its square to stop a download. In-flight transfers stop at the next
+read or timeout. Verified packages can be reused on retry. Unpacking,
+verification and activation cannot be interrupted with this control. **Finish setup** adds missing SSSP libraries to
 an existing QE installation. Wait for **Ready**. **Disable tool** hides its entries in **Add node** without uninstalling the runtime.
 Missing or unready runtimes also hide affected entries. Saved workflows keep
 their nodes. Run review checks the actual destination and required capabilities.
+
+Under **Local tools**, use the [Tools SDK](tools-sdk.md) or import a JSON
+manifest. These browser-local tools can measure a periodic structure and
+chain compatible conversions. They cannot run a solver or edit a workflow.
 
 ## Edit a workflow
 
@@ -98,25 +104,60 @@ it on this board. Research monitoring does not publish the board.
 
 ## Studies and Scientific Compare
 
-Open **Studies** in a project with QE or MD. For a QE parameter study,
-connect a crystal to SCF and record your question, axis and values. Review
-the generated cases before running them. MD comparisons use existing runs.
+Open **Studies** in a project with QE or MD. In **QE study**, connect a
+crystal to SCF and record your question, axis and values. In **MD study**,
+connect a crystal or saved extracted frame to a guided MD simulation. Choose
+a potential that maps every element. Connected OVITO analyses repeat for each
+trajectory. Manual LAMMPS input and directive blocks cannot be varied here.
+
+- **Replica velocity seed** changes exactly one enabled Velocity initialization
+  stage before dynamics. Enter distinct integers from 1 to 2147483646. A shared
+  Langevin stream would correlate the replicas, so this study excludes it.
+- **NVT / NPT target temperature** changes both endpoints of one constant
+  thermostat target in K. Existing velocity seeds, pressure and damping stay
+  fixed. A ramp or multiple enabled NVT/NPT stages make the target ambiguous.
+
+Review the 2–32 cases, units and settings in the preview. **Create study**
+adds editable Canvas nodes and a shared reference snapshot. The study records
+the source and template SHA-256 hashes and the MD stage, original setting and
+requested value. **Review study run** opens the normal preflight before you
+confirm execution. Use **Compare cases** to show jobs from the saved study.
 
 In **Scientific Compare**, select 2–32 jobs, a baseline and a positive
-tolerance in the displayed units. The comparison checks executed artifacts
-and model identities. For SCF, it converts verified total energy to eV per
-executed atom. Only a common study's declared cutoff or k-grid change can be
-excluded from the input check. For MD, choose a time window in ps after
-equilibration. The app averages the recorded samples in that window. Check the
-sampling interval and stationarity yourself. At least three compatible runs
-with distinct generated seeds are required for a replica estimate.
+tolerance in the displayed units. For SCF, the app converts verified energy
+to eV per executed atom. Only a common study's declared cutoff or k-grid
+change can be excluded from the input check. For MD, select an equilibrated
+window in ps. Each run contributes the arithmetic mean of its recorded
+samples, including both endpoints. Identical repeated rows count once.
+Conflicting states at one time in the window prevent a measurement. Choose
+a start time after minimization. Deltas require matching sample times, model,
+source, solver version and compatible executed inputs. Temperature studies
+allow only the declared thermostat change. For a replica mean and standard
+error, select at least three completed runs with distinct generated seeds
+and otherwise matching settings. Reused results add no independent evidence.
+Check equilibration, stationarity and independence separately.
 
 Inspect diagnostic messages before interpreting any differences. Export CSV
 for analysis or [authorize a JSON snapshot](local-evidence.md) for an
-external client. In **Replay preflight**, open a transferred study ZIP to
-check its contents and model requirements locally. To compare an independent
-QE total-energy rerun, choose its ZIP and enter your tolerance. The check
-does not submit jobs, establish authorship or establish physical validity.
+external client. A separate live grant allows reading run history and
+diagnostic categories without sharing measurements.
+
+In **Replay preflight**, open the original study ZIP and a separate rerun
+ZIP. If either archive omits a licensed model, select all its missing files
+from disk for local SHA-256 checks. The browser never installs the files.
+QE total energy requires identical SCF inputs, models and pw.x build.
+For MD choose temperature, pressure or potential energy and a common time
+interval in ps. The arithmetic means require matching sample times, exact
+LAMMPS input and structure bytes, source and model identities, and recorded
+LAMMPS and OVITO versions. Unlike replica comparison, a different seed
+prevents verification. Version strings alone cannot identify an MD build.
+
+Enter a positive tolerance in the displayed unit. **Compare rerun** reports
+the signed difference and whether its magnitude is within tolerance.
+**Save report** exports the study manifest hashes, run IDs, comparison
+settings and measurements. Keep the original archives. A report verifies
+internal agreement only. It cannot establish authorship or physical validity
+and the check never submits a job.
 
 ## Live canvas
 
@@ -149,12 +190,18 @@ confirm **Settings → Account → Live monitoring** for the same team and proje
 New workflow completions, failures and cancellations can then appear under
 **Research context → Research Memory** and on the shared canvas. Each summary
 includes a calculation type, end time, final state and, for failures, a
-diagnostic category. Existing run history is never imported.
+diagnostic category. Existing run history is never imported. The recorded
+completion time must fall after confirmation of the current permission.
+Ambiguous timestamps, including a second-resolution completion in the same
+second as confirmation, are excluded. Older permissions without a start time
+receive a fresh cutoff. Pending records from the old permission stay local.
 
 **Compare** works locally. To send verified numerical measurements, expand
 **Share measurements** and select the named team. Review values, units and
 tolerance before sharing. Only new jobs completed during uninterrupted
-monitoring qualify. Local queueing does not confirm server delivery.
+monitoring qualify. **Research Memory** reports queued, delivered and rejected
+counts for the current monitoring permission. Use **Refresh** for an immediate
+check. Older requests without confirmation retain an unknown delivery status.
 Stopping monitoring invalidates pending records. Already delivered records
 remain available to current and future team members. Each project accepts
 up to 128 summaries, including measurements. At capacity the service rejects
@@ -171,3 +218,11 @@ agents at once. Personal skills stay in the local library until enabled.
 Phynite Lab leaves edited files untouched. There is no embedded chat.
 Installing a guide grants no project access and does not configure MCP or
 start sharing.
+
+## Verify the workspace preview
+
+With a local development server running and Playwright Chromium installed,
+run `node scripts/smoke-workspace-tools.mjs 3001` using your UI port. The
+test intercepts browser API calls with fixtures. It checks both themes,
+empty workspaces, tooltips, download cancellation, reloads and retries
+without installing software.

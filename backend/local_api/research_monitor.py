@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from contextlib import closing
-from datetime import datetime
+from datetime import datetime, timezone
 import hashlib
 import json
 import os
@@ -17,6 +17,7 @@ from .cloud_client import CloudClient, CloudError
 from .domain.api import normalize_execution_affinity
 from .domain.phynite_core import ApiError, owner_partition, utc_now
 from .sqlite_store import unpack
+from .team_memory import valid_memory_grant
 
 
 KINDS = {"CALCULATION": "DFT", "MD_SIMULATION": "MD simulation", "MD_ANALYSIS": "MD analysis"}
@@ -256,17 +257,21 @@ class ResearchMonitor:
         shares = self.saved["shares"]
         if any(share.get("promptGrants") and share.get("device") != device for share in shares.values()):
             self.pause()
-        elif any("memoryGrants" not in share for share in shares.values()):
+        elif any(not isinstance(share.get("memoryGrants"), dict)
+                 or any(not valid_memory_grant(grant) for grant in share["memoryGrants"].values())
+                 for share in shares.values()):
             # Existing monitored projects can emit future events. Never import
             # history or authorize any pre-consent rows already in the outbox.
             self.save(shares=shares)
 
-    def memory_grant(self, workspace: str, membership: str, project: str) -> str | None:
+    def memory_grant(self, workspace: str, membership: str, project: str) -> dict | None:
         share = self.saved["shares"].get(workspace, {})
         if (share.get("device") != self.device or share.get("membership") != membership
                 or share.get("paused") or share.get("revoked") or project not in share.get("projects", [])):
             return None
-        return share.get("memoryGrants", {}).get(project)
+        grants = share.get("memoryGrants")
+        grant = grants.get(project) if isinstance(grants, dict) else None
+        return grant if valid_memory_grant(grant) else None
 
     def index_prompt(self, conversation: dict, message: dict, source: dict) -> None:
         """Keep an unexported reference, never an extra copy of the prompt.
@@ -307,7 +312,10 @@ class ResearchMonitor:
                     grants = {}
                     if share.get("device") == self.device and not share.get("paused") and not share.get("revoked"):
                         for project in share["projects"]:
-                            grants[project] = self.memory_grant(key, share["membership"], project) or secrets.token_hex(16)
+                            grants[project] = self.memory_grant(key, share["membership"], project) or {
+                                "id": secrets.token_hex(16),
+                                "since": datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z"),
+                            }
                     shares[key] = {**share, "memoryGrants": grants}
                 updated["shares"] = shares
                 for key, share in self.saved["shares"].items():

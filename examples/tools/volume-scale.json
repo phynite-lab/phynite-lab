@@ -1,0 +1,15 @@
+{
+  "schema": "phynite-tool-v1",
+  "id": "example-lab.volume-scale",
+  "publisher": "example-lab",
+  "name": "Cell volume in nm³",
+  "version": "1.0.0",
+  "target": "local",
+  "capability": "convert-units",
+  "inputs": [
+    { "id": "volume", "type": "scalar", "unit": "Å³" }
+  ],
+  "outputs": [
+    { "id": "result", "type": "scalar", "unit": "nm³" }
+  ]
+}

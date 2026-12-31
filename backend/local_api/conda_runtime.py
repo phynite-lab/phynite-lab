@@ -20,7 +20,6 @@ import shutil
 import struct
 import subprocess
 import tarfile
-import threading
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -267,6 +266,8 @@ def _verified_download(manager, record: dict, path: Path, advance=None) -> None:
     if advance is None:
         def advance(_delta: int) -> None:
             pass
+    if advance:
+        advance(0)  # Observe cancellation before checking an existing cache entry.
     expected, digest = record["sizeBytes"], record["sha256"]
     if path.is_file() and not path.is_symlink() and path.stat().st_size == expected:
         sha = hashlib.sha256()
@@ -281,6 +282,7 @@ def _verified_download(manager, record: dict, path: Path, advance=None) -> None:
         sha = hashlib.sha256()
         count = 0
         try:
+            advance(0)  # Also check before opening or retrying a connection.
             pending.unlink(missing_ok=True)
             with contextlib.closing(manager.downloader(record["url"])) as source, pending.open("xb") as output:
                 while block := source.read(1024 * 1024):
@@ -494,11 +496,6 @@ def install_locked_runtime(manager, component: str, target: str, entry: dict) ->
     cache = release / ".downloads"
     cache.mkdir(exist_ok=True)
     manager._start_download(total, packages=len(packages) + len(wheels))
-    counter = threading.Lock()
-
-    def advance(delta: int) -> None:
-        with counter:
-            manager._progress["downloadedBytes"] += delta
 
     try:
         filenames = [unquote(urlsplit(record["url"]).path.rsplit("/", 1)[1]) for record in records]
@@ -508,9 +505,10 @@ def install_locked_runtime(manager, component: str, target: str, entry: dict) ->
         if len(destinations) != len(set(destinations)):
             raise RuntimeInstallError("The lock contains ambiguous package filenames.")
         with ThreadPoolExecutor(max_workers=6) as downloads:
-            futures = [downloads.submit(_verified_download, manager, record, path, advance) for record, path in zip(records, destinations)]
+            futures = [downloads.submit(_verified_download, manager, record, path, manager._advance_download) for record, path in zip(records, destinations)]
             for future in futures:
                 future.result()
+        manager._advance_download(state="verifying")
         for record, path in zip(wheels, destinations[1 + len(packages):]):
             _validate_wheel_archive(record, path, maximum)
         binary = _extract_tool(destinations[0], release)

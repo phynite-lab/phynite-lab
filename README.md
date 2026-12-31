@@ -114,8 +114,8 @@ package runs without Docker, a global Python installation or a source checkout.
 ### Before your first calculation
 
 1. In **Tools**, select **Install** on **Quantum ESPRESSO** for DFT,
-   **LAMMPS** for molecular dynamics or **OVITO** for analysis. Follow the
-   download progress and wait for verification. Phynite Lab selects a build
+   **LAMMPS** for molecular dynamics or **OVITO** for analysis. The progress
+   ring shows the download. Press its square to stop before verification. Phynite Lab selects a build
    for your computer. LAMMPS and OVITO share their download.
 2. Quantum ESPRESSO includes SSSP PBE Precision and Efficiency. Choose the
    library for your calculation or provide exact UPF files. For manual MD,
@@ -224,9 +224,10 @@ and set custom colors in **Projects**. Preferences stay in this browser.
 **Settings → Compute → Remote hosts** can import [SSH aliases](docs/hpc-clusters.md).
 Only an explicit connection test contacts the remote host.
 
-The source preview adds **Studies → Scientific Compare**, a local replay
-preflight, [read-only CLI, Python and MCP access to exported comparisons](docs/local-evidence.md)
-and a [Tools SDK for declarative conversion nodes](docs/tools-sdk.md).
+The source preview adds **Studies → Scientific Compare** for QE and MD,
+local verification of transferred study archives, [read-only CLI, Python and MCP
+access to live run history and exported comparisons](docs/local-evidence.md)
+and a [Tools SDK for structure measurements and unit conversions](docs/tools-sdk.md).
 The workspace **Labbook** is a local board. The **Labbook** tab inside a
 project opens its versioned Notes editor. The [workspace guide](docs/workspace-experience.md)
 covers these controls and how to try them from this checkout. Check your

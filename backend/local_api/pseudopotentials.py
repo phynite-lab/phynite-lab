@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import threading
+from concurrent.futures import CancelledError
 from pathlib import Path
 from typing import Any, Callable
 
@@ -79,6 +80,9 @@ class PseudopotentialManager:
             if not self.status()['libraries'][library]['installed']:
                 raise RuntimeError(f'SSSP PBE {library.title()} did not pass verification.')
             self._set_progress(library, {'state': 'complete'})
+        except CancelledError:
+            self._set_progress(library, {'state': 'cancelled'})
+            raise
         except Exception as exc:
             self._set_progress(library, {'state': 'failed', 'error': str(exc)[:1500]})
             raise

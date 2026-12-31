@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { browserEnvironment, coalescedBrowserRead, startBrowserPoll } from '@/lib/browser-poll';
 import { localRequest } from '@/lib/local-api';
-import { installingTool } from '@/lib/runtime-progress';
+import { installingTool, type RuntimeInstallProgress } from '@/lib/runtime-progress';
 import type { ComputeSelection } from '@/lib/compute-selection';
 import { availableNodeKinds, disabledModules, verifiedQeSelection, type ClusterInventory, type ModuleRuntimeState, type ResearchModule } from '@/lib/research-modules';
 
@@ -24,9 +24,17 @@ function preference(key?: string) {
 export function useResearchModules(local: boolean, interval = 30_000, selection?: ComputeSelection) {
   const [snapshot, setSnapshot] = useState<ModuleRuntimeState | null>(null);
   const [error, setError] = useState('');
+  const progressRevision = useRef(0);
+  function acceptProgress(progress: RuntimeInstallProgress) {
+    // A delayed poll must not re-enable Install or Stop after an accepted click.
+    progressRevision.current++;
+    setSnapshot(current => current && { ...current, runtime: { ...current.runtime, progress } });
+    setError('');
+  }
   const [inventory, setInventory] = useState<ClusterInventory | null>(null);
   const watchClusters = local && !!selection;
-  const pollInterval = installingTool(snapshot?.runtime.progress) ? 1000 : interval;
+  const observingInstall = installingTool(snapshot?.runtime.progress);
+  const pollInterval = observingInstall ? (interval <= 5000 ? 400 : 1500) : interval;
   useEffect(() => {
     if (!watchClusters) return;
     let active = true;
@@ -44,16 +52,27 @@ export function useResearchModules(local: boolean, interval = 30_000, selection?
     if (!local) return;
     let active = true;
     const stop = startBrowserPoll(async () => {
+      const revision = progressRevision.current;
       try {
+        if (observingInstall) {
+          // Progress reads skip inventory scans, environment checks and software probes.
+          const progress = await coalescedBrowserRead('tool-progress', () => localRequest<RuntimeInstallProgress>('runtime/tools/progress'));
+          if (!active || revision !== progressRevision.current) return;
+          if (installingTool(progress)) {
+            setSnapshot(current => current && { ...current, runtime: { ...current.runtime, progress } });
+            setError('');
+            return;
+          }
+        }
         const next = await coalescedBrowserRead('local-runtime', () => localRequest<ModuleRuntimeState>('runtime'));
-        if (active) { setSnapshot(next); setError(''); }
+        if (active && revision === progressRevision.current) { setSnapshot(next); setError(''); }
       } catch (reason) {
-        if (active) { setSnapshot(null); setError((reason as Error).message); }
+        if (active && revision === progressRevision.current) { setSnapshot(null); setError((reason as Error).message); }
         throw reason;
       }
     }, pollInterval, { ...browserEnvironment, active: () => !document.hidden });
     return () => { active = false; stop(); };
-  }, [local, pollInterval]);
+  }, [local, pollInterval, observingInstall]);
 
   const state = local ? snapshot : null;
   const scope = state?.identity?.workspaceId;
@@ -75,5 +94,5 @@ export function useResearchModules(local: boolean, interval = 30_000, selection?
       return true;
     } catch { return false; }
   }
-  return { state, availableKinds, remoteQe, disabled, setEnabled, error };
+  return { state, availableKinds, remoteQe, disabled, setEnabled, error, acceptProgress };
 }

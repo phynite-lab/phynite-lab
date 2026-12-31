@@ -9,14 +9,14 @@ if (!file || process.argv.length !== 3) {
   try {
     const info = await stat(file);
     if (!info.isFile() || info.size > toolManifestLimit) throw Error();
-    const source = new TextDecoder('utf-8', { fatal: true }).decode(await readFile(file));
+    const source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await readFile(file));
     const result = validateToolManifest(source);
     if (!result.ok) {
       console.error(`Invalid manifest (${result.issue}). See docs/tools-sdk.md.`);
       process.exitCode = 1;
     } else {
-      const { id, version, inputs, outputs } = result.manifest;
-      console.log(`Valid local preview · ${id}@${version} · ${inputs[0].unit} → ${outputs[0].unit}`);
+      const { id, version, target, capability, inputs, outputs } = result.manifest;
+      console.log(`Valid ${target} · ${capability} · ${id}@${version} · ${inputs[0].unit} → ${outputs[0].unit}`);
     }
   } catch {
     console.error('Expected a readable UTF-8 manifest file of at most 16 KiB.');

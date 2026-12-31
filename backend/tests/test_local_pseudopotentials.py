@@ -191,6 +191,72 @@ class LocalPseudopotentialTests(unittest.TestCase):
         app.runtime.downloader.assert_called_once()
         self.assertEqual(self.opened.call_count, 4)
 
+    def test_stop_download_requires_current_job_and_leaves_no_active_partial_solver(self):
+        app = self.tool_app()
+        path = '/__local/runtime/tools/cancel'
+        progress = '/__local/runtime/tools/progress'
+        for method, route in [('POST', path), ('GET', progress)]:
+            with self.assertRaises(ApiError) as denied:
+                app.dispatch(method, route, b'{}', {}, {})
+            self.assertEqual(denied.exception.status, 401)
+        def cancel(job):
+            return app.dispatch('POST', path, json.dumps({'installationId': job}).encode(), self.headers, {})
+        with self.assertRaises(ApiError) as invalid:
+            cancel(None)
+        self.assertEqual(invalid.exception.status, 400)
+        previous = '0' * 32
+        for attempt in range(2):
+            started, proceed = threading.Event(), threading.Event()
+            def fetch(_url):
+                started.set()
+                proceed.wait(5)
+                return io.BytesIO(self.solver)
+            app.runtime.downloader.side_effect = fetch
+            self.start_tool(app, 'lammps')
+            try:
+                self.assertTrue(started.wait(4))
+                with patch.object(app.runtime, 'status', side_effect=AssertionError('expensive probe')):
+                    current = json.loads(app.dispatch('GET', progress, b'', self.headers, {})['body'])
+                self.assertEqual(current['state'], 'downloading')
+                with self.assertRaises(ApiError) as stale:
+                    cancel(previous)
+                self.assertEqual(stale.exception.status, 409)
+                previous = current['installationId']
+                if not attempt:
+                    self.assertEqual(cancel(previous)['statusCode'], 202)
+                    self.assertEqual(app.runtime.progress()['state'], 'cancelling')
+            finally:
+                proceed.set()
+            self.wait_tool(app, 'complete' if attempt else 'cancelled')
+            self.assertEqual('md' in app.runtime.status()['installed'], bool(attempt))
+        with self.assertRaises(ApiError) as late:
+            cancel(previous)
+        self.assertEqual(late.exception.status, 409)
+
+    def test_stop_during_sssp_keeps_verified_solver_and_first_library(self):
+        app = self.tool_app()
+        started, proceed = threading.Event(), threading.Event()
+        def fetch(request):
+            if 'efficiency.tar.gz' in request.full_url:
+                started.set()
+                proceed.wait(5)
+            return io.BytesIO(self.license if request.full_url.endswith('/LICENSE.txt/content') else self.archive)
+        self.opened.side_effect = fetch
+        self.start_tool(app)
+        try:
+            self.assertTrue(started.wait(4))
+            self.assertTrue(app.runtime.cancel_download(app.runtime.progress()['installationId']))
+        finally:
+            proceed.set()
+        self.wait_tool(app, 'cancelled')
+        status = app.pseudopotentials.status()
+        self.assertEqual(status['progress']['state'], 'cancelled')
+        self.assertTrue(status['libraries']['precision']['installed'])
+        self.assertFalse(status['libraries']['efficiency']['installed'])
+        self.start_tool(app)
+        self.assertEqual(self.wait_tool(app)['totalBytes'], len(self.archive))
+        app.runtime.downloader.assert_called_once()
+
     def test_retry_after_second_library_checksum_failure_skips_verified_dependencies(self):
         app = self.tool_app()
         with patch.dict(installer.ARCHIVE_SHA256, {'efficiency': '0' * 64}):

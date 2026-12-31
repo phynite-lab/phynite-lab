@@ -62,6 +62,8 @@ class DesktopApplication:
         from backend.local_api.pseudopotentials import PseudopotentialManager
         self.pseudopotentials = PseudopotentialManager(self.data_dir)
         self.token = secrets.token_urlsafe(48)
+        from backend.local_api.evidence import EvidenceAccess
+        self.evidence = EvidenceAccess(self.services, self.connections, self.token)
         self.closed = threading.Event()
         from backend.local_api.mlip_runtime import MlipRuntime
         from backend.local_api.domain.ai_mlip import MlipJobs
@@ -427,6 +429,10 @@ class DesktopApplication:
         return hmac.compare_digest(headers.get("Authorization", ""), "Bearer " + self.token)
 
     def dispatch(self, method: str, path: str, raw: bytes, headers, query: dict) -> dict:
+        if path.startswith('/__local/evidence/'):
+            if self.closed.is_set():
+                raise ApiError(403, 'Local workspace is closing.', 'EVIDENCE_DENIED')
+            return response(200, self.evidence.request(method, path, raw, headers, query))
         if path == "/__local/health" and method == "GET":
             return response(200, {"ready": True, "environment": "local", "mode": "local"})
         import re
@@ -567,6 +573,15 @@ class DesktopApplication:
             if not self.pseudopotentials.begin(library):
                 raise ApiError(409, 'A pseudopotential installation is already running.', 'PSEUDOPOTENTIAL_INSTALL_BUSY')
             return response(202, {'accepted': True, 'library': library})
+        if path == "/__local/runtime/tools/progress" and method == "GET":
+            return response(200, self.runtime.progress() if self.runtime else {"state": "idle"})
+        if path == "/__local/runtime/tools/cancel" and method == "POST":
+            job = payload.get("installationId") if isinstance(payload, dict) else None
+            if not isinstance(job, str) or not re.fullmatch(r"[a-f0-9]{32}", job) or set(payload) != {"installationId"} or query:
+                raise ApiError(400, "Choose the current download.", "INVALID_INSTALLATION")
+            if not self.runtime or not self.runtime.cancel_download(job):
+                raise ApiError(409, "This download is no longer active.", "DOWNLOAD_NOT_ACTIVE")
+            return response(202, {"accepted": True, "progress": self.runtime.progress()})
         if path == "/__local/runtime/tools/install" and method == "POST":
             if not self.runtime:
                 raise ApiError(503, "Local tool installation is unavailable in this build.", "RUNTIME_UNAVAILABLE")
@@ -578,7 +593,7 @@ class DesktopApplication:
             online = int(worker.get("lastSeenAtEpoch") or 0) > time.time() - 90
             if not self.runtime.begin_tool(tool, self.pseudopotentials, worker.get("capabilities", []) if online else []):
                 raise ApiError(409, "Another installation is in progress.", "TOOL_INSTALL_BUSY")
-            return response(202, {"accepted": True, "tool": tool})
+            return response(202, {"accepted": True, "tool": tool, "progress": self.runtime.progress()})
         if path == "/__local/runtime/install" and method == "POST":
             if not self.runtime:
                 raise ApiError(503, "The runtime installer is not included in this build.", "RUNTIME_UNAVAILABLE")
@@ -840,7 +855,12 @@ def handler_for(application: DesktopApplication):
                     return
                 if parsed.path == "/__local/artifacts":
                     self.artifact(query); return
-                raw = self.body(10 * 1024 ** 2) if self.command not in {"GET", "HEAD"} else b""
+                maximum = 10 * 1024 ** 2
+                if parsed.path.startswith('/__local/evidence/'):
+                    if parsed.query:
+                        raise ApiError(400, 'Evidence requests take no query parameters.', 'INVALID_REQUEST')
+                    maximum = 1024
+                raw = self.body(maximum) if self.command not in {"GET", "HEAD"} else b""
                 result = application.dispatch(self.command, parsed.path, raw, self.headers, {key: values[-1] for key, values in query.items()})
                 self.send_result(result)
             except ApiError as error:

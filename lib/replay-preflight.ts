@@ -1,14 +1,14 @@
 import { sha256 } from '@noble/hashes/sha2.js';
-import { energyMeasurement } from './scientific-compare.ts';
+import { energyMeasurement, mdMeasurement, units, type Metric } from './scientific-compare.ts';
 import { qeResultAccepted } from './qe-convergence.ts';
-import { validateStudyEvidence } from './study-evidence.ts';
+import { readMdThermoEvidence, validateStudyEvidence } from './study-evidence.ts';
 
 const maxBytes = 200_000_000;
 const manifestPath = 'study-manifest.json';
 const runtimePath = 'runtime/result-manifest.json';
 const evidencePath = 'study-evidence.json';
 const scfPath = 'executed/inputs/scf.in';
-const retained = new Set([manifestPath, runtimePath, evidencePath, scfPath, 'potential-provenance.json']);
+const retained = new Set([manifestPath, runtimePath, evidencePath, scfPath, 'potential-provenance.json', 'in.lammps', 'thermo.json']);
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const zipError = 'Use an original Phynite study ZIP with regular files and intact local and central records.';
 const sizeError = 'Study ZIP exceeds the file count, metadata or 200 MB expanded size limit.';
@@ -54,7 +54,7 @@ async function inspectArchive(archive: Blob) {
       && !paths.has(path.toLowerCase()), 'Unsafe or duplicate study file path.');
     paths.add(path.toLowerCase());
     total += size;
-    check(total <= maxBytes + 4_000_000 && (!retained.has(path) || size <= 8_000_000), sizeError);
+    check(total <= maxBytes + 4_000_000 && (!retained.has(path) || size <= (path === 'thermo.json' ? 20_000_000 : 8_000_000)), sizeError);
     const start = next + 30 + nameLength;
     check(start + compressed <= offset && (method !== 0 || compressed === size));
     const local = new DataView(await archive.slice(next, start).arrayBuffer());
@@ -79,7 +79,7 @@ async function inspectArchive(archive: Blob) {
       }
     } finally { await reader.cancel().catch(() => {}); }
     check(written === size && ((crc ^ 0xffffffff) >>> 0) === u32(16), 'Study file length or ZIP checksum mismatch.');
-    entries.set(path, { size, digest: Array.from(digest.digest(), b => b.toString(16).padStart(2, '0')).join(''),
+    entries.set(path, { size, digest: hex(digest.digest()),
       content: content && utf8.decode(content) });
     pos += 46 + nameLength;
     next = start + compressed;
@@ -97,18 +97,39 @@ function parseJson(entry?: Entry): Record<string, unknown> {
   } catch { throw new Error(manifestError); }
 }
 
+type MdWindow = { metric: Exclude<Metric, 'energy'>; fromPs: number; toPs: number };
+type Observation = { value: number; inputSha256: string; invariantSha256: string; count?: number };
+
+function hex(bytes: Uint8Array) {
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function fileDigest(file: Blob) {
+  const digest = sha256.create();
+  const reader = file.stream().getReader();
+  try {
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) return hex(digest.digest());
+      digest.update(chunk.value);
+    }
+  } finally { reader.releaseLock(); }
+}
+
 export type ReplayReport = {
   runId: string; domain: 'md' | 'dft'; files: number; version?: string; issues: string[];
-  dependencies: Array<{ name: string; sha256: string; included: boolean }>;
-  energy?: { value: number; inputSha256: string; invariantSha256: string };
+  manifestSha256: string;
+  dependencies: Array<{ name: string; sha256: string; included: boolean; matched?: boolean }>;
+  energy?: Observation;
+  md?: { firstPs: number; lastPs: number; measure: (window: MdWindow) => Observation };
 };
 
-export async function preflightReplay(archive: Blob): Promise<ReplayReport> {
+export async function preflightReplay(archive: Blob, modelsOnDevice: readonly Blob[] = []): Promise<ReplayReport> {
   const files = await inspectArchive(archive);
   const manifest = parseJson(files.get(manifestPath));
   check(manifest.schemaVersion === 1 && text(manifest.name) && text(manifest.runId)
     && (manifest.domain === 'md' || manifest.domain === 'dft') && Array.isArray(manifest.files), manifestError);
-  const report: ReplayReport = { runId: manifest.runId, domain: manifest.domain, files: files.size - 1, issues: [], dependencies: [] };
+  const report: ReplayReport = { manifestSha256: files.get(manifestPath)!.digest, runId: manifest.runId, domain: manifest.domain, files: files.size - 1, issues: [], dependencies: [] };
   const { issues, dependencies } = report;
   const md = report.domain === 'md';
   const declared = new Set<string>();
@@ -134,7 +155,16 @@ export async function preflightReplay(archive: Blob): Promise<ReplayReport> {
     dependencies.push({ name: model.name, sha256: model.sha256, included: model.included });
   }
   if (!dependencies.length) issues.push('Missing model dependency inventory.');
-  if (dependencies.some(dep => !dep.included)) issues.push('Acquire the missing models under their original licenses and verify their SHA-256 hashes.');
+  // A filename alone cannot attest to a model. No files are installed or uploaded.
+  check(modelsOnDevice.length <= 512 && modelsOnDevice.reduce((sum, file) => sum + file.size, 0) <= maxBytes,
+    'Select at most 512 model files totaling up to 200 MB.');
+  for (const file of modelsOnDevice) {
+    const digest = await fileDigest(file);
+    const matches = dependencies.filter(dep => !dep.included && dep.sha256 === digest);
+    check(matches.length, 'Selected model does not match a missing SHA-256 checksum.');
+    for (const dep of matches) dep.matched = true;
+  }
+  if (dependencies.some(dep => !dep.included && !dep.matched)) issues.push('Acquire the missing models under their original licenses and verify their SHA-256 hashes.');
   if (files.has(evidencePath)) {
     const study = validateStudyEvidence(parseJson(files.get(evidencePath)));
     const run = study.runs.find(item => item.runId === report.runId);
@@ -192,6 +222,25 @@ export async function preflightReplay(archive: Blob): Promise<ReplayReport> {
       'Missing MD source or source checksum mismatch.');
     if (files.get('in.lammps')?.role !== 'input' || files.get('data.structure')?.role !== 'input') issues.push('Missing executed LAMMPS input or structure.');
     if (!text(provenance.ovitoVersion) || !/\d/.test(provenance.ovitoVersion)) issues.push('OVITO version unavailable.');
+    const thermo = files.get('thermo.json');
+    const script = files.get('in.lammps');
+    const structure = files.get('data.structure');
+    if (thermo && !issues.length && script?.content && structure?.size) {
+      check(thermo.role === 'data' && thermo.content, 'Missing measured thermodynamic data.');
+      const rows = readMdThermoEvidence(JSON.parse(thermo.content));
+      check(provenance.timeUnits === 'ps' && rows.every((row, i) => !i || row.timePs >= rows[i-1].timePs),
+        'MD comparison needs ordered physical time in ps.');
+      report.md = {
+        firstPs: rows[0].timePs, lastPs: rows[rows.length - 1].timePs,
+        measure: ({ metric, fromPs, toPs }) => {
+          try {
+            const { value, invariant, count } = mdMeasurement(metric, rows, fromPs, toPs, provenance, script.content!, script.digest);
+            const identity = JSON.stringify([structure.digest, provenance.ovitoVersion, provenance.positionUnits, invariant]);
+            return { value, count, inputSha256: script.digest, invariantSha256: hex(sha256(new TextEncoder().encode(identity))) };
+          } catch { throw new Error('Choose a common interval in ps with at least two verified samples of this observable.'); }
+        },
+      };
+    }
   } else {
     const executables = provenance.solverExecutables;
     if (!Array.isArray(executables) || !executables.some(item => record(item) && item.name === 'pw.x' && hash(item.sha256))) {
@@ -210,20 +259,36 @@ export async function preflightReplay(archive: Blob): Promise<ReplayReport> {
       try {
         const measurement = energyMeasurement(summary, provenance, input.content, input.digest, '');
         const digest = sha256(new TextEncoder().encode(measurement.invariant));
-        report.energy = { value: measurement.value, inputSha256: input.digest, invariantSha256: Array.from(digest, b => b.toString(16).padStart(2, '0')).join('') };
+        report.energy = { value: measurement.value, inputSha256: input.digest, invariantSha256: hex(digest) };
       } catch { issues.push('Total energy per atom could not be verified.'); }
     }
   }
   return report;
 }
 
-export function compareReplay(reference: ReplayReport, rerun: ReplayReport, tolerance: number) {
-  check(Number.isFinite(tolerance) && tolerance > 0, 'Enter a positive tolerance in eV/atom.');
-  check(reference.runId !== rerun.runId && !reference.issues.length && !rerun.issues.length && reference.energy && rerun.energy
-    && reference.version === rerun.version && reference.energy.inputSha256 === rerun.energy.inputSha256
-    && reference.energy.invariantSha256 === rerun.energy.invariantSha256,
-  'Choose distinct total-energy runs with the same verified inputs, models and QE build.');
-  const delta = rerun.energy.value - reference.energy.value;
-  check(Number.isFinite(delta), 'The energy difference is outside the supported numeric range.');
-  return { delta, tolerance, withinTolerance: Math.abs(delta) <= tolerance, unit: 'eV/atom' };
+export function compareReplay(reference: ReplayReport, rerun: ReplayReport, tolerance: number, window?: MdWindow) {
+  check(Number.isFinite(tolerance) && tolerance > 0, 'Enter a positive tolerance for this observable.');
+  const md = reference.domain === 'md';
+  const mismatch = md
+    ? 'Choose distinct MD runs with the same verified inputs, structure, models, software versions and sample times.'
+    : 'Choose distinct total-energy runs with the same verified inputs, models and QE build.';
+  check(reference.runId !== rerun.runId && reference.domain === rerun.domain && !reference.issues.length && !rerun.issues.length
+    && reference.version && reference.version === rerun.version, mismatch);
+  check(md ? window && ['tempK', 'pressureBar', 'potentialEnergyEv'].includes(window.metric) : !window,
+    'Select an MD observable and a common time window for MD runs only.');
+  const before = window ? reference.md?.measure(window) : reference.energy;
+  const after = window ? rerun.md?.measure(window) : rerun.energy;
+  check(before && after && before.inputSha256 === after.inputSha256 && before.invariantSha256 === after.invariantSha256, mismatch);
+  const delta = after.value - before.value;
+  check(Number.isFinite(delta), 'The difference is outside the supported numeric range.');
+  const metric = window?.metric ?? 'energy';
+  const evidence = (report: ReplayReport, value: number) => ({ runId: report.runId, manifestSha256: report.manifestSha256,
+    models: report.dependencies.map(model => ({ sha256: model.sha256, included: model.included })), value });
+  return {
+    schema: 'phynite-replay-v1', domain: reference.domain, version: reference.version, metric, unit: units[metric],
+    reference: evidence(reference, before.value), rerun: evidence(rerun, after.value),
+    inputSha256: before.inputSha256, invariantSha256: before.invariantSha256,
+    ...(window && { averaging: 'sample mean', fromPs: window.fromPs, toPs: window.toPs, samples: before.count }),
+    delta, tolerance, withinTolerance: Math.abs(delta) <= tolerance, physicalValidation: 'unassessed',
+  };
 }

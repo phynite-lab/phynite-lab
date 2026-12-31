@@ -215,7 +215,7 @@ class LocalWorkflowReadinessTests(unittest.TestCase):
         unhydrated_snapshot_wf = copy.deepcopy(minimal)
         unhydrated_snapshot_wf['nodes'][0]['configuration'] = {}
         unhydrated_snapshot_wf['nodes'][1]['configuration']['parameterStudy'] = {
-            'version': 1, 'studyId': 'study_original', 'parameter': 'cutoff', 'question': 'private question',
+            'version': 1, 'studyId': 'study_original', 'parameter': 'cutoff', 'value': 60, 'question': 'private question',
         }
         self.call('PUT', payload={'workflow': minimal, 'baseRevision': 0})
         snapshot = {
@@ -262,7 +262,7 @@ class LocalWorkflowReadinessTests(unittest.TestCase):
         self.assertFalse(loaded_after['attempts'][1]['outdated'])
         self.assertEqual(loaded_after['attempts'][1]['executedNode'], {
             'kind': 'scf', 'name': minimal['nodes'][1]['name'],
-            'study': {'id': 'study_original', 'parameter': 'cutoff'},
+            'study': {'id': 'study_original', 'parameter': 'cutoff', 'value': 60},
         })
         edited_hashes = fingerprints(edited)
         self.assertFalse(self.workflow.attempt_matches_fingerprint('user-1', 'prj_1', scf_attempt, edited_hashes['scf']))

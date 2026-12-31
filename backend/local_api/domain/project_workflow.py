@@ -972,6 +972,9 @@ class ProjectWorkflowApi:
                             and identifier(study.get('studyId')) and len(study['studyId']) <= 128
                             and study['studyId'][0].isalnum() and identifier(study.get('parameter'))):
                         row['executedNode']['study'] = {'id': study['studyId'], 'parameter': study['parameter']}
+                        value = study.get('value')
+                        if type(value) in (int, float) and -2**53 < value < 2**53 and math.isfinite(value):
+                            row['executedNode']['study']['value'] = value
                 attempts.append(row)
         return {'run': {key: item[key] for key in ('id', 'projectId', 'workflowRevision', 'status', 'createdAt', 'targets')} | {'attempts': attempts}}
 

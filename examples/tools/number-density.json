@@ -1,0 +1,15 @@
+{
+  "schema": "phynite-tool-v1",
+  "id": "example-lab.number-density",
+  "publisher": "example-lab",
+  "name": "Atomic number density",
+  "version": "1.0.0",
+  "target": "local",
+  "capability": "number-density",
+  "inputs": [
+    { "id": "cell", "type": "structure", "unit": "Å" }
+  ],
+  "outputs": [
+    { "id": "result", "type": "scalar", "unit": "atoms/Å³" }
+  ]
+}

@@ -86,3 +86,39 @@ test('unavailable data and incompatible models never receive deltas or leak priv
   assert.equal(diagnosticFor('qsub failed'),'scheduler');
   assert.equal(diagnosticFor('No suitable UPF'),'missing-model');
 });
+test('a declared thermostat study checks the exact temperature and retains pressure, damping and initial seed', () => {
+  const input = (temperature:number, kind='npt') => [
+    'velocity all create 300 137 mom yes rot yes dist gaussian',
+    `print "PHYNITE_STAGE_BEGIN 002 stage-2 ${kind}"`,
+    'timestep 0.001',
+    `fix ph002_int all ${kind} temp ${temperature} ${temperature} 0.1` + (kind === 'npt' ? ' iso 3 3 1' : ''),
+    'run 20000',
+    'unfix ph002_int',
+    `print "PHYNITE_STAGE_END 002 stage-2 ${kind}"`,
+  ].join('\n');
+  const measure = (script:string,target?:number) => mdMeasurement('tempK',temperatures,1,3,md,script,sha,'target-temperature',target);
+  for (const kind of ['nvt','npt']) {
+    const baseline = measure(input(300,kind),300), variant = measure(input(350,kind),350);
+    assert.equal(baseline.invariant,variant.invariant);
+    assert.equal(variant.seed,undefined);
+    assert.notEqual(baseline.invariant,measure(input(350,kind).replace('137','409'),350).invariant);
+    assert.notEqual(baseline.invariant,measure(input(350,kind).replace(' 0.1',' 0.2'),350).invariant);
+  }
+  assert.notEqual(measure(input(300),300).invariant,measure(input(350).replace('iso 3 3','iso 4 4'),350).invariant);
+  assert.notEqual(mdMeasurement('tempK',temperatures,1,3,md,input(300),sha).invariant,mdMeasurement('tempK',temperatures,1,3,md,input(350),sha).invariant);
+  assert.throws(() => measure(input(300)),/stale/);
+  assert.throws(() => measure(input(300),301),/stale/);
+  assert.throws(() => measure(input(300).replace('temp 300 300','temp 300 400'),300),/stale/);
+  assert.throws(() => measure(input(300)+'\n'+input(300),300),/stale/);
+  assert.throws(() => measure('# Begin editable LAMMPS input\n'+input(300),300),/stale/);
+});
+
+test('replica study checks the recorded seed before accepting the executed velocity command', () => {
+  const input = 'velocity all create 300 137 mom yes rot yes dist gaussian\nrun 20000';
+  const measure = (script:string,seed?:number) => mdMeasurement('tempK',temperatures,1,3,md,script,sha,'velocity-seed',seed);
+  assert.equal(measure(input,137).seed,137);
+  assert.throws(() => measure(input,138),/stale/);
+  assert.throws(() => measure(input),/stale/);
+  assert.throws(() => measure('run 100\n'+input,137),/stale/);
+  assert.throws(() => measure(input+'\nfix ph003_bath all langevin 300 300 0.1 777 zero yes',137),/stale/);
+});

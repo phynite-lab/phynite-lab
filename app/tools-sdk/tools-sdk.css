@@ -19,11 +19,11 @@
 .sdk-page section :is(header,footer) { min-height:50px; flex-wrap:wrap; padding:8px 16px; }
 .sdk-page h2,.sdk-page strong,.sdk-page dt { font-weight:500; }
 .sdk-page h2 { font-size:var(--text-body); margin-right:auto; }
-.sdk-page textarea {
+.sdk-page #tool-manifest {
   width:100%; min-height:36em; flex:1; display:block; resize:vertical; border:1px solid var(--v6-muted);
   padding:12px 16px; background:var(--v6-panel); color:var(--v6-ink); font:var(--text-caption)/1.5 var(--font-code);
 }
-.sdk-page :is(input,textarea,summary,button,a):focus-visible { outline:2px solid var(--v6-focus); outline-offset:2px; }
+.sdk-page :is(input,textarea,select,summary,button,a):focus-visible { outline:2px solid var(--v6-focus); outline-offset:2px; }
 .sdk-page [role=status] { flex:1; color:var(--v6-green); font-size:var(--text-caption); }
 .sdk-page [role=status] svg { flex:none; }
 .sdk-page [role=alert], .sdk-page [role=status][data-valid=false] { color:var(--v6-red); }
@@ -42,11 +42,10 @@
 .sdk-node > div small { display:block; font-size:11.5px; color:var(--v6-muted); }
 .sdk-node > div::before,.sdk-node > div::after { content:''; position:absolute; width:9px; height:9px; background:var(--v6-focus); border-radius:50%; left:-5px; }
 .sdk-node > div::after { background:var(--v6-green); left:auto; right:-5px; }
-.sdk-sample { padding:16px; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px 16px; align-items:center; overflow-wrap:anywhere; }
-.sdk-sample label { grid-column:1/-1; font-weight:500; }
-.sdk-sample input { border:1px solid var(--v6-muted); min-width:0; padding:8px 12px; background:var(--v6-panel); border-radius:7px; font:inherit; color:inherit; }
-.sdk-sample output { font-weight:500; font-variant-numeric:tabular-nums; }
-.sdk-sample output small { font:inherit; color:var(--v6-muted); }
+.sdk-templates { margin-top:16px; }
+.sdk-templates a { color:var(--v6-mid); text-decoration:underline; text-underline-offset:3px; }
+.sdk-install { border-top:1px solid var(--v6-line); justify-content:flex-end; }
+.sdk-page dd { overflow-wrap:anywhere; }
 .sdk-page :is(h1,h2) { text-wrap:balance; }
 .sdk-page .v6-button { min-height:32px; }
 .sdk-page .v6-button:active { background:var(--v6-panel); }
@@ -59,7 +58,7 @@
   .sdk-page > header { padding:12px; gap:12px; }
   .sdk-workbench,.sdk-page dl { grid-template-columns:minmax(0,1fr); }
   .sdk-page .v6-button { min-height:44px; }
-  .sdk-page textarea { min-height:18em; }
+  .sdk-page #tool-manifest { min-height:18em; }
 }
 @media (prefers-reduced-motion:reduce) {
   .sdk-page button { transition:none; }

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { InstallationRing } from './InstallationRing';
 import { useLocale } from '@/app/locale-provider';
 import { localRequest } from '@/lib/local-api';
 import { browserEnvironment, coalescedBrowserRead, startBrowserPoll } from '@/lib/browser-poll';
@@ -45,7 +46,7 @@ export function LocalComputeReadiness({ capability }: { capability: LocalWorkerC
       : readiness.status === 'failed' ? readiness.error
       : readiness.status === 'unavailable' ? readiness.error || t(`${name} is unavailable for this platform. Open the tool for details.`, `${name} belum tersedia untuk platform ini. Buka alat untuk rinciannya.`)
       : t(`Install ${name} in this workspace before running. No Docker or Cloud login is needed.`, `Pasang ${name} di workspace ini sebelum menjalankan. Tidak perlu Docker atau login Cloud.`)}</p>
-    {readiness?.status === 'installing' && <progress aria-label={t('Tool installation', 'Pemasangan alat')} max={100} value={readiness.percent} />}
+    {readiness?.status === 'installing' && <InstallationRing percent={readiness.percent} />}
     {readiness?.status !== 'ready' && <Link href={'/workspace?view=modules&module=' + moduleId}>{t('Open tool', 'Buka alat')} →</Link>}
     {error && <p role="alert">{error}</p>}
   </div>;

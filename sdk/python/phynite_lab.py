@@ -1,4 +1,4 @@
-"""Read-only Python client for a granted Phynite Scientific Compare export."""
+"""Read-only Python client for live Phynite run history and Scientific Compare snapshots."""
 from __future__ import annotations
 
 import json
@@ -12,7 +12,7 @@ class EvidenceError(RuntimeError):
 
 
 class EvidenceClient:
-    """Use an explicit agent credential. No workspace session or HTTP server is needed."""
+    """Use a private grant file. Live reads require the granting desktop session."""
 
     def __init__(self, agent: str, credential: str | Path, *, executable: str = "phynite-lab"):
         self._agent = agent
@@ -42,8 +42,12 @@ class EvidenceClient:
     def projects_list(self) -> dict:
         return self._query("projects", "list")
 
-    def runs_list(self, project: str) -> dict:
-        return self._query("runs", "list", "--project", project)
+    def runs_list(self, project: str, *, require_live: bool = False) -> dict:
+        """Read this grant's run metadata, optionally rejecting exported snapshots."""
+        result = self._query("runs", "list", "--project", project)
+        if require_live and result.get("live") is not True:
+            raise EvidenceError("Live run history requires a desktop session grant.")
+        return result
 
     def studies_compare(self, study: str) -> dict:
         return self._query("studies", "compare", "--study", study)

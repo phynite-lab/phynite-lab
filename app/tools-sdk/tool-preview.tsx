@@ -5,36 +5,45 @@ import { useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { ArrowLeft, ArrowRight, Braces, Check, CircleAlert, Download, FileUp, RotateCcw } from 'lucide-react';
 import { useLocale } from '../locale-provider';
 import example from '@/examples/tools/energy.json';
-import { previewConversion, toolManifestLimit, validateToolManifest, type ManifestIssue, type ToolManifest } from '@/lib/tools-sdk';
+import pressure from '@/examples/tools/pressure.json';
+import volume from '@/examples/tools/cell-volume.json';
+import perAtom from '@/examples/tools/volume-per-atom.json';
+import density from '@/examples/tools/number-density.json';
+import scale from '@/examples/tools/volume-scale.json';
+import { LocalToolRunner } from '@/components/LocalToolRunner';
+import { ToolInstall } from '@/components/LocalTools';
+import { downloadToolJson, readToolFile, useLocalTools, type ToolLibrary } from '@/components/use-local-tools';
+import { toolKey } from '@/lib/tools-sdk-registry';
+import { unitGroups, toolManifestLimit, validateToolManifest, type ManifestIssue, type ToolManifest } from '@/lib/tools-sdk';
 
+const templates = [example, pressure, volume, perAtom, density, scale];
 const initial = JSON.stringify(example, null, 2) + '\n';
 
-function ConversionNode({ manifest }: { manifest: ToolManifest }) {
-  const { t } = useLocale();
+function ToolNode({ manifest }: { manifest: ToolManifest }) {
   const { inputs: [input], outputs: [output] } = manifest;
-  const [sample, setSample] = useState('0.125');
-  const result = previewConversion(sample, input.unit, output.unit);
-  return <>
-    <div className="sdk-graph">
-      <article className="sdk-node">
-        <header><Braces size={15} /><strong>{manifest.name}</strong><span>v{manifest.version}</span></header>
-        <code>{manifest.id}</code>
-        <div><span>{input.id}<small>{input.unit}</small></span>
-          <ArrowRight size={15} /><span>{output.id}<small>{output.unit}</small></span></div>
-      </article>
-    </div>
-    <div className="sdk-sample">
-      <label htmlFor="sample-value">{t('Sample input', 'Contoh input')} · {input.unit}</label>
-      <input id="sample-value" value={sample} spellCheck={false} aria-invalid={result === null}
-        aria-describedby={result === null ? 'sample-error' : undefined} onChange={event => setSample(event.target.value)} />
-      {result === null ? <p id="sample-error" role="alert">{t('Enter a decimal, e.g. 0.125 or 1e-3.', 'Masukkan bilangan desimal, misalnya 0.125 atau 1e-3.')}</p>
-        : <output htmlFor="sample-value">{result} <small>{output.unit}</small></output>}
-    </div>
-  </>;
+  return <div className="sdk-graph">
+    <article className="sdk-node">
+      <header><Braces size={15} /><strong>{manifest.name}</strong><span>v{manifest.version}</span></header>
+      <code>{manifest.id}</code>
+      <div><span>{input.id}<small>{input.unit}</small></span>
+        <ArrowRight size={15} /><span>{output.id}<small>{output.unit}</small></span></div>
+    </article>
+  </div>;
 }
 
 export function ToolPreview() {
   const { t } = useLocale();
+  const library = useLocalTools();
+  if (!library.key) return <main className="sdk-page"><div className="sdk-body">
+    <p>{library.ready ? t('Open a local workspace to use the Tools SDK.', 'Buka ruang kerja lokal untuk menggunakan Tools SDK.') : t('Loading…', 'Memuat…')}</p>
+    <Link href="/workspace">Workspace</Link>
+  </div></main>;
+  return <Editor key={library.key} library={library} />;
+}
+
+function Editor({ library }: { library: ToolLibrary }) {
+  const { t } = useLocale();
+  const [loading, setLoading] = useState(false);
   const [source, setSource] = useState(initial);
   const [fileError, setFileError] = useState(false);
   const file = useRef<HTMLInputElement>(null);
@@ -48,12 +57,12 @@ export function ToolPreview() {
     id: t('Use publisher.tool-name with your publisher prefix.', 'Gunakan penerbit.nama-alat dengan awalan ID penerbit Anda.'),
     name: t('Use a plain name of 1–64 characters.', 'Gunakan nama biasa sepanjang 1–64 karakter.'),
     version: t('Use a version like 1.0.0.', 'Gunakan versi seperti 1.0.0.'),
-    target: t('Use local-preview.', 'Gunakan local-preview.'),
-    capability: t('Only convert-units is supported.', 'Hanya convert-units yang didukung.'),
-    inputs: t('Declare one scalar input with id, type and unit.', 'Tentukan satu input skalar dengan id, type, dan unit.'),
+    target: t('Use local for installation or local-preview for testing only.', 'Gunakan local untuk pemasangan atau local-preview untuk pengujian.'),
+    capability: t('Choose a capability from the manifest reference.', 'Pilih kapabilitas dari referensi manifes.'),
+    inputs: t('Declare one scalar or structure input with id, type and unit.', 'Tentukan satu input skalar atau struktur dengan id, type, dan unit.'),
     outputs: t('Declare one scalar output with id, type and unit.', 'Tentukan satu output skalar dengan id, type, dan unit.'),
     ports: t('Give each port a different ID.', 'Gunakan ID yang berbeda untuk setiap port.'),
-    units: t('Use eV ↔ meV or eV/atom ↔ meV/atom.', 'Gunakan eV ↔ meV atau eV/atom ↔ meV/atom.'),
+    units: t('Match the port types and unit pairs in the reference.', 'Sesuaikan tipe port dan pasangan satuan dengan referensi.'),
   };
   function edit(next: string) {
     setFileError(false);
@@ -63,52 +72,67 @@ export function ToolPreview() {
     const selected = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
     if (!selected) return;
-    try {
-      if (selected.size > toolManifestLimit) throw Error();
-      edit(new TextDecoder('utf-8', { fatal: true }).decode(await selected.arrayBuffer()));
-    } catch { setFileError(true); }
+    setLoading(true);
+    try { edit(await readToolFile(selected, toolManifestLimit)); }
+    catch { setFileError(true); }
+    finally { setLoading(false); }
   }
-  function download() {
-    if (!check.ok) return;
-    const url = URL.createObjectURL(new Blob([source], { type: 'application/json' }));
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = check.manifest.id + '.json';
-    anchor.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  function loadTemplate(value: string) {
+    const template = templates.find(item => item.id === value);
+    const installed = library.tools?.find(item => toolKey(item.manifest) === value);
+    if (template) edit(JSON.stringify(template, null, 2) + '\n');
+    else if (installed) edit(installed.source);
   }
   return <main className="sdk-page">
     <header>
       <Link href="/workspace?view=modules"><ArrowLeft size={14} />Tools</Link>
-      <h1>Tools SDK</h1><span>{t('Developer preview', 'Pratinjau pengembang')}</span>
+      <h1>Tools SDK</h1><span>{t('Local editor', 'Editor lokal')}</span>
     </header>
     <div className="sdk-body">
-      <p>{t('Edit the manifest and test a conversion in this tab. The preview has no access to projects and cannot install or publish tools.',
-        'Edit manifes dan uji konversi di tab ini. Pratinjau tidak dapat mengakses project, memasang, atau menerbitkan alat.')}</p>
+      <p>{t('Start with a template or open a JSON manifest. Test it on your own input, then install it in Tools for this browser profile. Publisher IDs are unverified.',
+        'Mulai dari templat atau buka manifes JSON. Uji dengan input Anda, lalu pasang di Alat untuk profil browser ini. ID penerbit belum diverifikasi.')}</p>
+      <div className="lt-line sdk-templates">
+        <select value="" disabled={loading} aria-label={t('Load template or installed tool', 'Muat templat atau alat terpasang')}
+          onChange={event => loadTemplate(event.target.value)}>
+          <option value="">{t('Load template or installed tool', 'Muat templat atau alat terpasang')}</option>
+          <optgroup label={t('Templates', 'Templat')}>
+            {templates.map(item => <option key={item.id} value={item.id}>{item.name} · {item.inputs[0].unit} → {item.outputs[0].unit}</option>)}
+          </optgroup>
+          {!!library.tools?.length && <optgroup label={t('Installed', 'Terpasang')}>
+            {library.tools.map(({ manifest }) => <option key={toolKey(manifest)} value={toolKey(manifest)}>{toolKey(manifest)}</option>)}
+          </optgroup>}
+        </select>
+        <Link href="/workspace?view=modules#local-tools">{t('Manage local tools', 'Kelola alat lokal')} →</Link>
+      </div>
       <div className="sdk-workbench">
         <section>
           <header>
             <h2><label htmlFor="tool-manifest">{t('Manifest', 'Manifes')}</label></h2>
             <input type="file" accept="application/json,.json" hidden ref={file} onChange={load} />
-            <button type="button" className="v6-button" onClick={() => file.current?.click()}><FileUp />{t('Open', 'Buka')}</button>
-            <button type="button" className="v6-button" disabled={source === initial && !fileError} onClick={() => edit(initial)}>
+            <button type="button" className="v6-button" disabled={loading} onClick={() => file.current?.click()}><FileUp />{t('Open', 'Buka')}</button>
+            <button type="button" className="v6-button" disabled={loading || (source === initial && !fileError)} onClick={() => edit(initial)}>
               <RotateCcw />{t('Reset example', 'Pulihkan contoh')}</button>
           </header>
           {fileError && <p role="alert">{t('Open a UTF-8 file up to 16 KiB.', 'Buka berkas UTF-8 hingga 16 KiB.')}</p>}
           <textarea id="tool-manifest" spellCheck={false} autoCapitalize="off" autoComplete="off" autoCorrect="off"
-            value={source} aria-invalid={!check.ok} aria-describedby="manifest-status" onChange={event => edit(event.target.value)} />
+            disabled={loading} value={source} aria-invalid={!check.ok} aria-describedby="manifest-status" onChange={event => edit(event.target.value)} />
           <footer>
             <div id="manifest-status" role="status" data-valid={check.ok}>
               {check.ok ? <><Check size={14} />{t('Valid manifest', 'Manifes valid')}</>
                 : <><CircleAlert size={14} /><span><code>{check.issue}</code> · {issues[check.issue]}</span></>}
             </div>
-            <button type="button" className="v6-button" disabled={!check.ok} onClick={download}><Download />{t('Save JSON', 'Simpan JSON')}</button>
+            <button type="button" className="v6-button" disabled={loading || fileError || !check.ok} onClick={() => check.ok && downloadToolJson(source, check.manifest.id)}><Download />{t('Save JSON', 'Simpan JSON')}</button>
           </footer>
         </section>
         <section>
-          <header><h2>{t('Node preview', 'Pratinjau node')}</h2><code>local-preview</code></header>
-          {check.ok ? <ConversionNode manifest={check.manifest} key={check.manifest.inputs[0].unit} />
-            : <div className="sdk-graph"><p>{t('Fix the manifest to preview this node.', 'Perbaiki manifes untuk melihat pratinjau node.')}</p></div>}
+          <header><h2>{t('Node preview', 'Pratinjau node')}</h2><code>{check.ok && check.manifest.capability}</code></header>
+          {check.ok && !loading && !fileError ? <>
+            <ToolNode manifest={check.manifest} />
+            <LocalToolRunner key={source} source={source} manifest={check.manifest} preview tools={library.tools ?? []} />
+            <footer className="sdk-install">
+              <ToolInstall key={source} library={library} manifest={check.manifest} source={source} />
+            </footer>
+          </> : <div className="sdk-graph"><p>{t('Open a valid manifest to preview this node.', 'Buka manifes valid untuk melihat pratinjau node.')}</p></div>}
         </section>
       </div>
       <details>
@@ -118,10 +142,15 @@ export function ToolPreview() {
             'Gunakan huruf kecil, angka, dan tanda hubung. Awali setiap ID dengan huruf. Tambahkan ID penerbit dan titik sebelum ID alat.')}</dd>
           <dt>name · version</dt><dd>{t('Choose a short label and a three-part version, e.g. 1.0.0. Publisher names are self-declared.',
             'Pilih nama pendek dan versi tiga bagian, misalnya 1.0.0. Nama penerbit diisi sendiri.')}</dd>
-          <dt>target · capability</dt><dd>{t('Use local-preview and convert-units. The built-in converter only reads the two units. Arbitrary code and extra fields are rejected.',
-            'Gunakan local-preview dan convert-units. Konverter bawaan hanya membaca dua satuan. Kode dan kolom tambahan ditolak.')}</dd>
-          <dt>inputs · outputs</dt><dd>{t('Declare one scalar port on each side with distinct IDs. Convert eV ↔ meV or eV/atom ↔ meV/atom.',
-            'Tentukan satu port skalar di tiap sisi dengan ID berbeda. Konversikan eV ↔ meV atau eV/atom ↔ meV/atom.')}</dd>
+          <dt>target</dt><dd>{t('Use local to install or local-preview to test only. Tools cannot run scripts or access projects.',
+            'Gunakan local untuk memasang atau local-preview untuk menguji saja. Alat tidak dapat menjalankan skrip atau mengakses project.')}</dd>
+          <dt>inputs · outputs</dt><dd>{t('Use one input and one scalar output with distinct IDs. Each port needs id, type and unit.',
+            'Gunakan satu input dan satu output skalar dengan ID berbeda. Setiap port memerlukan id, type, dan unit.')}</dd>
+          <dt>convert-units</dt><dd>{t('Choose two different scalar units from one group.', 'Pilih dua satuan skalar berbeda dari satu grup.')}
+            <div>{unitGroups.map(group => Object.keys(group).join(' ↔ ')).join(' · ')}</div></dd>
+          <dt>structure · Å</dt><dd>{t('Use a POSCAR or single periodic extended XYZ with explicit lattice vectors.',
+            'Gunakan POSCAR atau satu XYZ periodik dengan vektor kisi eksplisit.')}
+            <div>cell-volume → Å³ · volume-per-atom → Å³/atom · number-density → atoms/Å³</div></dd>
         </dl>
       </details>
     </div>

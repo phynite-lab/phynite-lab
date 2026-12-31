@@ -97,8 +97,8 @@ English and Indonesian guides with translated captions.
 ## First calculation
 
 1. In **Tools**, select **Install** on **Quantum ESPRESSO** for DFT,
-   **LAMMPS** for molecular dynamics or **OVITO** for analysis. Follow the
-   download progress and wait for verification. Phynite Lab selects a build
+   **LAMMPS** for molecular dynamics or **OVITO** for analysis. The progress
+   ring shows the download. Press its square to stop before verification. Phynite Lab selects a build
    for your computer. LAMMPS and OVITO share their download.
 2. Quantum ESPRESSO includes SSSP PBE Precision and Efficiency. Choose the
    library for your calculation or provide exact UPF files. For manual MD,

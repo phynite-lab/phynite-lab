@@ -369,11 +369,29 @@ class DesktopConnections:
             return {"eligible": False, "queued": False}
         return MemoryOutbox(self.services, account).metric(payload["project"], payload["jobId"], binding, payload["metric"])
 
-    def _memory_list(self, payload: dict) -> dict:
+    @staticmethod
+    def _memory_target(payload: dict) -> None:
         if (not isinstance(payload, dict) or set(payload) != {"workspace", "code"}
                 or not _canvas_team(payload["workspace"]) or not isinstance(payload["code"], str)
                 or not re.fullmatch("[A-F0-9]{12}", payload["code"]) or payload["code"] == _CANVAS_DIRECTORY):
             raise CloudError(400, "MEMORY_INVALID", "Choose a team project.")
+
+    def _memory_status(self, payload: dict) -> dict:
+        self._memory_target(payload)
+        account = self._research_owner
+        if not account or not self.monitor or not self.cloud or not self.cloud.current_research_user(account):
+            raise CloudError(403, "RESEARCH_REQUIRED", "Connect this computer to Research first.")
+        # Do not share local outbox state with a guest or a previous monitoring grant.
+        rows = self.services.table.get_item(Key=self._canvas_key(account)).get("Item", {}).get("projects", {})
+        for project, row in rows.items():
+            if row.get("workspace") == payload["workspace"] and row.get("code") == payload["code"]:
+                binding = self._memory_binding(account, project)
+                if binding:
+                    return {"active": True, **MemoryOutbox(self.services, account).status(project, binding)}
+        return {"active": False}
+
+    def _memory_list(self, payload: dict) -> dict:
+        self._memory_target(payload)
         # Current team members can read, including guests who do not own the
         # local project. The relay enforces project membership and visibility.
         account = self._research_owner
@@ -401,27 +419,28 @@ class DesktopConnections:
             return
         project, binding, record = entry.get("project"), entry.get("binding"), entry.get("record")
         if (not isinstance(project, str) or not isinstance(binding, dict) or not valid_record(record)
-                or self._memory_binding(account, project) != binding):
+                or self._memory_binding(account, project) != binding or not queue.current(entry)):
             queue.discard(entry)
             return
         try:
             token = self._canvas_authorize(binding)
             if self._stopping(account) or self._research_owner != account:
                 return
-            if self._memory_binding(account, project) != binding:
+            if self._memory_binding(account, project) != binding or not queue.current(entry):
                 queue.discard(entry)
                 return
             payload = {"action": "memoryAdd", "workspace": binding["workspace"], "code": binding["code"], "record": record}
             reply = self.cloud._json(_CANVAS_URL, "POST", payload, {"Authorization": "Bearer " + token}, timeout=4)
             if (set(reply) == {"version", "id"} and type(reply["version"]) is int
                     and reply["version"] == 1 and reply["id"] == record["id"]):
-                queue.discard(entry)
+                queue.settle(entry, "delivered")
                 return
         except (ApiError, CloudError) as exc:
             if self._stopping(account) or self._research_owner != account:
                 return
-            if exc.status in (400, 403, 404, 409):
-                queue.discard(entry)
+            if exc.status in (400, 403, 404, 409, 413, 422, 507):
+                full = exc.code == "MEMORY_FULL" or exc.status == 507
+                queue.settle(entry, "full" if full else "rejected")
                 return
         # Retry ambiguous delivery with the same opaque id, without hammering
         # the relay or delaying every local monitoring heartbeat.
@@ -763,6 +782,8 @@ class DesktopConnections:
             return self.cloud_status()
         if path == "/__local/cloud/memory" and method == "POST" and not query:
             return self._memory_list(payload)
+        if path == "/__local/cloud/memory/status" and method == "POST" and not query:
+            return self._memory_status(payload)
         if path == "/__local/cloud/memory/metric" and method == "POST" and not query:
             return self._memory_metric(payload)
         if path.startswith("/__local/cloud/monitor"):

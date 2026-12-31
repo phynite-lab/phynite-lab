@@ -6,6 +6,7 @@ import json
 import subprocess
 import tarfile
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -101,13 +102,35 @@ class LockedRuntimeTests(unittest.TestCase):
         source = mock.Mock(side_effect=[io.BytesIO(self.package[:8]), io.BytesIO(self.package)])
         manager = self.manager(download=source)
         _verified_download(manager, record, path, try_sizes.append)
-        self.assertEqual(try_sizes, [8, -8, len(self.package)])
+        self.assertEqual(try_sizes, [0, 0, 8, -8, 0, len(self.package)])
         self.assertEqual(path.read_bytes(), self.package)
         self.assertEqual(source.call_count, 2)
         cached_sizes = []
         _verified_download(manager, record, path, cached_sizes.append)
-        self.assertEqual(cached_sizes, [len(self.package)])
+        self.assertEqual(cached_sizes, [0, len(self.package)])
         self.assertEqual(source.call_count, 2)
+
+    def test_cancel_locked_tool_drains_workers_without_activation_or_retry(self):
+        entered, release = threading.Event(), threading.Event()
+        def fetch(url):
+            entered.set()
+            release.wait(4)
+            return io.BytesIO(self.tool if 'micromamba-' in url else self.package)
+        source = mock.Mock(side_effect=fetch)
+        manager = self.manager(download=source)
+        self.assertTrue(manager.begin_tool('lammps', None, []))
+        try:
+            self.assertTrue(entered.wait(3))
+            self.assertTrue(manager.cancel_download(manager.progress()['installationId']))
+        finally:
+            release.set()
+        self.assertTrue(manager._mutex.acquire(timeout=6))
+        manager._mutex.release()
+        self.assertEqual(manager.progress()['state'], 'cancelled')
+        self.assertLessEqual(source.call_count, 2)
+        self.assertFalse(list(manager.root.rglob('*.part')))
+        self.assertFalse((manager.root / 'active.json').exists())
+        manager.sandbox.command.assert_not_called()
 
     def test_verified_lock_installs_offline_at_final_prefix_and_activates_after_qualification(self):
         manager = self.manager()

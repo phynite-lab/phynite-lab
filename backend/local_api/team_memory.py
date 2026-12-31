@@ -6,12 +6,13 @@ import math
 import re
 import secrets
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 from .domain.failure_digest import classify_scientific_failure
 from .domain.phynite_core import ApiError
 from .domain.project_sync import canonical
+from .sqlite_store import unpack
 
 KINDS = ("scf", "relax", "bands", "dos", "phonon", "btp2", "md", "md-analysis")
 DIAGNOSTICS = ("not-completed", "not-converged", "missing-evidence", "incompatible", "stale",
@@ -25,6 +26,20 @@ BASE = {"version", "id", "kind", "state", "finishedAt"}
 
 def _matches(pattern: str, value: Any) -> bool:
     return isinstance(value, str) and re.fullmatch(pattern, value, re.ASCII) is not None
+
+
+def _utc(value: Any) -> datetime | None:
+    if not _matches(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z", value):
+        return None
+    try:
+        return datetime.fromisoformat(value[:-1] + "+00:00")
+    except ValueError:
+        return None
+
+
+def valid_memory_grant(grant: Any) -> bool:
+    return (isinstance(grant, dict) and set(grant) == {"id", "since"}
+            and _matches("[a-f0-9]{32}", grant["id"]) and _utc(grant["since"]) is not None)
 
 
 def valid_binding(row: Any) -> bool:
@@ -52,12 +67,8 @@ def valid_record(value: Any) -> bool:
             or type(value["version"]) is not int or value["version"] != 1
             or not _matches("[a-f0-9]{32}", value["id"]) or value["kind"] not in KINDS
             or value["state"] not in ("COMPLETED", "FAILED", "CANCELLED")
-            or not _matches(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z", value["finishedAt"])
+            or _utc(value["finishedAt"]) is None
             or ("diagnostic" in value and value["diagnostic"] not in DIAGNOSTICS)):
-        return False
-    try:
-        datetime.fromisoformat(value["finishedAt"][:-1] + "+00:00")
-    except ValueError:
         return False
     return "metric" not in value or (value["state"] == "COMPLETED" and valid_metric(value["kind"], value["metric"]))
 
@@ -99,30 +110,55 @@ class MemoryOutbox:
     def _job(self, project: str, job: str) -> dict:
         return {"PK": self.pk + "#JOB#" + project, "SK": job}
 
-    def _queue(self, project: str, binding: dict, record: dict) -> None:
+    def _queue(self, project: str, binding: dict, record: dict, *, job: str) -> None:
         self.table.put_item(Item={"PK": self.pk, "SK": f"{time.time_ns():020d}#{record['id']}",
-                                  "project": project, "binding": binding, "record": record})
+                                  "project": project, "binding": binding, "record": record, "job": job})
+
+    @staticmethod
+    def _kind(kind: str) -> str:
+        return {"md": "MD_SIMULATION", "md-analysis": "MD_ANALYSIS"}.get(kind, "CALCULATION")
+
+    def _completion(self, binding: dict, project: str, job: str, kind: str, state: str) -> str | None:
+        # Polling can reconcile a terminal job long after it ended. Only the
+        # owner's saved job completion can establish when consent applied.
+        grant = binding.get("grant")
+        if not valid_memory_grant(grant) or not _matches("[A-Za-z0-9_-]{1,96}", job) or kind not in KINDS:
+            return None
+        owner, job_kind = self.services.owner, self._kind(kind)
+        source = self.services.get_item(owner, job_kind, job)
+        if (not source or source.get("ownerId") != owner or source.get("projectId") != project
+                or source.get("entityType") != job_kind or source.get("id") != job or source.get("status") != state
+                or source.get("imported") or source.get("interrupted") or "resultRecovery" in source):
+            return None
+        completed = _utc(source.get("completedAt"))
+        # Same-second timestamps that cannot prove completion after confirmation
+        # must fail closed. Do not substitute updatedAt or the attempt timestamp.
+        if not completed or not _utc(grant["since"]) < completed <= datetime.now(timezone.utc):
+            return None
+        return source["completedAt"]
+
+    def current(self, entry: dict) -> bool:
+        record = entry["record"]
+        return self._completion(entry["binding"], entry["project"], entry.get("job"),
+                                record["kind"], record["state"]) == record["finishedAt"]
 
     def capture(self, binding: dict, kind: str, attempt: dict) -> None:
         # Called in the same SQLite transaction as the new terminal transition.
         # Never enumerate attempts, completed jobs or imported history here.
         project, job = attempt["projectId"], attempt.get("jobId")
-        if job:
-            job_kind = {"md": "MD_SIMULATION", "md-analysis": "MD_ANALYSIS"}.get(kind, "CALCULATION")
-            if attempt.get("jobKind") != job_kind or not _matches("[A-Za-z0-9_-]{1,96}", job):
-                return
-            owner = self.services.owner
-            source = self.services.get_item(owner, job_kind, job)
-            if (not source or source.get("ownerId") != owner or source.get("projectId") != project
-                    or source.get("id") != job):
-                return
+        if attempt.get("jobKind") != self._kind(kind):
+            return
+        state = attempt["status"].upper()
+        completed = self._completion(binding, project, job, kind, state)
+        if not completed:
+            return
         record = {"version": 1, "id": secrets.token_hex(16), "kind": kind,
-                  "state": attempt["status"].upper(), "finishedAt": attempt["updatedAt"]}
+                  "state": state, "finishedAt": completed}
         if record["state"] == "FAILED":
             record["diagnostic"] = _diagnostic(attempt.get("error"))
         if not valid_record(record):
             return
-        self._queue(project, binding, record)
+        self._queue(project, binding, record, job=job)
         if record["state"] == "COMPLETED" and kind in METRICS and job:
             key = self._job(project, job)
             if not self.table.get_item(Key=key):
@@ -139,24 +175,58 @@ class MemoryOutbox:
             kind = receipt["kind"]
             if not valid_metric(kind, metric):
                 raise ApiError(400, "Check the metric, units and tolerance.", "MEMORY_INVALID")
-            owner = self.services.owner
-            execution = self.services.get_item(owner, "MD_SIMULATION" if kind == "md" else "CALCULATION", job)
-            if (not execution or execution.get("ownerId") != owner or execution.get("projectId") != project
-                    or execution.get("status") != "COMPLETED" or execution.get("id") != job):
+            if self._completion(binding, project, job, kind, "COMPLETED") != receipt["finishedAt"]:
                 return skip
             digest = hashlib.sha256(canonical(metric)).hexdigest()
             if digest in receipt["sent"]:
-                return {"eligible": True, "queued": False}
+                # Legacy deduplication receipts prove only that a request was made.
+                delivery = receipt.get("delivery", {}).get(digest, "unknown")
+                return {"eligible": True, "queued": False, "delivery": delivery}
             if len(receipt["sent"]) >= 128:
-                raise ApiError(409, "The comparison limit was reached.", "MEMORY_FULL")
+                return {"eligible": True, "queued": False, "delivery": "full"}
             record = {"version": 1, "id": secrets.token_hex(16), "kind": kind, "state": "COMPLETED",
                       "finishedAt": receipt["finishedAt"], "metric": metric}
             if not valid_record(record):
                 return skip
-            self._queue(project, binding, record)
+            self._queue(project, binding, record, job=job)
             receipt["sent"].append(digest)
+            receipt.setdefault("delivery", {})[digest] = "queued"
             self.table.put_item(Item=receipt)
-            return {"eligible": True, "queued": True}
+            return {"eligible": True, "queued": True, "delivery": "queued"}
+
+    def _totals(self, project: str, binding: dict) -> dict:
+        key = {"PK": self.pk + "#DELIVERY", "SK": project}
+        row = self.table.get_item(Key=key).get("Item")
+        if row and row.get("binding") == binding:
+            return row
+        return {**key, "binding": binding, "delivered": 0, "rejected": 0, "capacityRejected": 0}
+
+    def status(self, project: str, binding: dict) -> dict:
+        # Query only the active account's outbox, including pre-upgrade entries.
+        with self.table.atomic() as db:
+            totals = self._totals(project, binding)
+            pending = (unpack(row[0]) for row in db.execute("SELECT value FROM records WHERE pk=?", (self.pk,)))
+            queued = sum(1 for row in pending if row.get("project") == project and row.get("binding") == binding)
+            return {"queued": queued, **{key: int(totals[key]) for key in ("delivered", "rejected", "capacityRejected")}}
+
+    def settle(self, entry: dict, outcome: str) -> None:
+        """Retain only counters and measurement receipts, never remote error text."""
+        project, binding = entry["project"], entry["binding"]
+        with self.table.atomic():
+            removed = self.table.delete_item(Key={"PK": self.pk, "SK": entry["SK"]}, ReturnValues="ALL_OLD")
+            if not removed.get("Attributes"):
+                return
+            totals = self._totals(project, binding)
+            totals["delivered" if outcome == "delivered" else "rejected"] += 1
+            if outcome == "full":
+                totals["capacityRejected"] += 1
+            self.table.put_item(Item=totals)
+            if entry.get("job") and "metric" in entry["record"]:
+                receipt = self.table.get_item(Key=self._job(project, entry["job"])).get("Item")
+                digest = hashlib.sha256(canonical(entry["record"]["metric"])).hexdigest()
+                if receipt and receipt["binding"] == binding and digest in receipt["sent"]:
+                    receipt.setdefault("delivery", {})[digest] = outcome
+                    self.table.put_item(Item=receipt)
 
     def pending(self) -> dict | None:
         # Indexed lookup instead of scanning the project store on each idle tick.
@@ -170,6 +240,7 @@ class MemoryOutbox:
     def forget(self, project: str) -> None:
         with self.table.atomic() as db:
             db.execute("DELETE FROM records WHERE pk=?", (self.pk + "#JOB#" + project,))
+            self.table.delete_item(Key={"PK": self.pk + "#DELIVERY", "SK": project})
             keys = db.execute("SELECT sk FROM records WHERE pk=?", (self.pk,)).fetchall()
             for (key,) in keys:
                 entry = self.table.get_item(Key={"PK": self.pk, "SK": key})["Item"]

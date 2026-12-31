@@ -13,15 +13,17 @@ const model = part('model.upf', 'data', 'fixture-model');
 const source = part('source.xyz', 'data', 'fixture-source');
 
 async function packageFixture({ md = false, runId = 'fixture', input = 'fixture-input', energy = 0, missing = false,
-  version = 'fixture v1', fakeId = false, fakeRole = false, fakeModel = false, synthetic = false } = {}) {
+  version = 'fixture v1', temperature = 1, structure = 'fixture', sampleTime = 1, fakeId = false, fakeRole = false, fakeModel = false, synthetic = false } = {}) {
   const files = md
-    ? [part('in.lammps', 'input', input), part('data.structure', 'input', 'fixture'), part('log.lammps', 'log', 'fixture'), source]
+    ? [part('in.lammps', 'input', input), part('data.structure', 'input', structure), part('log.lammps', 'log', 'fixture'), source,
+      part('thermo.json', 'data', JSON.stringify([{ timePs: 0, step: 0, tempK: 0 }, { timePs: sampleTime, step: 1, tempK: temperature },
+        { timePs: 2, step: 2, tempK: 0 }]))]
     : [part('inputs/scf.in', 'input', input), part('logs/scf.out', 'log', 'fixture'), part('data/fixture.dat', 'data', 'fixture')];
   if (!missing) files.push(model);
   const artifacts = files.map(file => ({ path: file.path, sizeBytes: file.bytes.length, sha256: digest(file.bytes), role: fakeRole ? 'log' : file.role }));
   const modelIdentity = [{ filename: model.path, sha256: fakeModel ? 'a'.repeat(64) : digest(model.bytes) }];
   const provenance = md ? {
-    source: { path: source.path, sha256: digest(source.bytes) }, lammpsVersion: version, ovitoVersion: 'fixture v1',
+    source: { path: source.path, sha256: digest(source.bytes) }, lammpsVersion: version, timeUnits: 'ps', ovitoVersion: 'fixture v1',
     potential: { files: modelIdentity },
   } : {
     modelIdentity, software: { quantumEspresso: version }, solverExecutables: [{ name: 'pw.x', sha256: 'b'.repeat(64) }],
@@ -100,4 +102,39 @@ test('ZIP preflight rejects traversal, concealed members, duplicate names and fo
   const symlink = valid.slice();
   new DataView(symlink.buffer).setUint32(centralOffset + 38, 0xa000 << 16, true);
   await assert.rejects(preflightReplay(blob(symlink)), /original Phynite/);
+});
+
+test('model attachment requires exact local bytes and never changes the original manifest', async () => {
+  for (const md of [true, false]) {
+    const archive = blob(await packageFixture({ md, missing: true }));
+    const original = await preflightReplay(archive);
+    await assert.rejects(preflightReplay(archive, [new Blob(['different model'])]), /SHA-256/);
+    const verified = await preflightReplay(archive, [blob(model.bytes)]);
+    assert.equal(verified.manifestSha256, original.manifestSha256);
+    assert.deepEqual(verified.issues, []);
+    assert.equal(verified.dependencies[0].matched, true);
+    assert.equal(verified.dependencies[0].included, false);
+    assert.ok(md ? verified.md : verified.energy);
+  }
+});
+
+test('MD replay compares sample means on the same clock and exact executed inputs only', async () => {
+  const read = async (opts = {}) => preflightReplay(blob(await packageFixture({ md: true, runId: 'second', ...opts })));
+  const reference = await read({ runId: 'first' });
+  const repeat = await read({ temperature: 4 });
+  const window = { fromPs: 0, toPs: 2, metric: 'tempK' as const };
+  const receipt = compareReplay(reference, repeat, 1, window);
+  assert.equal(receipt.unit, 'K');
+  assert.equal(receipt.delta, 1);
+  assert.equal(receipt.samples, 3);
+  assert.equal(receipt.withinTolerance, true);
+  assert.equal(compareReplay(reference, repeat, 0.1, window).withinTolerance, false);
+  assert.doesNotMatch(JSON.stringify(receipt), /fixture-input|fixture-model|model.upf|fixture-source/);
+  assert.throws(() => compareReplay(reference, repeat, 1), /observable/);
+  assert.throws(() => compareReplay(reference, repeat, 1, { ...window, fromPs: 1.1 }), /interval/);
+  assert.throws(() => compareReplay(reference, repeat, 1, { ...window, metric: 'pressureBar' }), /interval/);
+  for (const variant of [{ version: 'v9' }, { structure: 'changed' }, { input: 'changed' }, { sampleTime: 1.1 }, { missing: true }]) {
+    const changed = await read(variant);
+    assert.throws(() => compareReplay(reference, changed, 1, window), /same verified inputs/);
+  }
 });

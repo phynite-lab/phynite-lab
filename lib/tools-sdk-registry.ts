@@ -1,0 +1,51 @@
+import { validateToolManifest, type ToolManifest } from './tools-sdk.ts';
+
+export type LocalTool = { source: string; manifest: ToolManifest; enabled: boolean };
+export type LocalToolChange = { action: 'install'; source: string }
+  | { action: 'enable' | 'disable' | 'uninstall'; source: string };
+export const localToolLimit = 64;
+
+export function localToolStorageKey(owner: string, account: string) {
+  return 'phynite:local-tools:v1:' + JSON.stringify([owner, account]);
+}
+
+export function toolKey(manifest: ToolManifest) {
+  return manifest.id + '@' + manifest.version;
+}
+
+// Reject the entire snapshot on corruption. Never replace unreadable records
+// with an empty library, or trust cached copies of parsed manifests.
+export function parseLocalTools(snapshot: string | null): LocalTool[] | null {
+  if (snapshot === null) return [];
+  try {
+    const items: unknown = JSON.parse(snapshot);
+    if (!Array.isArray(items) || items.length > localToolLimit) return null;
+    const keys = new Set<string>();
+    const tools: LocalTool[] = [];
+    for (const item of items) {
+      if (!item || typeof item.source !== 'string' || typeof item.enabled !== 'boolean' || Object.keys(item).length !== 2) return null;
+      const result = validateToolManifest(item.source);
+      if (!result.ok || result.manifest.target !== 'local' || keys.has(toolKey(result.manifest))) return null;
+      keys.add(toolKey(result.manifest));
+      tools.push({ source: item.source, enabled: item.enabled, manifest: result.manifest });
+    }
+    return tools;
+  } catch { return null; }
+}
+
+export function changeLocalTools(snapshot: string | null, change: LocalToolChange) {
+  const tools = parseLocalTools(snapshot);
+  if (!tools) throw Error('Invalid tool library.');
+  const entries = tools.map(({ source, enabled }) => ({ source, enabled }));
+  if (change.action === 'install') {
+    entries.push({ source: change.source, enabled: true });
+  } else {
+    const index = entries.findIndex(item => item.source === change.source);
+    if (index < 0) throw Error('Unknown tool.');
+    if (change.action === 'uninstall') entries.splice(index, 1);
+    else entries[index].enabled = change.action === 'enable';
+  }
+  const next = JSON.stringify(entries);
+  if (!parseLocalTools(next)) throw Error('Invalid or duplicate tool, or library full.');
+  return next;
+}

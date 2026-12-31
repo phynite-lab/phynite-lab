@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import io
+from datetime import datetime, timezone
 import json
 import unittest
 from unittest.mock import Mock, patch
 
 from backend.local_api.connections import DesktopConnections
+from backend.local_api.cloud_client import CloudError
 from backend.local_api.services import LocalServices
+from backend.local_api.research_monitor import ResearchMonitor
 from backend.local_api.domain.api import PhyniteApi
 from backend.local_api.domain.phynite_core import ApiError
 from backend.local_api.domain.project_workflow import ProjectWorkflowApi
@@ -54,7 +57,8 @@ class MemoryTests(unittest.TestCase):
         self.records.append(body["record"])
         return io.BytesIO(json.dumps({"version": 1, "id": body["record"]["id"]}).encode())
 
-    def attempt(self, project=None, job="job", status="COMPLETED", prior="running", cancel=False, job_project=None):
+    def attempt(self, project=None, job="job", status="COMPLETED", prior="running", cancel=False, job_project=None,
+                *, delayed=False, **source):
         project = project or self.project
         run = "run_" + job
         graph = {"nodes": [{"id": "n", "kind": "scf", "name": "PRIVATE", "configuration": {"input": "PRIVATE"}}], "edges": []}
@@ -63,11 +67,13 @@ class MemoryTests(unittest.TestCase):
         self.workflow.put_new(self.owner, "PROJECT_RUN", run, {"projectId": project, "status": "running",
             "objectKey": path, "sha256": sha, "revision": 0, "cancelRequests": ["n"] if cancel else []})
         self.workflow.put_new(self.owner, "CALCULATION", job, {"projectId": job_project or project, "status": status,
-            "failureReason": "out of memory PRIVATE /path", "ssh": "PRIVATE", "result": {"log": "PRIVATE"}})
+            "completedAt": datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z"),
+            "failureReason": "out of memory PRIVATE /path", "ssh": "PRIVATE", "result": {"log": "PRIVATE"}, **source})
         self.workflow.put_new(self.owner, "WORKFLOW_ATTEMPT", run + "_n", {"projectId": project, "runId": run,
             "nodeId": "n", "status": prior, **({} if cancel else {"jobKind": "CALCULATION", "jobId": job})})
-        self.workflow.advance(self.owner, project, run)
-        self.workflow.advance(self.owner, project, run)
+        if not delayed:
+            self.workflow.advance(self.owner, project, run)
+            self.workflow.advance(self.owner, project, run)
 
     def metric(self, **changes):
         return self.fixture.post(ENDPOINT + "/metric", {"project": self.project, "jobId": "job", "metric": METRIC, **changes})
@@ -93,6 +99,65 @@ class MemoryTests(unittest.TestCase):
         self.attempt()
         self.app.tick()
         self.assertEqual(len(self.records), 1)
+
+    def test_delayed_reconciliation_checks_the_actual_job_completion_against_consent(self):
+        self.attempt(job="before", delayed=True)
+        self.fixture.confirm()
+        self.workflow.advance(self.owner, self.project, "run_before")
+        self.attempt(job="earlier-grant", delayed=True)
+        self.fixture.post(research.ROUTE + "stop", self.fixture.payload)
+        self.attempt(job="during-stop", delayed=True)
+        self.fixture.confirm()
+        for job in ("earlier-grant", "during-stop"):
+            self.workflow.advance(self.owner, self.project, "run_" + job)
+        self.assertIsNone(self.queue.pending())
+        for job in ("before", "earlier-grant", "during-stop"):
+            self.assertFalse(self.metric(jobId=job)["eligible"])
+        self.attempt(job="allowed", delayed=True)
+        actual = self.services.get_item(self.owner, "CALCULATION", "allowed")["completedAt"]
+        self.fixture.confirm()  # Continuous selection preserves the original cutoff.
+        self.workflow.advance(self.owner, self.project, "run_allowed")
+        self.assertEqual(self.queue.pending()["record"]["finishedAt"], actual)
+        self.assertTrue(self.metric(jobId="allowed")["eligible"])
+
+    def test_legacy_grant_without_cutoff_cannot_authorize_old_receipts(self):
+        self.fixture.confirm()
+        self.attempt()
+        self.assertTrue(self.metric()["queued"])
+        previous = self.app.monitor
+        share = previous.saved["shares"][self.target["workspace"]]
+        grant = share["memoryGrants"][self.project]
+        share["memoryGrants"][self.project] = grant["id"]
+        self.services.table.put_item(Item=previous.saved)
+        self.app.monitor = ResearchMonitor(self.services, previous.device)
+        self.assertFalse(self.metric()["eligible"])
+        self.app.tick()
+        self.app.tick()
+        self.assertIsNone(self.queue.pending())
+        self.assertFalse(self.relay)
+        self.attempt(job="later")
+        self.app.tick()
+        self.assertEqual(len(self.records), 1)
+
+    def test_unverifiable_jobs_and_changed_completion_receipts_cannot_publish(self):
+        self.fixture.confirm()
+        cutoff = self.app.monitor.saved["shares"][self.target["workspace"]]["memoryGrants"][self.project]["since"]
+        self.attempt(job="at-cutoff", completedAt=cutoff)
+        self.attempt(job="ambiguous", completedAt=cutoff.split(".")[0] + "Z")
+        self.attempt(job="no-job", cancel=True)
+        self.attempt(job="missing", completedAt=None)
+        self.attempt(job="legacy", imported=True)
+        self.attempt(job="recovered", resultRecovery={"recoveredAt": "2026-01-01T00:00:00Z"})
+        self.attempt(job="future", completedAt="9999-01-01T00:00:00Z")
+        self.assertIsNone(self.queue.pending())
+        self.attempt()
+        self.assertTrue(self.metric()["queued"])
+        self.services.update_item(self.owner, "CALCULATION", "job", {"completedAt": "2000-01-01T00:00:00Z"})
+        self.assertFalse(self.metric()["eligible"])
+        self.app.tick()
+        self.app.tick()
+        self.assertFalse(self.relay)
+        self.assertIsNone(self.queue.pending())
 
     def test_stop_reselect_never_revives_old_deliveries_or_metric_receipts(self):
         self.fixture.confirm()
@@ -162,7 +227,7 @@ class MemoryTests(unittest.TestCase):
         self.assertFalse(self.metric(project=self.fixture.project, jobId="personal")["eligible"])
         self.assertEqual(self.relay, [])
         self.attempt(job="job", status="FAILED")
-        self.attempt(job="cancel", cancel=True)
+        self.attempt(job="cancel", status="CANCELLED")
         self.assertFalse(self.relay)
         for _ in range(3):
             self.app.tick()
@@ -186,14 +251,78 @@ class MemoryTests(unittest.TestCase):
                         {"tolerance": float("inf")}, {"label": "PRIVATE"}, {"name": "tempK", "unit": "K"}):
             with self.assertRaises(ApiError):
                 self.metric(metric={**METRIC, **invalid})
-        self.assertEqual(self.metric(), {"eligible": True, "queued": True})
+        self.assertEqual(self.metric(), {"eligible": True, "queued": True, "delivery": "queued"})
         self.app.tick()
-        self.assertEqual(self.metric(), {"eligible": True, "queued": False})
+        self.assertEqual(self.metric(), {"eligible": True, "queued": False, "delivery": "delivered"})
         self.app.tick()
         self.assertEqual(len(self.records), 2)
         self.assertEqual(self.records[1]["metric"], METRIC)
         self.assertNotEqual(self.records[0]["id"], self.records[1]["id"])
         self.assertFalse(self.metric(project=self.fixture.project)["eligible"])
+
+    def test_local_delivery_counts_require_the_active_grant_and_exact_receipt(self):
+        def status():
+            return self.fixture.post(ENDPOINT + "/status", self.target)
+
+        self.assertEqual(status(), {"active": False})
+        self.fixture.confirm()
+        self.attempt()
+        self.assertEqual(self.metric()["delivery"], "queued")
+        self.assertEqual(self.metric(), {"eligible": True, "queued": False, "delivery": "queued"})
+        self.assertEqual(status(), {"active": True, "queued": 2, "delivered": 0, "rejected": 0, "capacityRejected": 0})
+        self.assertFalse(self.relay)
+        self.app.tick()
+        self.assertEqual(status()["delivered"], 1)
+        self.assertEqual(self.metric()["delivery"], "queued")
+        self.app.tick()
+        self.assertEqual(self.metric()["delivery"], "delivered")
+        self.assertEqual(status()["delivered"], 2)
+        self.assertEqual(status()["queued"], 0)
+        guest = {**self.target, "code": "ABCDEF123456"}
+        self.assertEqual(self.fixture.post(ENDPOINT + "/status", guest), {"active": False})
+        with self.assertRaises(ApiError):
+            self.fixture.post(ENDPOINT + "/status", {**guest, "project": self.project})
+        self.fixture.post(research.ROUTE + "stop", self.fixture.payload)
+        self.assertEqual(status(), {"active": False})
+        self.fixture.confirm()
+        self.assertEqual(status()["delivered"], 0)
+        self.assertFalse(self.metric()["eligible"])
+
+    def test_relay_capacity_and_other_rejections_are_distinct_and_never_retried(self):
+        self.fixture.confirm()
+        self.attempt()
+        self.app.tick()
+        for value, code, state in [(1, "MEMORY_FULL", "full"), (2, "CONFLICT", "rejected")]:
+            metric = {**METRIC, "value": value}
+            self.assertTrue(self.metric(metric=metric)["queued"])
+            request = self.cloud._json
+            def reject(url, *args, **kwargs):
+                if url == URL:
+                    raise CloudError(409, code, "PRIVATE remote error")
+                return request(url, *args, **kwargs)
+            with patch.object(self.cloud, "_json", side_effect=reject):
+                self.app.tick()
+            self.assertEqual(self.metric(metric=metric), {"eligible": True, "queued": False, "delivery": state})
+            self.assertIsNone(self.queue.pending())
+        self.assertEqual(self.fixture.post(ENDPOINT + "/status", self.target),
+                         {"active": True, "queued": 0, "delivered": 1, "rejected": 2, "capacityRejected": 1})
+        self.assertEqual(len(self.records), 1)
+
+    def test_legacy_receipts_never_imply_delivery_and_local_comparison_limit_is_explicit(self):
+        self.fixture.confirm()
+        self.attempt()
+        self.app.tick()
+        self.assertTrue(self.metric()["queued"])
+        self.app.tick()
+        key = self.queue._job(self.project, "job")
+        receipt = self.services.table.get_item(Key=key)["Item"]
+        del receipt["delivery"]
+        receipt["sent"].extend(f"{i:064x}" for i in range(127))
+        self.services.table.put_item(Item=receipt)
+        self.assertEqual(self.metric()["delivery"], "unknown")
+        self.assertEqual(self.metric(metric={**METRIC, "value": 9}),
+                         {"eligible": True, "queued": False, "delivery": "full"})
+        self.assertIsNone(self.queue.pending())
 
     def test_ambiguous_delivery_retries_same_id_after_reopen(self):
         self.fixture.confirm()
@@ -233,6 +362,8 @@ class MemoryTests(unittest.TestCase):
         with patch.object(self.cloud.opener, "open", side_effect=wrong_ack):
             self.app.tick()
         self.assertEqual(self.queue.pending(), first)
+        self.assertEqual(self.fixture.post(ENDPOINT + "/status", self.target),
+                         {"active": True, "queued": 1, "delivered": 0, "rejected": 0, "capacityRejected": 0})
         self.assertTrue(self.metric()["queued"])
         with self.app.project_deletion(self.project) as confirm:
             confirm()
