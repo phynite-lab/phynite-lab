@@ -228,9 +228,12 @@ The source preview adds **Studies → Scientific Compare** for QE and MD,
 local verification of transferred study archives, [read-only CLI, Python and MCP
 access to live run history and exported comparisons](docs/local-evidence.md)
 and [configurable Canvas tools for measurements and conversions](docs/tools-sdk.md).
-Import a manifest from **Tools → Installed → ⋯**. A separately qualified
-[BoltzTraP2 companion](docs/transport-runtime.md) is available in prepared
-Apple Silicon and Linux preview builds.
+Import a manifest from **Tools → Installed → ⋯**. The optional
+[BoltzTraP2 companion](docs/transport-runtime.md) passed native checks on
+Apple Silicon, Intel Macs, Linux x64 and Linux ARM64. Installation requires
+a preview build with the matching verified wheel. Intel verification covers
+the companion in a source checkout. The npm platform list remains unchanged.
+
 The workspace **Labbook** is a local board. The **Labbook** tab inside a
 project opens its versioned Notes editor. The [workspace guide](docs/workspace-experience.md)
 covers these controls and how to try them from this checkout. Check your

@@ -29,8 +29,8 @@ change. Old managed prefixes and their license notices remain intact.
 | Target | Current evidence |
 | --- | --- |
 | darwin-arm64 | Built natively on macOS 27 with the 27 SDK, Apple Clang 21, CMake 4.4.3 and CPython 3.12.16. Wheel tags require at least macOS 15. Earlier OS versions have not been tested. |
-| darwin-x64 | Dependency pins only. Needs a native Intel Mac build and scientific qualification. |
-| linux-arm64, linux-x64 | Reproducible native builds on Ubuntu 24.04 with glibc 2.39. [ARM64](https://github.com/phynite-lab/phynite-lab/actions/runs/52878214666/job/163700215481) and [x64](https://github.com/phynite-lab/phynite-lab/actions/runs/52878214666/job/163700215506) passed sandbox probes, installation and the silicon regression. WSL2 requires separate verification. |
+| darwin-x64 | [Intel macOS 15.8.3](https://github.com/phynite-lab/phynite-lab/actions/runs/52881465296/job/163710976893) passed the native build, sandbox probes, installation and full silicon comparison. This qualifies the companion in a source checkout only. The Intel desktop package remains unreleased. |
+| linux-arm64, linux-x64 | Reproducible native builds on Ubuntu 24.04 with glibc 2.39. [ARM64](https://github.com/phynite-lab/phynite-lab/actions/runs/52881465296/job/163710977318) and [x64](https://github.com/phynite-lab/phynite-lab/actions/runs/52881465296/job/163710977237) passed sandbox probes, installation and the silicon regression. WSL2 requires separate verification. |
 
 [Upstream BoltzTraP2 26.3.1](https://pypi.org/project/BoltzTraP2/26.3.1/)
 publishes source. The conda-forge catalogue offers Intel builds only. A package
@@ -118,9 +118,19 @@ the pinned inputs above. The verifier requires exact column units and energy
 and temperature grids. It compares all eight remaining columns at a relative
 tolerance of 0.0001, preserving the original spot checks. Each changed column
 reports its count and largest relative deviation with the zero-based row,
-actual and reference values. On Apple Silicon, Linux ARM64 and Linux x64
-the uncompressed trace matched
-the same SHA-256 `3137e1c2b51ceb7ee28b7b0f5f53a1c029c760ffa5b8b62f4c8b296f5a53ee95`.
+actual and reference values.
+
+Apple Silicon and the [native Intel, Linux x64 and Linux ARM64 checks](https://github.com/phynite-lab/phynite-lab/actions/runs/52881465296)
+matched all 9,640 printed values. The uncompressed traces shared
+SHA-256 `3137e1c2b51ceb7ee28b7b0f5f53a1c029c760ffa5b8b62f4c8b296f5a53ee95`.
+An [earlier Intel run](https://github.com/phynite-lab/phynite-lab/actions/runs/52879894975/job/163705766908)
+built the same wheel with identical input and potential digests. It passed
+the original spot checks with a different trace SHA-256
+`d479c09974aa583710aa2709d92c116d7c06fc7680670e4de89c323185487819`.
+Only the digest of that trace was retained. The differing bytes and their
+cause remain unknown. Bitwise reproducibility across all Intel runs has
+therefore not been established.
+
 The regression tests the installed adapter. It does not establish convergence
 for research use or independent physical validation. Sandboxed runs use
 in-process queues, threads and a contiguous double buffer for the upstream

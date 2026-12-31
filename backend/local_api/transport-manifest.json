@@ -348,7 +348,20 @@
           "url": "https://files.pythonhosted.org/packages/73/1d/ad4064bf12f4503bf61e65d74c93c523672776d25ee0a06aaf42ae09ef3f/vcs_versioning-2.6.0-py3-none-any.whl",
           "license": "MIT"
         }
-      ]
+      ],
+      "qualifiedWheel": {
+        "name": "BoltzTraP2",
+        "version": "26.3.1",
+        "filename": "boltztrap2-26.3.1-cp312-cp312-macosx_15_0_x86_64.whl",
+        "tags": [
+          "cp312",
+          "cp312",
+          "macosx_15_0_x86_64"
+        ],
+        "sha256": "ad8b3b724c05bf52ad9fc605fb7d704ea3d29f08b574aa388898eda15941c729",
+        "sizeBytes": 729329,
+        "license": "GPL-3.0-or-later"
+      }
     },
     "linux-arm64": {
       "dftSha256": "52b9e0fe6a734ea739c9a827ad88fea1e18d4e0d68c9750000b87ea50eb5889c",
