@@ -122,8 +122,8 @@
           "cp312",
           "macosx_15_0_arm64"
         ],
-        "sizeBytes": 720371,
-        "sha256": "64169780efcd52dcf2c580b96981771b3c204c137ad243774ff013cccdf52a05",
+        "sizeBytes": 720216,
+        "sha256": "1fcf3ede9f6c15388e1dcacdf49bb02b03747a7b1059a3c130b22a2ed29183cb",
         "license": "GPL-3.0-or-later"
       }
     },

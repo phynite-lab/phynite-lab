@@ -97,7 +97,7 @@ def interpreter(root: Path, active: dict, dft_python: str | None) -> str | None:
 
 def preflight(services) -> str | None:
     manager = getattr(services, "discovery_runtime", None)
-    if manager is not None and transport_available(manager.environment()):
+    if manager is not None and transport_available(manager.environment(), manager.sandbox):
         return None
     return SETUP
 

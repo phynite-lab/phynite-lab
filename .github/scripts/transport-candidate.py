@@ -76,8 +76,14 @@ def main() -> None:
     if not runtime.begin_tool('btp', libs, ['qe']):
         raise RuntimeError('The transport installer did not start')
     with libs.installation_lock:
-        if runtime.progress()['state'] != 'complete' or not runtime.status()['transportAvailable']:
+        if runtime.progress()['state'] != 'complete':
             raise RuntimeError(runtime.progress())
+        status = runtime.status()
+        if not status['transportAvailable']:
+            raise RuntimeError({'reason': 'Transport readiness failed after installation',
+                                'qe': bool(status['executables']['pw.x']),
+                                'companion': 'PHYNITE_RUNTIME_PYTHON_TRANSPORT' in runtime.environment(),
+                                'isolation': status['isolation']['available']})
     process = subprocess.run([sys.executable, '-I', str(root / 'scripts/qualify-transport.py'),
                               '--qualification-dir', str(data)], cwd=root, check=True, text=True, stdout=subprocess.PIPE)
     report = json.loads(process.stdout)

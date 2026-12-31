@@ -27,7 +27,7 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any, BinaryIO, Callable
 from urllib.parse import urlsplit
 
-from .sandbox import NativeSandbox
+from .sandbox import NativeSandbox, SandboxError
 from .tls import verified_ssl_context as runtime_ssl_context
 
 
@@ -73,7 +73,7 @@ def _open(url: str) -> BinaryIO:
     return opener.open(urllib.request.Request(url, headers={"User-Agent": "Phynite-Runtime-Installer"}), timeout=30)
 
 
-def transport_available(environment: dict[str, str]) -> bool:
+def transport_available(environment: dict[str, str], sandbox: NativeSandbox | None = None) -> bool:
     """The transport adapter imports BoltzTraP2 in the DFT interpreter, independent of PATH."""
     python = environment.get("PHYNITE_RUNTIME_PYTHON_TRANSPORT") or environment.get("PHYNITE_RUNTIME_PYTHON_DFT") or environment.get("PHYNITE_RUNTIME_PYTHON")
     if not python:
@@ -83,24 +83,32 @@ def transport_available(environment: dict[str, str]) -> bool:
     # Active runtime paths are release-specific. Polling status must not
     # repeatedly import the scientific stack while inspecting an open canvas.
     # A developer-managed interpreter can gain or lose a package in place.
-    return _check_transport(python, environment["PATH"], int(time.monotonic() // 300))
+    try:
+        return _check_transport(python, environment["PATH"], int(time.monotonic() // 300),
+                                sandbox if environment.get("PHYNITE_RUNTIME_PYTHON_TRANSPORT") else None)
+    except (OSError, SandboxError, subprocess.SubprocessError):
+        # Never cache a timeout as "missing" for five minutes on slow machines.
+        return False
 
 
 @lru_cache(maxsize=4)
-def _check_transport(python: str, path: str, _interval: int) -> bool:
-    try:
-        result = subprocess.run(
-            [python, "-I", "-B", "-c",
-             "from BoltzTraP2.io import _parse_ESPRESSO_bands; "
-             "from BoltzTraP2.dft import DFTData; "
-             "from BoltzTraP2.interface import btp2_main; "
-             "raise SystemExit(0 if all(map(callable, (_parse_ESPRESSO_bands, DFTData.bandana, btp2_main))) else 1)"],
-            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            env={"PATH": path, "OPENBLAS_NUM_THREADS": "1"}, timeout=10, check=False,
-        )
+def _check_transport(python: str, path: str, _interval: int, sandbox: NativeSandbox | None) -> bool:
+    argv = [python, "-I", "-B", "-c",
+            "from BoltzTraP2.io import _parse_ESPRESSO_bands; "
+            "from BoltzTraP2.dft import DFTData; "
+            "from BoltzTraP2.interface import btp2_main; "
+            "raise SystemExit(0 if all(map(callable, (_parse_ESPRESSO_bands, DFTData.bandana, btp2_main))) else 1)"]
+    # The companion imports matplotlib. Give cold font discovery the same
+    # isolated home and thread limits as setup without touching user caches.
+    with tempfile.TemporaryDirectory(prefix="transport-probe-") as temp:
+        work = Path(temp).resolve()
+        if sandbox is not None:
+            argv = sandbox.command(work, argv)
+        env = {"PATH": path, "HOME": str(work), "TMPDIR": str(work), "MPLCONFIGDIR": str(work / "mpl"),
+               "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"}
+        result = subprocess.run(argv, cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, timeout=45 if sandbox is not None else 10, check=False)
         return result.returncode == 0
-    except (OSError, subprocess.SubprocessError):
-        return False
 
 
 class RuntimeManager:
@@ -216,7 +224,7 @@ class RuntimeManager:
                     agent_contract = {"component": value.get("component"), "requiredImports": value.get("requiredImports"), "acceptance": value.get("acceptance")}
             except (OSError, ValueError):
                 agent_contract = None
-        return {"platform": target, "transportAvailable": bool(binaries["pw.x"]) and transport_available(environment), "installed": installed, "availableComponents": available, "qualification": qualification, "requirements": requirements, "executables": binaries, "isolation": isolation, "progress": self.progress(), "downloadAvailable": bool(available), "agentRuntime": agent, "agentRuntimeContract": agent_contract}
+        return {"platform": target, "transportAvailable": bool(binaries["pw.x"]) and transport_available(environment, self.sandbox), "installed": installed, "availableComponents": available, "qualification": qualification, "requirements": requirements, "executables": binaries, "isolation": isolation, "progress": self.progress(), "downloadAvailable": bool(available), "agentRuntime": agent, "agentRuntimeContract": agent_contract}
 
     def progress(self) -> dict[str, Any]:
         with self._progress_lock:
@@ -299,7 +307,7 @@ class RuntimeManager:
                     from . import transport_runtime
                     environment = self.environment()
                     native_qe = bool(shutil.which("pw.x", path=environment["PATH"]))
-                    if not native_qe or not transport_available(environment):
+                    if not native_qe or not transport_available(environment, self.sandbox):
                         if not self.sandbox.probe()["available"]:
                             raise RuntimeInstallError("BoltzTraP2 requires verified OS isolation.")
                         dft = self._manifest()["components"].get("dft", {}).get(runtime_platform(), {})

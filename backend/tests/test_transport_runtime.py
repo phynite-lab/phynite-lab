@@ -176,6 +176,21 @@ class TransportRuntimeTests(unittest.TestCase):
         updated["dft"]["sha256"] = "different"
         self.assertIsNone(transport.interpreter(manager.root, updated, str(base)))
 
+    def test_managed_probe_uses_isolation_and_retries_after_cold_start_timeout(self):
+        env = {"PATH": os.defpath, "PHYNITE_RUNTIME_PYTHON_TRANSPORT": "companion"}
+        sandbox = self.manager.sandbox
+        sandbox.command = Mock(side_effect=lambda folder, argv: ["isolate", *argv])
+        with patch("backend.local_api.runtime.subprocess.run", side_effect=[
+            subprocess.TimeoutExpired("isolate", 45), subprocess.CompletedProcess([], 0)
+        ]) as check:
+            self.assertFalse(transport_available(env, sandbox))
+            self.assertTrue(transport_available(env, sandbox))
+            self.assertTrue(transport_available(env, sandbox))
+            self.assertEqual(check.call_count, 2)
+            self.assertEqual(check.call_args.args[0][:2], ["isolate", "companion"])
+            self.assertEqual(check.call_args.kwargs["env"]["HOME"], str(check.call_args.kwargs["cwd"]))
+            self.assertFalse(check.call_args.kwargs["cwd"].exists())
+
     def test_companion_checked_before_base_interpreter_and_stop_when_probe_fails(self):
         env = {"PATH": os.defpath, "PHYNITE_RUNTIME_PYTHON_DFT": "other", "PHYNITE_RUNTIME_PYTHON_TRANSPORT": "companion"}
         with patch("backend.local_api.runtime._check_transport", return_value=True) as check:
