@@ -101,6 +101,26 @@ def digest(value: Any) -> str:
 def identifier(value: Any) -> bool:
     return isinstance(value, str) and bool(re.fullmatch('[A-Za-z0-9_-]{1,200}', value))
 
+def _study_reference(study: dict[str, Any]) -> dict[str, Any]:
+    """Local immutable study evidence, never the full draft or its private notes."""
+    source_id = study.get('sourceNodeId')
+    if not identifier(source_id) or not all(isinstance(study.get(key), str) and
+        re.fullmatch('[a-f0-9]{64}', study[key]) for key in ('sourceSha256', 'templateSha256')):
+        return {}
+    result = {key: study[key] for key in ('sourceNodeId', 'sourceSha256', 'templateSha256')}
+    cell = study.get('referenceCell')
+    if not isinstance(cell, dict) or set(cell) != {'vectors', 'periodic'}:
+        return result
+    vectors, periodic = cell['vectors'], cell['periodic']
+    if (isinstance(periodic, list) and len(periodic) == 3 and all(type(enabled) is bool for enabled in periodic)
+            and isinstance(vectors, list) and len(vectors) == 3
+            and all(isinstance(row, list) and len(row) == 3 and
+                    all(type(x) in (int, float) and -2**53 < x < 2**53 and math.isfinite(x) for x in row)
+                    for row in vectors)):
+        result['referenceCell'] = cell
+    return result
+
+
 def order(graph: dict[str, Any], targets: list[str] | None=None) -> list[str]:
     nodes = {node['id'] for node in graph['nodes']}
     inputs = {node_id: sorted((edge['source'] for edge in graph['edges'] if edge['target'] == node_id)) for node_id in nodes}
@@ -1003,9 +1023,14 @@ class ProjectWorkflowApi:
                             and identifier(study.get('studyId')) and len(study['studyId']) <= 128
                             and study['studyId'][0].isalnum() and identifier(study.get('parameter'))):
                         row['executedNode']['study'] = {'id': study['studyId'], 'parameter': study['parameter']}
+                        index = study.get('caseIndex')
+                        if type(index) is int and 0 <= index < 32:
+                            row['executedNode']['study']['caseIndex'] = index
                         value = study.get('value')
                         if type(value) in (int, float) and -2**53 < value < 2**53 and math.isfinite(value):
                             row['executedNode']['study']['value'] = value
+                        if node['kind'] == 'scf':
+                            row['executedNode']['study'].update(_study_reference(study))
                 attempts.append(row)
         return {'run': {key: item[key] for key in ('id', 'projectId', 'workflowRevision', 'status', 'createdAt', 'targets')} | {'attempts': attempts}}
 

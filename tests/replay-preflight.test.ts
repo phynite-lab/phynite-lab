@@ -13,12 +13,12 @@ const model = part('model.upf', 'data', 'fixture-model');
 const source = part('source.xyz', 'data', 'fixture-source');
 
 async function packageFixture({ md = false, runId = 'fixture', input = 'fixture-input', energy = 0, missing = false,
-  version = 'fixture v1', temperature = 1, structure = 'fixture', sampleTime = 1, fakeId = false, fakeRole = false, fakeModel = false, synthetic = false } = {}) {
+  version = 'fixture v1', temperature = 1, structure = 'fixture', sampleTime = 1, fakeId = false, fakeRole = false, fakeModel = false, synthetic = false, xml = false, wrongXml = false } = {}) {
   const files = md
     ? [part('in.lammps', 'input', input), part('data.structure', 'input', structure), part('log.lammps', 'log', 'fixture'), source,
       part('thermo.json', 'data', JSON.stringify([{ timePs: 0, step: 0, tempK: 0 }, { timePs: sampleTime, step: 1, tempK: temperature },
         { timePs: 2, step: 2, tempK: 0 }]))]
-    : [part('inputs/scf.in', 'input', input), part('logs/scf.out', 'log', 'fixture'), part('data/fixture.dat', 'data', 'fixture')];
+    : [part('inputs/scf.in', 'input', input), part('logs/scf.out', 'log', 'fixture'), xml ? part('evidence/scf.xml','evidence','fixture') : part('data/fixture.dat', 'data', 'fixture')];
   if (!missing) files.push(model);
   const artifacts = files.map(file => ({ path: file.path, sizeBytes: file.bytes.length, sha256: digest(file.bytes), role: fakeRole ? 'log' : file.role }));
   const modelIdentity = [{ filename: model.path, sha256: fakeModel ? 'a'.repeat(64) : digest(model.bytes) }];
@@ -35,7 +35,8 @@ async function packageFixture({ md = false, runId = 'fixture', input = 'fixture-
     provenance: { ...provenance, syntheticData: synthetic }, artifacts,
     summary: { converged: true, jobDone: true, totalEnergyRy: energy, stageConvergence: [{
       stage: 'scf', calculationMode: 'scf', jobDone: true, electronicConvergence: 'converged', hybridConvergence: 'not-applicable',
-      scfAccuracy: { status: 'verified', source: 'qe-log-bound', residualRy: 0, residualUpperRy: 0, thresholdRy: 1e-6 },
+      scfAccuracy: { status: 'verified', source: 'qe-log-bound', residualRy: 0, residualUpperRy: 0, thresholdRy: 1e-6,
+        ...(xml && {source:'qe-stage-xml',xmlPath:'evidence/scf.xml',xmlSha256:wrongXml ? 'f'.repeat(64) : digest(files[2].bytes)}) },
     }] },
   };
   return buildStudyReplayPackage([
@@ -137,4 +138,14 @@ test('MD replay compares sample means on the same clock and exact executed input
     const changed = await read(variant);
     assert.throws(() => compareReplay(reference, changed, 1, window), /same verified inputs/);
   }
+});
+
+test('SCF archives accept retained QE stage XML only when bound to the reported checksum', async () => {
+  const archive = await packageFixture({ xml:true });
+  const manifest = JSON.parse(new TextDecoder().decode(unzipSync(archive)['study-manifest.json']));
+  assert.deepEqual(manifest.missingRoles,[]);
+  const result = await preflightReplay(blob(archive));
+  assert.deepEqual(result.issues,[]);
+  assert.equal(result.energy?.value,0);
+  await assert.rejects(preflightReplay(blob(await packageFixture({xml:true,wrongXml:true}))),/stage XML/);
 });

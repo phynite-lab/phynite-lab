@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from backend.local_api.domain.api import PhyniteApi
 from backend.local_api.domain.phynite_core import ApiError, owner_partition
-from backend.local_api.domain.project_workflow import DEFAULT_QE_DRAFT, ProjectWorkflowApi, encoded, fingerprints
+from backend.local_api.domain.project_workflow import DEFAULT_QE_DRAFT, ProjectWorkflowApi, _study_reference, encoded, fingerprints
 from backend.local_api.services import LocalServices
 
 
@@ -226,7 +226,7 @@ class LocalWorkflowReadinessTests(unittest.TestCase):
         unhydrated_snapshot_wf = copy.deepcopy(minimal)
         unhydrated_snapshot_wf['nodes'][0]['configuration'] = {}
         unhydrated_snapshot_wf['nodes'][1]['configuration']['parameterStudy'] = {
-            'version': 1, 'studyId': 'study_original', 'parameter': 'cutoff', 'value': 60, 'question': 'private question',
+            'version': 1, 'studyId': 'study_original', 'parameter': 'cutoff', 'caseIndex': 0, 'value': 60, 'question': 'private question',
         }
         self.call('PUT', payload={'workflow': minimal, 'baseRevision': 0})
         snapshot = {
@@ -273,10 +273,21 @@ class LocalWorkflowReadinessTests(unittest.TestCase):
         self.assertFalse(loaded_after['attempts'][1]['outdated'])
         self.assertEqual(loaded_after['attempts'][1]['executedNode'], {
             'kind': 'scf', 'name': minimal['nodes'][1]['name'],
-            'study': {'id': 'study_original', 'parameter': 'cutoff', 'value': 60},
+            'study': {'id': 'study_original', 'parameter': 'cutoff', 'caseIndex': 0, 'value': 60},
         })
         edited_hashes = fingerprints(edited)
         self.assertFalse(self.workflow.attempt_matches_fingerprint('user-1', 'prj_1', scf_attempt, edited_hashes['scf']))
+
+
+    def test_local_study_reference_does_not_include_draft_or_untyped_fields(self):
+        metadata = {'sourceNodeId': 'crystal', 'sourceSha256': 'a'*64, 'templateSha256': 'b'*64}
+        cell = {'vectors': [[5, 0., 0], [0, 5, 0], [0, 0, 5]], 'periodic': [True, True, True]}
+        study = {**metadata, 'referenceCell': cell, 'question': 'private', 'name': 'private'}
+        self.assertEqual(_study_reference(study), {**metadata, 'referenceCell': cell})
+        for extra in ({'note': 'private'}, {'periodic': [1, 1, 1]}, {'vectors': [[1, 0, 0]]},
+                      {'vectors': [[1, 2, float('nan')]]*3}, {'vectors': [['private', 1, 2]]*3}):
+            self.assertEqual(_study_reference({**study, 'referenceCell': {**cell, **extra}}), metadata)
+        self.assertFalse(_study_reference({**study, 'sourceSha256': 'wrong'}))
 
 
 if __name__ == "__main__":

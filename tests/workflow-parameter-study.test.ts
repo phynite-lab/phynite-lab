@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createParameterStudy, previewParameterStudy, studyRange, studyValues, type QeParameterStudy } from '../lib/workflow-parameter-study.ts';
+import { createParameterStudy, previewParameterStudy, referenceForComparison, studyParameters, studyRange, studyValues, type QeParameterStudy, type StudyProvenance } from '../lib/workflow-parameter-study.ts';
 import { cellVectorsFromLattice, cellVolume } from '../lib/crystal-cell.ts';
 import { emptyProjectWorkflow, type ProjectWorkflow } from '../lib/project-workflow.ts';
-import { workflowQeDraft } from '../lib/project-workflow-compiler.ts';
+import { qeInvariant } from '../lib/scientific-compare.ts';
+import { compileWorkflowDft, workflowQeDraft } from '../lib/project-workflow-compiler.ts';
 import { restoreWorkflowEditor, workflowEditorReducer, workflowStudyTab } from '../lib/workflow-editor-state.ts';
 
 function fixture(): ProjectWorkflow {
@@ -168,4 +169,52 @@ test('extract-frame module is recognized as a valid study template source', () =
   const cases = previewParameterStudy(graph, { name: 'Extracted study', templateId: 'scf', parameter: 'isotropic', values: [-2, 0, 2] });
   assert.equal(cases.length, 3);
   near(cases[1].volume, 125);
+});
+
+test('every QE study axis verifies its compiled case and keeps all unrelated settings in the comparison',async () => {
+  for (const definition of studyParameters) {
+    if (definition.id === 'target-temperature' || definition.id === 'velocity-seed') continue;
+    const graph = fixture();
+    Object.assign(graph.nodes[1].configuration.draft!,{ occupationPolicy:'manual',occupations:'smearing' });
+    const values = studyValues(definition.values);
+    const parameter = definition.id;
+    const built = await createParameterStudy(graph,study(parameter,values),{x:100,y:20});
+    const variants = built.workflow.nodes.filter(node => node.kind === 'scf' && built.nodeIds.includes(node.id));
+    for (const node of built.workflow.nodes) if(node.kind === 'structure') {
+      node.resources = [{kind:'structure',id:'source'}];
+    }
+    const identities = new Set<string>();
+    for (const node of variants) {
+      const meta = node.configuration.parameterStudy as StudyProvenance;
+      const input = compileWorkflowDft(built.workflow,node,'Project workflow').qeInput as string;
+      const check = (text:string,expected=meta.value) => qeInvariant(text, parameter, expected, meta.referenceCell);
+      assert.throws(()=>check(input,meta.value+1), /stale/, parameter);
+      identities.add(check(input));
+      assert.notEqual(check(input),check(input.replace('nspin = 1','nspin = 2')),parameter);
+      if(definition.geometry) {
+        assert.throws(()=>check(input.replace('CELL_PARAMETERS angstrom','CELL_PARAMETERS bohr')), /stale/);
+        assert.throws(()=>check(input.replace(/(CELL_PARAMETERS angstrom\n)\S+/, '$1'+'999999.0000000000')), /stale/);
+        assert.notEqual(check(input),check(input.replace('0.2500000000','0.3500000000')));
+        const signed = input.replace(/(ATOMIC_POSITIONS crystal\nMn\s+)0\.0000000000/,'$1-0.0000000000');
+        assert.notEqual(signed,input);
+        assert.equal(check(signed),check(input));
+        assert.notEqual(check(signed.replace(/(ATOMIC_POSITIONS crystal\nMn\s+)-0\.0000000000/,'$1-0.0000000001')),check(input));
+        const prior = { ...meta, id:meta.studyId, referenceCell:undefined };
+        assert.deepEqual(await referenceForComparison(graph,prior),meta.referenceCell);
+        await assert.rejects(referenceForComparison(built.workflow,prior), /stale/);
+        assert.deepEqual(await referenceForComparison(built.workflow,{...meta,id:meta.studyId}),meta.referenceCell);
+      }
+    }
+    assert.equal(variants.length, values.length);
+    assert.equal(identities.size,1,parameter);
+  }
+});
+
+test('a k-grid sweep varying from one preserves fixed vacuum axes, and smearing requires its occupation mode',()=>{
+  const ref = { vectors:[[3,0,0],[0,3,0],[0,0,18]] as [[number,number,number],[number,number,number],[number,number,number]],
+    periodic:[true,true,false] as [boolean,boolean,boolean] };
+  const mesh = (n:number) => 'K_POINTS automatic\n'+n+' '+n+' 1 0 0 0\n';
+  assert.equal(qeInvariant(mesh(1),'k-grid',1,ref),qeInvariant(mesh(4),'k-grid',4,ref));
+  assert.throws(()=>qeInvariant('K_POINTS automatic\n4 4 4 0 0 0\n','k-grid',4,ref),/stale/);
+  assert.throws(()=>qeInvariant("&SYSTEM\n occupations = 'fixed'\n degauss = 0.02\n/",'smearing',0.02),/stale/);
 });

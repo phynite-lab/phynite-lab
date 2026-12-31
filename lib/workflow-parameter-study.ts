@@ -1,6 +1,7 @@
+import { deformCell, variesCell, type CellTransform, type StudyCell } from './study-cell.ts';
 import { isMdParameter, mdStudyCases, mdStudyParameters, type MdParameter } from './md-parameter-study.ts';
-import { cellVectorsFromLattice, cellVolume, latticeFromCellVectors, type CellVectors } from './crystal-cell.ts';
-import { cleanWorkflowClipboardValue, parseProjectWorkflow, stableWorkflowJson, type ProjectWorkflow, type WorkflowNode } from './project-workflow.ts';
+import { cellVectorsFromLattice, cellVolume, latticeFromCellVectors } from './crystal-cell.ts';
+import { cleanWorkflowClipboardValue, parseProjectWorkflow, stableWorkflowJson, type ExecutedStudy, type ProjectWorkflow, type WorkflowNode } from './project-workflow.ts';
 import { workflowMaterial, workflowQeDraft } from './project-workflow-compiler.ts';
 import { resolveCutoff } from './qe-adaptive.ts';
 import { qeMethodIssue } from './qe-input.ts';
@@ -26,8 +27,8 @@ export const studyParameters = [
 ] as const;
 export type StudyParameter = typeof studyParameters[number]['id'];
 export type ParameterStudy = { question?: string; name: string; templateId: string; parameter: StudyParameter; values: number[] };
-export type StudyCase = { value: number; structure: ParsedStructure; draft: ReturnType<typeof workflowQeDraft>; volume: number; transforms: { latticeScale?: number[]; cartesianDeformation?: CellVectors } };
-export type StudyProvenance = { question?: string; version: 1; studyId: string; name: string; parameter: StudyParameter; value: number; unit: string; caseIndex: number; sourceNodeId: string; sourceSha256: string; templateNodeId: string; templateSha256: string; createdAt: string; stage?: { id: string; kind: string; original: number }; transforms: StudyCase['transforms'] };
+export type StudyCase = { value: number; structure: ParsedStructure; draft: ReturnType<typeof workflowQeDraft>; volume: number; transforms: CellTransform };
+export type StudyProvenance = { question?: string; version: 1; studyId: string; name: string; parameter: StudyParameter; value: number; unit: string; caseIndex: number; sourceNodeId: string; sourceSha256: string; templateNodeId: string; templateSha256: string; createdAt: string; stage?: { id: string; kind: string; original: number }; transforms: StudyCase['transforms']; referenceCell?: StudyCell };
 const analysisKinds = new Set(['bands', 'dos', 'phonon', 'btp2']);
 export const parameterDefinition = (id: StudyParameter) => {
   const definition = studyParameters.find(parameter => parameter.id === id);
@@ -90,29 +91,8 @@ export function previewParameterStudy(graph: ProjectWorkflow, study: ParameterSt
     const next = structuredClone(structure), effective = structuredClone(draft);
     const transforms: StudyCase['transforms'] = {};
     if (definition.geometry) {
-      const axes = study.parameter === 'strain-a' ? [0] : study.parameter === 'strain-b' ? [1] : study.parameter === 'strain-c' ? [2] : study.parameter === 'biaxial-ab' ? [0, 1] : [0, 1, 2];
-      if (study.parameter.startsWith('shear-') ? !periodic.every(Boolean) : axes.some(axis => !periodic[axis])) throw new Error('This deformation would change a nonperiodic/vacuum axis. Choose only periodic lattice axes; Cartesian shear requires a fully periodic reference.');
-      let vectors: CellVectors;
-      if (study.parameter.startsWith('shear-')) {
-        if (Math.abs(value) > 100) throw new Error('Use simple shear γ between −100% and 100%.');
-        const gamma = value / 100;
-        if (study.parameter === 'shear-xy') {
-          transforms.cartesianDeformation = [[1, gamma, 0], [0, 1, 0], [0, 0, 1]];
-          vectors = sourceVectors.map(([x, y, z]) => [x + gamma * y, y, z]) as CellVectors;
-        } else if (study.parameter === 'shear-xz') {
-          transforms.cartesianDeformation = [[1, 0, gamma], [0, 1, 0], [0, 0, 1]];
-          vectors = sourceVectors.map(([x, y, z]) => [x + gamma * z, y, z]) as CellVectors;
-        } else {
-          transforms.cartesianDeformation = [[1, 0, 0], [0, 1, gamma], [0, 0, 1]];
-          vectors = sourceVectors.map(([x, y, z]) => [x, y + gamma * z, z]) as CellVectors;
-        }
-      } else {
-        if (value <= -100 || value > 100) throw new Error('Use a deformation above −100% and at most 100%; the cell must stay nonsingular.');
-        const factor = 1 + value / 100;
-        const scale = study.parameter === 'volume' ? [Math.cbrt(factor), Math.cbrt(factor), Math.cbrt(factor)] : study.parameter === 'ca-ratio' ? [factor ** (-1 / 3), factor ** (-1 / 3), factor ** (2 / 3)] : [0, 1, 2].map(axis => axes.includes(axis) ? factor : 1);
-        transforms.latticeScale = scale;
-        vectors = sourceVectors.map((vector, axis) => vector.map(component => component * scale[axis])) as CellVectors;
-      }
+      const { vectors, transforms: applied } = deformCell({ vectors: sourceVectors, periodic }, study.parameter, value);
+      Object.assign(transforms, applied);
       next.lattice = { ...latticeFromCellVectors(vectors), periodic: [...periodic] };
     } else {
       if (study.parameter === 'cutoff' || study.parameter === 'density-cutoff') {
@@ -141,6 +121,26 @@ export function previewParameterStudy(graph: ProjectWorkflow, study: ParameterSt
   });
 }
 const hash = async (value: unknown) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(stableWorkflowJson(value)))), byte => byte.toString(16).padStart(2, '0')).join('');
+function studyCell(structure: ParsedStructure): StudyCell {
+  return {
+    vectors: cellVectorsFromLattice(structure.lattice),
+    periodic: (structure as ParsedStructure & { periodic?: StudyCell['periodic'] }).periodic ?? structure.lattice.periodic ?? [true, true, true],
+  };
+}
+
+export async function referenceForComparison(graph: ProjectWorkflow, study?: ExecutedStudy) {
+  if (!study || !(variesCell(study.parameter) || study.parameter === 'k-grid')) return;
+  if (study.referenceCell) return study.referenceCell;
+  // Earlier releases kept just the source digest. A mutable canvas can only
+  // supply the old reference if its complete source and resources still match.
+  const source = graph.nodes.find(item => item.id === study.sourceNodeId);
+  const structure = source?.configuration.structure as ParsedStructure | undefined;
+  if (source && structure?.lattice && await hash({ structure, resources: source.resources }) === study.sourceSha256) {
+    return studyCell(structure);
+  }
+  if (variesCell(study.parameter)) throw Error('stale');
+}
+
 /** Materialize ordinary graph nodes. Existing upload/compiler/approval/scheduler own execution. */
 export async function createParameterStudy(graph: ProjectWorkflow, study: ParameterStudy, point: { x: number; y: number }, createId = () => `study_${crypto.randomUUID()}`) {
   const cases = previewParameterStudy(graph, study), definition = parameterDefinition(study.parameter);
@@ -149,12 +149,15 @@ export async function createParameterStudy(graph: ProjectWorkflow, study: Parame
   const [sourceSha256, templateSha256] = await Promise.all([hash({ structure, resources: source.resources }), hash(root.kind === 'md' ? { md: root, analyses } : { scf: root, analyses })]);
   const nodes: WorkflowNode[] = [], edges: ProjectWorkflow['edges'] = [], groups: ProjectWorkflow['groups'] = [];
   const templateNodes = [root, ...analyses];
+  // Freeze the undeformed cell locally. A later edit or removal of the
+  // template must not redefine a historical study's coordinate system.
+  const referenceCell = definition.geometry || study.parameter === 'k-grid' ? studyCell(structure) : undefined;
   const referenceId = definition.geometry ? '' : createId();
   if (referenceId) nodes.push({ id: referenceId, kind: 'structure', name: `${study.name.trim()} · reference`, position: { ...point }, resources: [], configuration: { structure: structuredClone(structure), studyReference: { version: 1, studyId, sourceNodeId: source.id, sourceSha256 } } });
   cases.forEach((variant, caseIndex) => {
     const groupId = createId(), sourceId = definition.geometry ? createId() : referenceId;
     const suffix = `${variant.value} ${definition.unit}`;
-    const provenance: StudyProvenance = { version: 1, studyId, ...(study.question?.trim() && { question: study.question.trim() }), name: study.name.trim(), parameter: study.parameter, value: variant.value, unit: definition.unit, caseIndex, sourceNodeId: source.id, sourceSha256, templateNodeId: root.id, templateSha256, createdAt, ...('stage' in variant ? { stage: variant.stage, transforms: {} } : { transforms: variant.transforms }) };
+    const provenance: StudyProvenance = { version: 1, studyId, ...(study.question?.trim() && { question: study.question.trim() }), name: study.name.trim(), parameter: study.parameter, value: variant.value, unit: definition.unit, caseIndex, sourceNodeId: source.id, sourceSha256, templateNodeId: root.id, templateSha256, createdAt, ...(referenceCell && { referenceCell }), ...('stage' in variant ? { stage: variant.stage, transforms: {} } : { transforms: variant.transforms }) };
     const row = point.y + caseIndex * Math.max(280, analyses.length * 150 + 70);
     const memberIds: string[] = [];
     if (definition.geometry && 'structure' in variant) {

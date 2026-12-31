@@ -1,3 +1,4 @@
+import type { StudyCell } from './study-cell.ts';
 import { readNodeTool } from './tool-node.ts';
 import { compatibleTools } from './tools-sdk.ts';
 /** Project-scoped scientific graph. Layout and editor state never identify a run. */
@@ -15,8 +16,12 @@ export type WorkflowGroup = { id: string; name: string; nodeIds: string[] };
 export type ProjectWorkflow = { version: 1; projectId: string; nodes: WorkflowNode[]; edges: WorkflowEdge[]; groups: WorkflowGroup[] };
 export type WorkflowEnvelope = { workflow: ProjectWorkflow; revision: number; migrated?: boolean };
 export type WorkflowAttemptStatus = 'pending' | 'queued' | 'running' | 'completed' | 'ready' | 'reused' | 'failed' | 'blocked' | 'cancelled';
+export type ExecutedStudy = {
+  id: string; parameter: string; caseIndex?: number; value?: number;
+  sourceNodeId?: string; sourceSha256?: string; templateSha256?: string; referenceCell?: StudyCell;
+};
 export type WorkflowAttempt = {
-  executedNode?: { kind: 'scf' | 'md'; name: string; study?: { id: string; parameter: string; value?: number } };
+  executedNode?: { kind: 'scf' | 'md'; name: string; study?: ExecutedStudy };
   nodeId: string; fingerprint: string; status: WorkflowAttemptStatus; jobId?: string; jobKind?: string; error?: string; outdated?: boolean; result?: Record<string, unknown>; sourceAttemptId?: string };
 export type ProjectRun = { id: string; projectId: string; workflowRevision: number; status: string; createdAt: string; targets: string[]; attempts: WorkflowAttempt[] };
 export type WorkflowHpcCompute = {

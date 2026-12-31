@@ -74,6 +74,16 @@ export function fitMsdDiffusion(points: Array<{ timePs: number; msdAngstrom2: nu
   return { diffusionM2PerSecond: slope < 0 ? null : slope * 1e-8 / (2 * dimensions), slopeAngstrom2PerPs: slope, interceptAngstrom2: intercept, rSquared: total === 0 ? null : 1 - residual / total, window, dimensions, samples: n, status: slope < 0 ? 'non-diffusive-fit' : 'fit-requires-diffusive-regime-validation', uncertainty: null, uncertaintyReason: 'Correlated MSD points do not establish independent sampling. Fit independent replicas/windows and record uncertainty separately.', displacementRequirement: 'Solver MSD or unwrapped/image-aware positions, declared COM subtraction and reference state.' };
 }
 
+// SCF often emits only an XML evidence record, while other QE stages emit
+// raw-data. Submitted inputs and the optional study notes are not solver output.
+export function missingStudyRoles(domain:'dft'|'md', files:{path:string; role:string; sizeBytes:number}[]) {
+  return ['input','log','runtime','data'].filter(role => !files.some(file =>
+    file.sizeBytes > 0 && !file.path.startsWith('submitted/') &&
+    (file.role === role || (role === 'data' && domain === 'dft' &&
+      ((file.role === 'raw-data' && file.path.startsWith('executed/data/')) ||
+       (file.role === 'evidence' && /^executed\/evidence\/[\w.-]+\.xml$/.test(file.path)))))));
+}
+
 export type StudyPackageFile = { path: string; bytes: Uint8Array; sha256?: string; role: string };
 export function studyModelDependencies(provenance: unknown, files: StudyPackageFile[]) {
   const record = provenance && typeof provenance === 'object' ? provenance as Record<string, unknown> : {};
@@ -113,7 +123,7 @@ export async function buildStudyReplayPackage(files: StudyPackageFile[], context
     entries['study-evidence.json'] = bytes;
     manifestFiles.push({ path: 'study-evidence.json', role: 'evidence', sha256: digest(bytes), sizeBytes: bytes.length });
   }
-  const missingRoles = ['input', 'log', 'runtime', 'data'].filter(role => !files.some(file => file.role === role));
+  const missingRoles = missingStudyRoles(context.domain, manifestFiles);
   const missingDependencies = (context.dependencies ?? []).filter(dep => !dep.included);
   if ((context.dependencies ?? []).some(dep => !hash(dep.sha256) || !text(dep.source))) throw new Error('Study model dependencies require exact hashes and acquisition/source instructions.');
   if ((context.dependencies ?? []).some(dep => dep.included && !manifestFiles.some(file => file.sha256 === dep.sha256))) throw new Error('An included model dependency must match an actual packaged file hash.');

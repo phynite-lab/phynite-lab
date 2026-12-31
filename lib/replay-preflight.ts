@@ -1,7 +1,7 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { energyMeasurement, mdMeasurement, units, type Metric } from './scientific-compare.ts';
 import { qeResultAccepted } from './qe-convergence.ts';
-import { readMdThermoEvidence, validateStudyEvidence } from './study-evidence.ts';
+import { missingStudyRoles, readMdThermoEvidence, validateStudyEvidence } from './study-evidence.ts';
 
 const maxBytes = 200_000_000;
 const manifestPath = 'study-manifest.json';
@@ -142,9 +142,7 @@ export async function preflightReplay(archive: Blob, modelsOnDevice: readonly Bl
     file.role = row.role;
   }
   check(declared.size === files.size - 1, 'Study ZIP contains unlisted files.');
-  for (const role of ['input', 'log', 'runtime', 'data']) {
-    if (![...files].some(([path, file]) => file.role === role && file.size && !path.startsWith('submitted/'))) issues.push('Missing executed ' + role + ' file.');
-  }
+  for (const role of missingStudyRoles(report.domain, manifest.files)) issues.push('Missing executed ' + role + ' file.');
   const models = manifest.dependencies ?? [];
   check(Array.isArray(models) && models.length <= 512, manifestError);
   const contents = new Set([...files.values()].map(file => file.digest));
@@ -254,6 +252,13 @@ export async function preflightReplay(archive: Blob, modelsOnDevice: readonly Bl
     }
     const summary = record(runtime.summary) ? runtime.summary : {};
     if (!qeResultAccepted(summary, String(runtime.calculationType))) issues.push('Incomplete QE convergence evidence.');
+    for (const stage of Array.isArray(summary.stageConvergence) ? summary.stageConvergence : []) {
+      const accuracy = stage?.scfAccuracy;
+      if (accuracy?.source !== 'qe-stage-xml') continue;
+      const xml = text(accuracy.xmlPath) && files.get('executed/' + accuracy.xmlPath);
+      check(xml && xml.role === 'evidence' && xml.size && xml.digest === accuracy.xmlSha256,
+        'QE stage XML differs from its convergence evidence.');
+    }
     const input = files.get(scfPath);
     if (runtime.calculationType === 'Total energy' && input?.content && !issues.length) {
       try {
