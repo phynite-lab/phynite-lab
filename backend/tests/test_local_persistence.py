@@ -6,10 +6,11 @@ import tempfile
 import threading
 import unittest
 from decimal import Decimal
+from unittest.mock import patch
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 
-from backend.local_api.sqlite_store import SQLiteTable, StorageError
+from backend.local_api.sqlite_store import SQLiteTable, StorageError, unpack
 from backend.local_api.filesystem_store import FilesystemObjects
 
 
@@ -55,6 +56,46 @@ class LocalPersistenceTests(unittest.TestCase):
         first = self.table.query(**request); second = self.table.query(**request, ExclusiveStartKey=first["LastEvaluatedKey"])
         self.assertEqual(len(first["Items"]), 2); self.assertEqual(len(second["Items"]), 1)
         self.assertTrue(all(item["PK"] == "owner-a" for item in first["Items"] + second["Items"]))
+
+    def test_status_queries_decode_only_the_requested_partition_and_literal_prefix(self):
+        prefix = "RUN_%#π"
+        for owner in ("a", "b"):
+            for i, key in enumerate(("JOB", "RUN_X#π", prefix, prefix + "\0end", prefix + "\U0010ffffx", "Z")):
+                self.table.put_item(Item={"PK": owner, "SK": key, "value": Decimal(i)})
+        request = {"KeyConditionExpression": "PK = :pk AND begins_with(SK, :prefix)",
+                   "ExpressionAttributeValues": {":pk": "a", ":prefix": prefix}, "ScanIndexForward": False}
+        with patch("backend.local_api.sqlite_store.unpack", wraps=unpack) as decode:
+            result = self.table.query(**request)
+        self.assertEqual([row["value"] for row in result["Items"]], [4, 3, 2])
+        self.assertEqual(decode.call_count, 3)
+        # An aliased expression exercises the general parser for comparison.
+        for value in (prefix, "", "RUN_", "absent", "JOB"):
+            request["ExpressionAttributeValues"][":prefix"] = value
+            general = {**request, "KeyConditionExpression": "#p = :pk AND begins_with(#s, :prefix)",
+                       "ExpressionAttributeNames": {"#p": "PK", "#s": "SK"}}
+            self.assertEqual(self.table.query(**request), self.table.query(**general))
+        self.assertEqual(self.table.query(KeyConditionExpression="PK = :pk OR SK = :sk",
+                          ExpressionAttributeValues={":pk": "a", ":sk": "Z"})["Count"], 7)
+
+    def test_project_and_queue_queries_use_exact_keys_including_legacy_json(self):
+        for key in ("GSI1", "GSI2"):
+            self.table.put_item(Item={"PK": "owner", "SK": key, key + "PK": "PROJECT#A", key + "SK": "RUN#2"})
+            self.table.put_item(Item={"PK": "owner", "SK": key + "-noise", "note": "PROJECT#A",
+                                      key + "PK": "PROJECT#AB", key + "SK": "RUN#2"})
+        for i in range(10):
+            self.table.put_item(Item={"PK": "other", "SK": str(i)})
+        with self.table.atomic() as db:
+            db.execute("INSERT INTO records VALUES (?,?,?)", ("old", "key",
+                       r'{"PK":"old","SK":"key","GSI1PK":"PROJECT\u0023A","GSI1SK":"RUN#1"}'))
+        for index, key, count in (("ProjectIndex", "GSI1", 2), ("BatchIndex", "GSI2", 1)):
+            request = {"IndexName": index, "ExpressionAttributeValues": {":id": "PROJECT#A", ":prefix": "RUN#"}}
+            expression = key + "PK = :id AND begins_with(" + key + "SK, :prefix)"
+            with patch("backend.local_api.sqlite_store.unpack", wraps=unpack) as decode:
+                result = self.table.query(**request, KeyConditionExpression=expression)
+            self.assertLess(decode.call_count, 10)
+            self.assertEqual(result["Count"], count)
+            self.assertEqual(result, self.table.query(**request, KeyConditionExpression="(" + expression + ")"))
+            self.assertEqual(result["Items"][-1]["SK"], key)
 
     def test_update_nested_conditions_and_missing_comparisons(self):
         self.table.put_item(Item={"PK": "o", "SK": "j", "status": "QUEUED"})

@@ -51,6 +51,8 @@ test('an open project checks local worker support without hiding existing remote
   assert.equal(availableNodeKinds(ready, disabledModules('qe')).has('scf'), false);
   assert.equal(localModuleMissing(node, ready), false);
   assert.equal(localModuleMissing({ ...node, kind: 'btp2' }, ready), true);
+  ready.runtime.transportChecking = true;
+  assert.equal(localModuleMissing({ ...node, kind: 'btp2' }, ready), false);
 });
 
 test('runtime install eligibility tracks the current manifest, progress and host state', () => {
@@ -228,6 +230,15 @@ test('transport installs independently on qualified hosts and requires QE for ex
   runtime.availableComponents.push('dft');
   assert.equal(installableComponent('btp', state), 'transport');
   assert.equal(kinds(state).includes('btp2'), false);
+  runtime.transportChecking = true;
+  state.capabilities = { solver: ['qe', 'md-simulation'] };
+  assert.equal(moduleReadiness('btp', state).status, 'checking');
+  assert.equal(installableComponent('btp', state), null);
+  assert.equal(kinds(state).includes('btp2'), false);
+  assert.equal(kinds(state).includes('scf'), true);
+  assert.equal(kinds(state).includes('md'), true);
+  delete runtime.transportChecking;
+  state.capabilities = { solver: [] };
   runtime.installed.dft = {};
   runtime.progress = { tool: 'btp', component: 'transport', state: 'downloading' };
   assert.equal(installableComponent('btp', state), null);

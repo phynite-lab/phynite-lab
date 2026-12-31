@@ -34,7 +34,8 @@ export function useResearchModules(local: boolean, interval = 30_000, selection?
   const [inventory, setInventory] = useState<ClusterInventory | null>(null);
   const watchClusters = local && !!selection;
   const observingInstall = installingTool(snapshot?.runtime.progress);
-  const pollInterval = observingInstall ? (interval <= 5000 ? 400 : 1500) : interval;
+  const pollInterval = observingInstall ? (interval <= 5000 ? 400 : 1500)
+    : snapshot?.runtime.transportChecking ? Math.min(1500, interval) : interval;
   useEffect(() => {
     if (!watchClusters) return;
     let active = true;

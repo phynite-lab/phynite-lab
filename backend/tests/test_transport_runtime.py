@@ -209,6 +209,31 @@ class TransportRuntimeTests(unittest.TestCase):
         updated["dft"]["sha256"] = "different"
         self.assertIsNone(transport.interpreter(manager.root, updated, str(base)))
 
+    def test_passive_inventory_shares_one_pending_transport_probe_and_fences_environment_changes(self):
+        started, release = threading.Event(), threading.Event()
+
+        def probe(env, sandbox):
+            self.assertIs(sandbox, self.manager.sandbox)
+            started.set()
+            self.assertTrue(release.wait(5))
+            return env["PATH"] == "first"
+
+        with patch("backend.local_api.runtime.transport_available", side_effect=probe) as check:
+            try:
+                for path in ("first", "first", "second"):
+                    self.assertEqual(self.manager._transport_status({"PATH": path}), {"transportChecking": True})
+                self.assertTrue(started.is_set())
+                check.assert_called_once()
+            finally:
+                release.set()
+            self.manager._transport_probe[1].result(timeout=5)
+            # The original result cannot mark a different installation ready.
+            self.assertEqual(self.manager._transport_status({"PATH": "second"}), {"transportAvailable": False})
+            self.assertEqual(check.call_count, 2)
+            # A timeout or a failed import must not permanently suppress a retry.
+            check.side_effect = lambda *_: True
+            self.assertEqual(self.manager._transport_status({"PATH": "second"}), {"transportAvailable": True})
+
     def test_managed_probe_uses_isolation_and_retries_after_cold_start_timeout(self):
         env = {"PATH": os.defpath, "PHYNITE_RUNTIME_PYTHON_TRANSPORT": "companion"}
         sandbox = self.manager.sandbox

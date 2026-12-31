@@ -32,6 +32,7 @@ export type ModuleRuntimeState = LocalRuntimeState & {
     isolation?: { available: boolean; reason?: string; kind?: string | null };
     qualification?: Record<string, string>;
     transportAvailable?: boolean;
+    transportChecking?: boolean;
     requirements?: Record<string, { downloadBytes?: number; maxInstalledBytes?: number }>;
   };
 };
@@ -41,6 +42,7 @@ export function moduleReadiness(id: ResearchModule, state: ModuleRuntimeState | 
   if (!state) return { status: 'checking' as const };
   if (id === 'btp') {
     const { runtime } = state;
+    if (runtime.transportChecking) return { status: 'checking' as const };
     if (runtime.transportAvailable) return { status: state.capabilities?.solver?.includes('qe') ? 'ready' as const : 'dependency' as const };
     if (runtime.progress?.tool === 'btp') {
       if (installingTool(runtime.progress)) return { status: 'installing' as const };
@@ -53,7 +55,8 @@ export function moduleReadiness(id: ResearchModule, state: ModuleRuntimeState | 
 
 export function installedModule(id: ResearchModule, state: ModuleRuntimeState | null) {
   if (id === 'phynite') return true;
-  if (id === 'btp') return state?.runtime.transportAvailable === true;
+  if (id === 'btp') return state?.runtime.transportAvailable === true
+    || Boolean(state?.runtime.transportChecking && state.runtime.installed.transport);
   return moduleReadiness(id, state).status === 'ready' || Boolean(state?.runtime.installed[id === 'qe' ? 'dft' : 'md']
     || (id === 'ovito' && state?.runtime.installed.analysis));
 }
@@ -102,7 +105,8 @@ export function localModuleMissing(node: WorkflowNode, state: ModuleRuntimeState
     const target = workflowComputeSelection(node).computeTarget ?? defaultTarget;
     if (target === 'hpc' || target === 'shared') return false;
   }
-  return moduleReadiness(moduleId, state).status !== 'ready';
+  const { status } = moduleReadiness(moduleId, state);
+  return status !== 'ready' && status !== 'checking';
 }
 
 // Installed modules and active installations are separate. A shared MD download
@@ -149,7 +153,7 @@ export function installableComponent(id: ResearchModule, state: ModuleRuntimeSta
   if (!component || !runtime || runtime.error || installingTool(runtime.progress)
     || installingTool(state?.pseudopotentials?.progress)) return null;
   if (id === 'btp') {
-    if (action !== 'install' || runtime.transportAvailable || !runtime.downloadAvailable
+    if (action !== 'install' || runtime.transportChecking || runtime.transportAvailable || !runtime.downloadAvailable
       || !runtime.isolation?.available || !runtime.availableComponents?.includes('transport')
       || runtime.requirements?.transport?.compatible !== true || !state?.pseudopotentials?.libraries
       || missingLibraries(state).some(name => !state.pseudopotentials?.libraries[name].totalElements)) return null;

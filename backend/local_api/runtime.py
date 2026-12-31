@@ -13,7 +13,7 @@ import os
 import platform
 import re
 import secrets
-from concurrent.futures import CancelledError
+from concurrent.futures import CancelledError, Future
 import shutil
 import subprocess
 import sys
@@ -122,6 +122,7 @@ class RuntimeManager:
         self.downloader = downloader
         self._progress: dict[str, Any] = {"state": "idle", "component": None, "downloadedBytes": 0}
         self._progress_lock = threading.Lock()
+        self._transport_probe: tuple[tuple[dict[str, str], int], Future[bool]] | None = None
         self._mutex = installation_lock or threading.Lock()
         self.sandbox = NativeSandbox(self.data_dir, (self.root,))
 
@@ -180,6 +181,38 @@ class RuntimeManager:
                 environment["PHYNITE_RUNTIME_PYTHON_TRANSPORT"] = companion
         return environment
 
+    def _transport_status(self, environment: dict[str, str]) -> dict[str, bool]:
+        # The sandboxed import can take 45 s on a cold system. Inventory reads
+        # must keep returning independent solver capabilities while it runs.
+        key = (environment.copy(), int(time.monotonic() // 300))
+        with self._progress_lock:
+            if self._transport_probe and not self._transport_probe[1].done():
+                return {"transportChecking": True}
+            if self._transport_probe and self._transport_probe[0] == key:
+                pending = self._transport_probe[1]
+            else:
+                pending = Future()
+
+                def check():
+                    try:
+                        pending.set_result(transport_available(key[0], self.sandbox))
+                    except Exception as error:
+                        pending.set_exception(error)
+
+                threading.Thread(target=check, name="transport-inventory", daemon=True).start()
+                self._transport_probe = key, pending
+        try:
+            return {"transportAvailable": pending.result(timeout=0.05)}
+        except TimeoutError:
+            return {"transportChecking": True}
+        finally:
+            # Let the normal import cache distinguish a missing module from
+            # a transient timeout. Never pin a negative answer in the UI.
+            if pending.done() and (pending.exception() or not pending.result()):
+                with self._progress_lock:
+                    if self._transport_probe and self._transport_probe[1] is pending:
+                        self._transport_probe = None
+
     def status(self) -> dict[str, Any]:
         manifest = self._manifest()
         target = runtime_platform()
@@ -224,7 +257,8 @@ class RuntimeManager:
                     agent_contract = {"component": value.get("component"), "requiredImports": value.get("requiredImports"), "acceptance": value.get("acceptance")}
             except (OSError, ValueError):
                 agent_contract = None
-        return {"platform": target, "transportAvailable": bool(binaries["pw.x"]) and transport_available(environment, self.sandbox), "installed": installed, "availableComponents": available, "qualification": qualification, "requirements": requirements, "executables": binaries, "isolation": isolation, "progress": self.progress(), "downloadAvailable": bool(available), "agentRuntime": agent, "agentRuntimeContract": agent_contract}
+        transport = self._transport_status(environment) if binaries["pw.x"] else {"transportAvailable": False}
+        return {"platform": target, **transport, "installed": installed, "availableComponents": available, "qualification": qualification, "requirements": requirements, "executables": binaries, "isolation": isolation, "progress": self.progress(), "downloadAvailable": bool(available), "agentRuntime": agent, "agentRuntimeContract": agent_contract}
 
     def progress(self) -> dict[str, Any]:
         with self._progress_lock:
