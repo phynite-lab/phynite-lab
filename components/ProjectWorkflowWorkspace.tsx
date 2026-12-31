@@ -62,6 +62,9 @@ import { structureFormula } from '@/lib/structure-formula';
 import { workflowNodeSummary, workflowPathFocus } from '@/lib/workflow-canvas-presentation';
 import { parseStructureFile, type ParsedStructure } from '@/lib/structure-parsers';
 import { ResearchSidebarSlot, ResearchWorkspaceHeaderSlot, useResearchNavigation, useResearchShell, useResearchSidebarSearch } from './ResearchShellContext';
+import { useLocalTools } from './use-local-tools';
+import type { LocalTool } from '@/lib/tools-sdk-registry';
+import { readNodeTool, sourceHash, compatibleVersion } from '@/lib/tool-node';
 import { WorkflowNodeEditor } from './WorkflowNodeEditor';
 import { ResearchContextPanel } from './ResearchContextPanel';
 import '@xyflow/react/dist/style.css';
@@ -81,7 +84,8 @@ function ModuleNode({ id, data, selected }: NodeProps<FlowNode>) {
   });
   const definition = node ? workflowModules[node.kind] : undefined;
   const incomingPort = connections.find(c => c.target === id)?.targetHandle?.replace(/:top$/, '') as WorkflowPort | undefined;
-  const allowedPorts = definition?.inputs ?? (definition?.input ? [definition.input] : []);
+  const manifest = node?.kind === 'tool' ? readNodeTool(node.configuration) : null;
+  const allowedPorts = manifest ? [manifest.inputs[0].type] : definition?.inputs ?? (definition?.input ? [definition.input] : []);
   const targetPort = (dragSourcePort && allowedPorts.includes(dragSourcePort) ? dragSourcePort : undefined)
     ?? (incomingPort && allowedPorts.includes(incomingPort) ? incomingPort : undefined)
     ?? definition?.input
@@ -113,7 +117,7 @@ function ModuleNode({ id, data, selected }: NodeProps<FlowNode>) {
     </header>
     <div className="workflow-node-summary" title={summary?.sources.join(', ')}>
       <span>{summary?.composition ? `${summary.composition.formula} · ${summary.composition.atoms} ${t(summary.composition.atoms === 1 ? 'atom' : 'atoms', 'atom')}`
-        : node.kind === 'figure' ? 'Dataset' : targetPort ? `${targetPort} → ${definition.output}` : definition.output}</span>
+        : manifest ? manifest.inputs[0].unit + ' → ' + manifest.outputs[0].unit : node.kind === 'figure' ? 'Dataset' : targetPort ? `${targetPort} → ${definition.output}` : definition.output}</span>
     </div>
     {(data.status || deviceOnly || data.unavailable) && <footer>
       {data.status && <span className="workflow-node-status">{data.status}</span>}
@@ -168,6 +172,8 @@ function WorkflowCanvas({ owner, projectId, session }: { owner: string; projectI
   const state = useProjectWorkflow(owner, projectId), graph = state.workflow, client = state.client;
   const [project, setProject] = useState<PhyniteProject | null>(null);
   const [pendingCompute, setPendingCompute] = useState<ComputeSelection>({});
+  const library = useLocalTools();
+  const enabledTools = useMemo(() => (library.tools ?? []).filter(item => item.enabled && compatibleVersion(item.manifest)), [library.tools]);
   const { availableKinds, remoteQe, state: runtime, error: runtimeError } = useResearchModules(session.mode === 'local', 30_000, pendingCompute);
   const viewKey = `phynite:canvas-view:${owner}:${projectId}`;
   const [view, setView] = useState(() => {
@@ -478,7 +484,7 @@ function WorkflowCanvas({ owner, projectId, session }: { owner: string; projectI
   const summaries = useMemo(() => new Map(graph.nodes.map(node => [node.id, workflowNodeSummary(graph, node)])), [graph]);
   // Dragging only changes geometry. Keep node data and untouched node objects
   // stable so their cards, summaries and connection handles can skip rendering.
-  const baseFlowNodes = useMemo<FlowNode[]>(() => graph.nodes.map(node => ({ id: node.id, type: 'module', position: node.position, style: { width: 186 }, measured: measurements[node.id], selected: selected.includes(node.id) || node.id === connectSource, data: { model: node, unavailable: localModuleMissing(node, runtime, pendingCompute.computeTarget), status: statuses[node.id], summary: summaries.get(node.id), emphasis: pathFocus.active ? pathFocus.nodes.has(node.id) ? 'related' : 'muted' : undefined, onMenu: openNodeMenu }, ariaLabel: `${node.name}, ${workflowModules[node.kind].en}` })), [graph, selected, statuses, measurements, pathFocus, openNodeMenu, summaries, pendingCompute.computeTarget, runtime, connectSource]);
+  const baseFlowNodes = useMemo<FlowNode[]>(() => graph.nodes.map(node => ({ id: node.id, type: 'module', position: node.position, style: { width: 186 }, measured: measurements[node.id], selected: selected.includes(node.id) || node.id === connectSource, data: { model: node, unavailable: node.kind === 'tool' ? !enabledTools.some(item => item.source === node.configuration.source) : localModuleMissing(node, runtime, pendingCompute.computeTarget), status: statuses[node.id], summary: summaries.get(node.id), emphasis: pathFocus.active ? pathFocus.nodes.has(node.id) ? 'related' : 'muted' : undefined, onMenu: openNodeMenu }, ariaLabel: `${node.name}, ${workflowModules[node.kind].en}` })), [graph, selected, statuses, measurements, pathFocus, openNodeMenu, summaries, pendingCompute.computeTarget, runtime, connectSource, enabledTools]);
   const flowNodes = useMemo(() => baseFlowNodes.map(node => transientPositions[node.id] ? { ...node, position: transientPositions[node.id] } : node), [baseFlowNodes, transientPositions]);
   const nodesById = useMemo(() => new Map(graph.nodes.map(node => [node.id, node])), [graph.nodes]);
   const flowEdges = useMemo(() => graph.edges.map(edge => {
@@ -599,12 +605,13 @@ function WorkflowCanvas({ owner, projectId, session }: { owner: string; projectI
     }
     connect(connection);
   };
-  const addNode = (kind: WorkflowNode['kind']) => {
-    if (!availableKinds.has(kind)) { setPickerError(t('Tool unavailable.', 'Alat belum tersedia.')); return; }
+  const addNode = (kind: WorkflowNode['kind'], imported?: LocalTool) => {
+    if (kind === 'tool' ? !imported || !enabledTools.includes(imported) : !availableKinds.has(kind)) { setPickerError(t('Tool unavailable.', 'Alat belum tersedia.')); return; }
     const current = latestGraph.current;
     const point = picker?.position ?? visiblePoint();
     const position = picker?.anchor ? point : { x: point.x - 93, y: point.y - 30 };
-    const node = createWorkflowModule(current, kind, { id: id(), name: nextWorkflowModuleName(current.nodes, t(workflowModules[kind].en, workflowModules[kind].id)), position });
+    const node = createWorkflowModule(current, kind, { id: id(), name: nextWorkflowModuleName(current.nodes, imported?.manifest.name ?? t(workflowModules[kind].en, workflowModules[kind].id)), position });
+    if (imported) node.configuration = toolConfiguration(imported);
     if (workflowCalculationTypes[kind]) node.configuration = {
       ...node.configuration, ...pendingCompute,
       ...(remoteQe && kind !== 'btp2' ? { computeTarget: 'hpc', hpc: remoteQe } : {}),
@@ -715,6 +722,10 @@ function WorkflowCanvas({ owner, projectId, session }: { owner: string; projectI
     if (!updateNode(next)) throw new Error(t('Input could not be added to this workflow. Resolve the save error first.', 'Input belum dapat ditambahkan ke workflow. Selesaikan masalah penyimpanan dahulu.'));
     return next;
   };
+  function missingTool(ids: Set<string>) {
+    return latestGraph.current.nodes.find(n => ids.has(n.id) && n.kind === 'tool'
+      && !enabledTools.some(item => item.source === n.configuration.source));
+  }
   const prepareRun = async (targets: string[], force: string[] = []) => {
     if (busy) return;
     setBusy(true); setMessage('');
@@ -724,6 +735,8 @@ function WorkflowCanvas({ owner, projectId, session }: { owner: string; projectI
       if (client.getSnapshot().status === 'conflict' || client.getSnapshot().status === 'loading') throw new Error(t('Resolve the saved workflow before running.', 'Selesaikan sinkronisasi workflow sebelum menjalankan.'));
       const { account } = await accountRequest<AccountResponse>();
       const needed = new Set(workflowOrder(latestGraph.current, targets));
+      const missing = missingTool(needed);
+      if (missing) throw Error(t('Enable the installed version of ', 'Aktifkan versi terpasang dari ') + missing.name + '.');
       for (const node of latestGraph.current.nodes) {
         if (!needed.has(node.id) || !workflowCalculationTypes[node.kind]) continue;
         const target = resolvedWorkflowCompute(node, account, pendingCompute);
@@ -769,10 +782,17 @@ function WorkflowCanvas({ owner, projectId, session }: { owner: string; projectI
   useEffect(() => { const refresh = () => refreshComputePlan(); window.addEventListener('phynite:compute-target-change', refresh); return () => window.removeEventListener('phynite:compute-target-change', refresh); }, []);
   const submitRun = async () => {
     if (!plan || busy) return;
+    const missing = missingTool(new Set(plan.order));
+    if (missing) {
+      runDialog.current?.close();
+      setMessage(t('Enable the installed version of ', 'Aktifkan versi terpasang dari ') + missing.name + '.');
+      return;
+    }
     setBusy(true);
     try {
       const { run } = await projectWorkflowApi.run(projectId, plan.revision, plan.targets, runKey, rerun, plan.compilerSha256 ?? undefined);
-      setRuns(current => [run, ...current.filter(item => item.id !== run.id)]); runDialog.current?.close(); setPlan(null); setComputePlan(null); setShowRuns(true);
+      setRuns(current => [run, ...current.filter(item => item.id !== run.id)]); runDialog.current?.close(); setPlan(null); setComputePlan(null);
+      setShowRuns(!run.attempts.some(item => item.nodeId === activeTab && item.result?.scalar));
     } catch (failure) { setMessage((failure as Error).message); }
     finally { setBusy(false); }
   };
@@ -855,7 +875,9 @@ function WorkflowCanvas({ owner, projectId, session }: { owner: string; projectI
   const reviewDraft = reviewResourceNode ? (workflowQeDraft(graph, reviewResourceNode) as Partial<JobDraft> | undefined) : undefined;
   const reviewKPoints: [number, number, number] | undefined = reviewDraft && typeof reviewDraft.kPoint === 'number' && typeof reviewDraft.kPointY === 'number' && typeof reviewDraft.kPointZ === 'number' ? [reviewDraft.kPoint, reviewDraft.kPointY, reviewDraft.kPointZ] : undefined;
   const runCompute = plan ? workflowComputeRequirements(graph, plan) : null;
-  const runComputeSummary = plan?.compute.hasSharedCompute
+  const runComputeSummary = computePlan?.checks.some(check => check.id === 'tools')
+    ? t('Runs locally using the saved definitions. No Quanta required.', 'Berjalan lokal dengan definisi tersimpan. Tidak memakai Quanta.')
+    : plan?.compute.hasSharedCompute
     ? t(`Estimated ${plan.compute.estimatedQuanta ?? '—'} Quanta. Actual charges follow the selected profile and measured compute time. MD uses Your computer.`, `Perkiraan ${plan.compute.estimatedQuanta ?? '—'} Quanta. Biaya akhir mengikuti profil terpilih dan waktu compute terukur. MD memakai Komputer Anda.`)
     : runCompute?.hpc.length
       ? runCompute.local.length ? t('HPC and Your computer · 0 Quanta. Each node uses its reviewed destination. Keep this application open.', 'HPC dan Komputer Anda · 0 Quanta. Setiap node memakai tujuan yang ditinjau. Biarkan aplikasi ini terbuka.')
@@ -907,6 +929,15 @@ function WorkflowCanvas({ owner, projectId, session }: { owner: string; projectI
   const reviewRun = () => {
     if (canPrepareRun && !busy && graph.nodes.length) void prepareRun(selectedModules.length ? selectedModules : graph.nodes.map(node => node.id));
   };
+  function toolConfiguration(item: LocalTool) {
+    return { source: item.source, sha256: sourceHash(item.source), values: {} };
+  }
+  function toolChoices(anchor?: WorkflowConnectionAnchor) {
+    return enabledTools.filter(item => !anchor || workflowNewNodeConnection(graph, {
+      id: '__candidate_' + item.manifest.id, name: item.manifest.name, kind: 'tool',
+      configuration: toolConfiguration(item), position: { x: 0, y: 0 }, resources: [],
+    }, anchor));
+  }
   const choices = workflowModuleChoices(graph, picker?.anchor).filter(kind => availableKinds.has(kind));
   const chord = useRef({ key: '', time: 0 });
   return <main ref={root} className="project-workflow" data-theme={theme} data-direction={view.direction} data-corners={view.corners} data-surface={view.surface} data-stroke={view.stroke} onKeyDown={event => {
@@ -994,7 +1025,7 @@ function WorkflowCanvas({ owner, projectId, session }: { owner: string; projectI
         const point = 'changedTouches' in event ? event.changedTouches[0] : event;
         if (!connection.isValid && connection.fromNode && connection.fromHandle && !connection.toNode && document.elementFromPoint(point.clientX, point.clientY)?.closest('.react-flow__pane')) {
           const anchor: WorkflowConnectionAnchor = { nodeId: connection.fromNode.id, type: connection.fromHandle.type, side: connection.fromHandle.position };
-          if (!workflowModuleChoices(latestGraph.current, anchor).some(kind => availableKinds.has(kind))) {
+          if (!workflowModuleChoices(latestGraph.current, anchor).some(kind => availableKinds.has(kind)) && !toolChoices(anchor).length) {
             setMessage(t('No compatible installed nodes for this connection.', 'Tidak ada node terpasang yang sesuai untuk koneksi ini.')); return;
           }
           const screen = { x: point.clientX, y: point.clientY };
@@ -1036,9 +1067,9 @@ function WorkflowCanvas({ owner, projectId, session }: { owner: string; projectI
       <button role="menuitemcheckbox" aria-checked={editor.state.snapToGrid !== false} onClick={() => editor.dispatch({ type:'snapping', grid:editor.state.snapToGrid === false, guides:editor.state.showGuides !== false })}>{t('Snap to grid', 'Snap ke grid')} · {editor.state.snapToGrid !== false ? t('On','Aktif') : t('Off','Nonaktif')}</button>
       <button role="menuitemcheckbox" aria-checked={editor.state.showGuides !== false} onClick={() => editor.dispatch({ type:'snapping', grid:editor.state.snapToGrid !== false, guides:editor.state.showGuides === false })}>{t('Alignment guides', 'Garis pandu')} · {editor.state.showGuides !== false ? t('On','Aktif') : t('Off','Nonaktif')}</button>
       <button role="menuitem" onClick={() => { fit(); setMenu(null); }}>{t('Fit all', 'Tampilkan semua')}</button><button role="menuitem" onClick={() => { setShortcutHelp(true); setMenu(null); }}>{t('Keyboard shortcuts', 'Pintasan keyboard')}</button></div>}
-    {picker && <WorkflowModulePicker placement={picker.screen} container={picker.container} kinds={choices} error={pickerError || (runtimeError ? t('Could not check installed tools. Only built-in nodes are shown.', 'Alat terpasang belum dapat diperiksa. Hanya node bawaan yang ditampilkan.') : '')} onAdd={addNode} onStudy={picker.anchor || !canStudy ? undefined : () => { setPicker(null); openEditor(workflowStudyTab); }} onClose={closePicker}>{remoteQe && <span>QE · HPC · {remoteQe.clusterId}</span>}<button onClick={() => { closePicker(); shell?.navigate('projects', '/workspace?view=modules'); }}>{t('Manage tools', 'Kelola alat')}</button></WorkflowModulePicker>}
+    {picker && <WorkflowModulePicker placement={picker.screen} container={picker.container} kinds={choices} tools={toolChoices(picker.anchor)} error={pickerError || (runtimeError ? t('Could not check installed tools. Only built-in nodes are shown.', 'Alat terpasang belum dapat diperiksa. Hanya node bawaan yang ditampilkan.') : '')} onAdd={addNode} onStudy={picker.anchor || !canStudy ? undefined : () => { setPicker(null); openEditor(workflowStudyTab); }} onClose={closePicker}>{remoteQe && <span>QE · HPC · {remoteQe.clusterId}</span>}<button onClick={() => { closePicker(); shell?.navigate('projects', '/workspace?view=modules'); }}>{t('Manage tools', 'Kelola alat')}</button></WorkflowModulePicker>}
     <dialog ref={shortcutDialog} className="workflow-shortcut-help" aria-labelledby="workflow-shortcuts-title" onClose={() => { setShortcutHelp(false); canvasRoot.current?.focus(); }}><header><h2 id="workflow-shortcuts-title">{t('Canvas shortcuts','Pintasan kanvas')}</h2><button onClick={() => shortcutDialog.current?.close()} aria-label={t('Close','Tutup')}><X size={18}/></button></header><dl>{[['N or /','Add node · Type its two-letter code, then Enter'],['V / P / C','Select / Pan / Connect'],['J / H / T', 'Arrange vertically / horizontally / timeline'],['L B / R C / M O', t('Labbook / Research context / Tools', 'Labbook / Konteks riset / Alat')],['Shift R', 'Review run'],['Ctrl/Cmd Z / Shift Z · Ctrl Y','Undo / Redo'],['Ctrl/Cmd X / C / V','Cut / Copy / Paste'],['Ctrl/Cmd D / A','Duplicate / Select all'],['Ctrl/Cmd G / Shift G','Group / Ungroup'],['Delete / Backspace','Delete selection'],['Arrow / Shift Arrow','Move 1 / 24 units'],['0 / Shift 0','Fit all / selection'],['Space + drag · Right/middle drag','Pan'],['Alt + drag','Temporarily disable snapping'],['?','Keyboard shortcuts']].map(([keys,action]) => <div key={keys}><dt>{keys}</dt><dd>{action}</dd></div>)}</dl><p>{t('Shortcuts apply to the focused canvas. Text and scientific editors keep their own controls.','Pintasan berlaku pada kanvas yang difokuskan. Teks dan editor ilmiah tetap memakai kontrolnya sendiri.')}</p></dialog>
-    <dialog ref={runDialog} className="workflow-run-plan" aria-labelledby="workflow-run-title" onClose={() => { setPlan(null); setComputePlan(null); setReviewResourceId(''); }}><header><h2 id="workflow-run-title">{t('Review run', 'Tinjau eksekusi')}</h2><button onClick={() => runDialog.current?.close()} aria-label={t('Close', 'Tutup')}><X size={18} /></button></header>{plan && <>{reviewResourceNode && <>{reviewResourceNodes.length > 1 && <UiSelect label={t('Resources for node', 'Resource untuk node')} value={isAllReviewSelected ? 'all' : reviewResourceNode.id} options={[{ value: 'all', label: t(`All ${reviewResourceNodes.length} calculation nodes in this run`, `Semua ${reviewResourceNodes.length} node kalkulasi dalam run ini`) }, ...reviewResourceNodes.map(node => ({ value: node.id, label: node.name }))]} onChange={setReviewResourceId} />}{isAllReviewSelected && !commonReviewCompute && <p role="status">{t('Nodes have different allocations. Changes below replace the allocation of every node in this run.', 'Alokasi node berbeda. Perubahan di bawah mengganti alokasi semua node dalam run ini.')}</p>}<LabComputeDestination key={isAllReviewSelected ? 'all' : reviewResourceNode.id} scope="run" selection={activeReviewSelection} onChange={selection => { if (isAllReviewSelected) { changeRunCompute(selection, 'all'); } else { changeRunCompute(selection, reviewResourceNode); } }} disabled={busy} requiredCapability={reviewWorkload} sharedAvailable={reviewWorkload === 'qe'} fixedTarget={reviewWorkload === 'qe' ? undefined : 'personal'} atomCount={reviewMaterial?.atomCount} kPoints={reviewKPoints} calculationType={workflowCalculationTypes[reviewResourceNode.kind]} defaultClusterId={activeClusterId} /></>}<p>{t('Prerequisites are included once. Valid retained results are reused.', 'Prasyarat disertakan sekali. Hasil tersimpan yang valid digunakan ulang.')}</p>{computePlan && <section className="workflow-compute-plan" aria-label={t('Compute plan checklist', 'Checklist rencana compute')}><header><strong>{t('Compute plan', 'Rencana compute')}</strong><span data-status={computePlan.ready ? 'ready' : 'review'}>{computePlan.ready ? t('Ready', 'Siap') : t('Review required', 'Perlu ditinjau')}</span></header><ul>{computePlan.checks.map(item => <li key={item.id} data-status={item.status}><span aria-hidden="true" /> <div><strong>{item.label}</strong><small>{item.detail}</small></div></li>)}</ul>{computePlan.estimate && <p>{t(`Estimated artifact space ${(computePlan.estimate.bytes / 1024 ** 2).toFixed(1)} MiB · ${computePlan.estimate.fits ? 'fits reported disk' : 'exceeds reported disk'}`, `Perkiraan artefak ${(computePlan.estimate.bytes / 1024 ** 2).toFixed(1)} MiB · ${computePlan.estimate.fits ? 'cukup pada disk' : 'melebihi disk'}`)}</p>}</section>}<ol>{plan.nodes.map(item => { const node = graph.nodes.find(n => n.id === item.nodeId); return <li key={item.nodeId}><span>{node?.name}</span><small>{item.sourceScfNodeId && <span>{t('SCF source','Sumber SCF')}: {graph.nodes.find(n => n.id === item.sourceScfNodeId)?.name} · </span>}{item.error || (item.validationDeferred ? t('Validate geometry after prerequisite', 'Validasi geometri setelah prasyarat') : item.action)}</small><div className="workflow-plan-item-actions">{item.error && <button type="button" disabled={busy} onClick={() => { runDialog.current?.close(); openEditor(item.nodeId); }}>{t('Open node', 'Buka node')}</button>}{!['structure', 'trajectory', 'figure', 'legacy'].includes(node?.kind ?? '') && !item.error && <button type="button" disabled={busy} aria-pressed={rerun.includes(item.nodeId)} onClick={() => { const targets = plan.targets, next = rerun.includes(item.nodeId) ? rerun.filter(id => id !== item.nodeId) : [...rerun, item.nodeId]; void prepareRun(targets, next); }}>{rerun.includes(item.nodeId) ? t('Automatic reuse', 'Gunakan ulang otomatis') : t('Run fresh', 'Jalankan baru')}</button>}</div></li>; })}</ol><p>{runComputeSummary}</p><footer>{(plan.errors.length > 0 || !computePlan?.ready) && <button disabled={busy} onClick={() => { const targets = plan.targets; void prepareRun(targets, rerun); }}>{t('Refresh checks', 'Periksa ulang')}</button>}<button onClick={() => runDialog.current?.close()}>{t('Cancel', 'Batal')}</button><button className="workflow-primary" disabled={busy || !!plan.errors.length || !computePlan?.ready || client.getSnapshot().revision !== plan.revision} onClick={() => void submitRun()}><Play size={16} />{t('Start run', 'Mulai eksekusi')}</button></footer></>}</dialog>
+    <dialog ref={runDialog} className="workflow-run-plan" aria-labelledby="workflow-run-title" onClose={() => { setPlan(null); setComputePlan(null); setReviewResourceId(''); }}><header><h2 id="workflow-run-title">{t('Review run', 'Tinjau eksekusi')}</h2><button onClick={() => runDialog.current?.close()} aria-label={t('Close', 'Tutup')}><X size={18} /></button></header>{plan && <>{reviewResourceNode && <>{reviewResourceNodes.length > 1 && <UiSelect label={t('Resources for node', 'Resource untuk node')} value={isAllReviewSelected ? 'all' : reviewResourceNode.id} options={[{ value: 'all', label: t(`All ${reviewResourceNodes.length} calculation nodes in this run`, `Semua ${reviewResourceNodes.length} node kalkulasi dalam run ini`) }, ...reviewResourceNodes.map(node => ({ value: node.id, label: node.name }))]} onChange={setReviewResourceId} />}{isAllReviewSelected && !commonReviewCompute && <p role="status">{t('Nodes have different allocations. Changes below replace the allocation of every node in this run.', 'Alokasi node berbeda. Perubahan di bawah mengganti alokasi semua node dalam run ini.')}</p>}<LabComputeDestination key={isAllReviewSelected ? 'all' : reviewResourceNode.id} scope="run" selection={activeReviewSelection} onChange={selection => { if (isAllReviewSelected) { changeRunCompute(selection, 'all'); } else { changeRunCompute(selection, reviewResourceNode); } }} disabled={busy} requiredCapability={reviewWorkload} sharedAvailable={reviewWorkload === 'qe'} fixedTarget={reviewWorkload === 'qe' ? undefined : 'personal'} atomCount={reviewMaterial?.atomCount} kPoints={reviewKPoints} calculationType={workflowCalculationTypes[reviewResourceNode.kind]} defaultClusterId={activeClusterId} /></>}<p>{t('Prerequisites are included once. Valid retained results are reused.', 'Prasyarat disertakan sekali. Hasil tersimpan yang valid digunakan ulang.')}</p>{computePlan && <section className="workflow-compute-plan" aria-label={t('Compute plan checklist', 'Checklist rencana compute')}><header><strong>{t('Compute plan', 'Rencana compute')}</strong><span data-status={computePlan.ready ? 'ready' : 'review'}>{computePlan.ready ? t('Ready', 'Siap') : t('Review required', 'Perlu ditinjau')}</span></header><ul>{computePlan.checks.map(item => <li key={item.id} data-status={item.status}><span aria-hidden="true" /> <div><strong>{item.label}</strong><small>{item.detail}</small></div></li>)}</ul>{computePlan.estimate && <p>{t(`Estimated artifact space ${(computePlan.estimate.bytes / 1024 ** 2).toFixed(1)} MiB · ${computePlan.estimate.fits ? 'fits reported disk' : 'exceeds reported disk'}`, `Perkiraan artefak ${(computePlan.estimate.bytes / 1024 ** 2).toFixed(1)} MiB · ${computePlan.estimate.fits ? 'cukup pada disk' : 'melebihi disk'}`)}</p>}</section>}<ol>{plan.nodes.map(item => { const node = graph.nodes.find(n => n.id === item.nodeId); return <li key={item.nodeId}><span>{node?.name}</span><small>{item.sourceScfNodeId && <span>{t('SCF source','Sumber SCF')}: {graph.nodes.find(n => n.id === item.sourceScfNodeId)?.name} · </span>}{item.error || (item.validationDeferred ? t('Validate geometry after prerequisite', 'Validasi geometri setelah prasyarat') : item.action)}</small><div className="workflow-plan-item-actions">{item.error && <button type="button" disabled={busy} onClick={() => { runDialog.current?.close(); openEditor(item.nodeId); }}>{t('Open node', 'Buka node')}</button>}{!['structure', 'trajectory', 'figure', 'legacy', 'tool'].includes(node?.kind ?? '') && !item.error && <button type="button" disabled={busy} aria-pressed={rerun.includes(item.nodeId)} onClick={() => { const targets = plan.targets, next = rerun.includes(item.nodeId) ? rerun.filter(id => id !== item.nodeId) : [...rerun, item.nodeId]; void prepareRun(targets, next); }}>{rerun.includes(item.nodeId) ? t('Automatic reuse', 'Gunakan ulang otomatis') : t('Run fresh', 'Jalankan baru')}</button>}</div></li>; })}</ol><p>{runComputeSummary}</p><footer>{(plan.errors.length > 0 || !computePlan?.ready) && <button disabled={busy} onClick={() => { const targets = plan.targets; void prepareRun(targets, rerun); }}>{t('Refresh checks', 'Periksa ulang')}</button>}<button onClick={() => runDialog.current?.close()}>{t('Cancel', 'Batal')}</button><button className="workflow-primary" disabled={busy || !!plan.errors.length || !computePlan?.ready || client.getSnapshot().revision !== plan.revision} onClick={() => void submitRun()}><Play size={16} />{t('Start run', 'Mulai eksekusi')}</button></footer></>}</dialog>
     {showResearchContext && <ResearchContextPanel projectId={projectId} onClose={() => setShowResearchContext(false)} />}
     {showRuns && <aside className="workflow-run-history" aria-label={t('Run history', 'Histori eksekusi')}><header><strong>{t('Runs', 'Riwayat')}</strong><button onClick={() => setShowRuns(false)} aria-label={t('Close history', 'Tutup histori')}><X size={18} /></button></header>{!runs.length && <p>{t('No runs yet.', 'Belum ada eksekusi.')}</p>}{runs.map(run => <article key={run.id}><strong>{new Date(run.createdAt).toLocaleString()}</strong><small>{run.status}</small>{run.attempts.map(attempt => <div key={attempt.nodeId}><span>{graph.nodes.find(node => node.id === attempt.nodeId)?.name ?? attempt.nodeId}</span><small>{attempt.status}</small>{attempt.error && <p role="status">{attempt.error}</p>}{['running', 'queued', 'pending'].includes(attempt.status) && <button onClick={() => void projectWorkflowApi.cancel(projectId, run.id, [attempt.nodeId]).then(() => refreshRuns()).catch(failure => setMessage(failure.message))}>{t('Cancel branch', 'Batalkan cabang')}</button>}</div>)}{['running', 'pending'].includes(run.status) && <button onClick={() => void projectWorkflowApi.cancel(projectId, run.id).then(() => refreshRuns()).catch(failure => setMessage(failure.message))}>{t('Cancel run', 'Batalkan eksekusi')}</button>}</article>)}</aside>}
   </main>;

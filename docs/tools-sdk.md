@@ -1,22 +1,78 @@
-# Local Tools SDK
+# Canvas tools and the offline runner
 
-Open **Tools → Local tools → Tools SDK** in the local app, or visit `/tools-sdk`. The editor and catalog use the same declarative manifest validator and browser calculations. Publisher IDs in Local tools are self-declared. Only the separate official catalog uses the Phynite Lab publisher.
+[Tool Studio](https://developer.phynitelab.com/studio) is the separate authoring
+portal for the SDK v2 preview. Production access remains locked until eligible
+plans are available. The desktop app works offline with exported definitions.
+Opening an old `/tools-sdk` bookmark takes you to **Installed**. No local tool
+or project is transferred to the portal.
 
-## Create, install and run a tool
+## Import and run a tool
 
-1. Choose a template, load an installed definition or use **Open** to read a UTF-8 manifest. Edit the JSON, including your publisher, ID and version. The editor reports the first invalid field. **Save JSON** exports your definition.
-2. Test a decimal input or paste or open a structure. Select the correct format and choose **Run locally**. Enter your own data before using the result. The starting scalar value in the editor is an example.
-3. Choose **Install and enable** to keep the definition in the current browser and profile. Alternatively, choose **Import JSON** in Local tools, review the tool ID, version, operation and units, then confirm installation.
-4. Under **Local tools**, select **Use tool**. Optionally select an enabled tool with a matching input type and unit for the next step. Run up to eight steps. The app displays each intermediate value and unit. Removing a step removes all subsequent steps.
-5. Choose **Save run with input** to download a JSON record. This includes the scientific input, so consider its contents before sharing. Closing the runner clears the working copy.
+1. In **Tools → Installed → ⋯ → Import JSON**, select the exported UTF-8 file.
+   Try [Energy window](../examples/tools/energy-window.json). Compare the displayed
+   SHA-256 with your expected digest. The publisher name is self-declared.
+2. Review the version, operation and units. Choose **Install and enable**.
+   The same version can be reinstalled only with identical source bytes. Use
+   a new version for changes. Previously installed v1 tools remain available.
+3. In a project, select **Add node** and search for the tool. Double-click
+   the node and enter `0.125` eV. Leave the reference at 125 meV and tolerance
+   at 0.5 meV. Choose **Save → Review run → Start run**. The expected result
+   is 125 meV within tolerance. **Export result** writes a local JSON file.
+4. Connect a downstream tool only when the output type and unit match its
+   declared input. A connected source takes priority over manual entry.
+   Changing the display unit leaves the output port and comparisons unchanged.
+   Saved projects retain their definition, checksum and configuration.
+   Re-enable the same version and source in the library to run them again.
+5. For a standalone measurement open **Tools → Installed → ⋯ → Manage imported
+   tools → Use tool**. Enter your scalar or a single periodic cell and choose
+   **Run locally**. Append up to seven more compatible tools. **Save run with
+   input** includes the exact input text. Review its contents before sharing.
 
-Try installing [Cell volume](../examples/tools/cell-volume.json) and [Cell volume in nm³](../examples/tools/volume-scale.json). Open the first tool, supply a POSCAR, and select the second tool as the next step. The first computes the absolute determinant of the scaled cell vectors in Å³. The second divides that volume by 1,000 to obtain nm³.
+Try installing [Cell volume](../examples/tools/cell-volume.json) and [Cell volume
+in nm³](../examples/tools/volume-scale.json). Connect a saved periodic structure
+to the first node and feed its output to the second. The first computes the
+absolute determinant of the cell vectors in Å³. The second divides it by 1,000.
 
-Use **Disable** to prevent catalog use and block dependent runs, or **Enable** to reverse it. The **JSON** button downloads the installed source. To modify an installed version, open it in the SDK and change the ID or version. Versions coexist, and installing a different definition under an existing ID and version fails. To remove a version, select the trash icon and confirm **Uninstall**.
+**Disable** hides a version from Add node and blocks dependent runs in the app.
+**JSON** downloads its source. The trash icon asks for confirmation before
+uninstalling. The library stores up to 64 sources and their enabled flags per
+local profile and connected account in browser storage. Clearing site data
+removes the library. The app refuses to overwrite an unreadable library.
 
-The library stores up to 64 manifest sources and their enabled flags under the local profile and connected account in browser storage. Clearing site data clears the library. Export important definitions separately. When storage is unavailable or damaged, the editor can still test and export definitions. The app refuses to overwrite an unreadable library.
+## SDK v2
 
-Local tools accept only inputs you provide. They do not read project files, install executable code, run solvers, access network resources or publish tools. The library excludes run inputs and results. The SDK tests drafts independently of catalog enablement.
+Use the v1 fields below with `schema` set to `phynite-tool-v2` and `target`
+set to `local`. The same 16 KiB limit and closed list of keys apply.
+
+| Extra field | Contract |
+| --- | --- |
+| `description` | Plain text, up to 240 UTF-16 code units |
+| `logo` | `box`, `atom`, `chart`, `layers`, `ruler` or `sigma` |
+| `minAppVersion` | Minimum three-component application version. Also requires a build with the v2 reader. |
+| `fields` | Up to 16 distinct field definitions in display order |
+
+Every field has a slug `id`, a plain `label`, a `type` and a boolean `required`.
+A typed `default` is optional. Number and safe integer fields accept inclusive
+`min` and `max`. Text accepts up to 120 UTF-16 code units. Toggles are boolean.
+Select and unit fields declare 1–16 distinct strings in `options`. A
+`visibleWhen` object contains `field` (an earlier ID) and a typed `equals`.
+Only visible fields contribute to the calculation.
+
+The `displayUnit` binding applies to a unit choice in the same dimension.
+The numeric `reference` and positive `tolerance` bindings must occur together
+with matching conditions. They evaluate the absolute difference in the output
+port unit against the inclusive tolerance. Other fields are recorded as
+parameters. Only host operations can perform calculations. Manifests have no
+external code, path, shell, solver or network entry points.
+
+Canvas stores the manifest source and digest alongside its configuration.
+The local Python core validates against the same bounded TypeScript compiler
+that performs the calculation. A saved result records the operation, tool
+version, manifest and compiler digests, parameters, input and upstream
+fingerprint, scalar result and unit. A changed input marks prior results as
+outdated. Layout changes preserve the scientific fingerprint. The export
+uses `phynite-tool-result-v1`. Measurements depending on an atom count require
+an ordered structure with fully occupied sites.
 
 ## Operations
 
@@ -39,7 +95,7 @@ Use Node.js 22.13 or newer from the repository root.
 
 ```sh
 node --experimental-strip-types scripts/validate-tool.mjs examples/tools/energy.json
-node --experimental-strip-types --test tests/tools-sdk.test.ts
+node --experimental-strip-types --test tests/tools-sdk.test.ts tests/tool-node.test.ts
 ```
 
 The CLI exits with 0 for a valid manifest, 1 for a schema failure and 2 for an unreadable, oversized or missing file. The [validator](../lib/tools-sdk.ts) exposes `validateToolManifest(source)`, which returns either `{ ok: true, manifest }` or `{ ok: false, issue }`. The [runner](../lib/tools-sdk-run.ts) validates ordered source strings and compatible ports again before calculating. For example, use this in an ES module from the repository root with TypeScript stripping enabled.
@@ -64,7 +120,7 @@ A manifest is a UTF-8 JSON object up to 16 KiB. Supply exactly the following fie
 | `id` | The publisher, a dot and a tool slug, e.g. `example-lab.energy-scale`. |
 | `name` | A plain label from 1 to 64 UTF-16 code units without surrounding whitespace, control characters, line separators or angle brackets. |
 | `version` | Three decimal components, e.g. `1.0.0`. Each component has one to nine digits without leading zeros. |
-| `target` | `local` for installable tools. Older `local-preview` definitions can be tested in the SDK only. |
+| `target` | `local` for installable tools. Older `local-preview` definitions are for standalone validation only. |
 | `capability` | One operation listed above. New operations require host code and tests. |
 | `inputs`, `outputs` | One-element arrays. Each object has exactly `id` (a slug), `type` (`scalar` or `structure`) and `unit`. Port IDs must differ. |
 

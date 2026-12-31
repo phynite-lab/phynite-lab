@@ -1,3 +1,4 @@
+import './workflow-compiler-compat.ts';
 import { compileWorkflowDft, workflowQeDraft, workflowCalculationTypes } from './project-workflow-compiler.ts';
 import type { MdSimulationComponentInstance } from './md-simulation-types.ts';
 import { compileMdSimulationWorkflow } from './md-workflow-compiler.ts';
@@ -5,6 +6,7 @@ import type { WorkflowNode } from './project-workflow.ts';
 import { qeMethodIssue } from './qe-input.ts';
 import type { ProjectWorkflow } from './project-workflow.ts';
 import type { ParsedStructure } from './structure-parsers.ts';
+export { inspectToolGraph, executeToolNode } from './tool-node.ts';
 export { manuscriptFigure } from './manuscript-evidence.ts';
 export { modifyAiStructure } from './ai-structure-tools.ts';
 

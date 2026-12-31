@@ -15,9 +15,9 @@ async function check(browser, dark) {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(theme => localStorage.setItem('phynite-calculation-theme', theme), dark ? 'dark' : 'light');
-  let installs = 0, stops = 0, state = 'idle';
+  let installs = 0, stops = 0, state = 'idle', tool = 'qe';
   const progress = () => ({
-    tool: 'qe', component: 'dft', installationId: String(installs).padStart(32, '0'), state,
+    tool, component: tool === 'btp' ? 'transport' : 'dft', installationId: String(installs).padStart(32, '0'), state,
     downloadedBytes: 185000000, totalBytes: 500000000, error: state === 'failed' ? 'Checksum mismatch' : undefined,
   });
   await page.route('**/*', route => {
@@ -33,7 +33,7 @@ async function check(browser, dark) {
       case '/api/phynite/v1/workspace': return respond({ workspace: null, revision: 0 });
       case '/api/local/cloud': return respond(cloud);
       case '/api/local/runtime/tools/install':
-        assert.deepEqual(request.postDataJSON(), { tool: 'qe' });
+        assert.deepEqual(request.postDataJSON(), { tool });
         installs++;
         state = 'downloading';
         return respond({ accepted: true, progress: progress() }, 202);
@@ -44,13 +44,14 @@ async function check(browser, dark) {
         return respond({ accepted: true, progress: progress() }, 202);
       case '/api/local/runtime/tools/progress': return respond(progress());
       case '/api/local/runtime': {
-        const installed = state === 'complete';
+        const installed = tool === 'btp' || state === 'complete';
         const library = { totalElements: 85, installed, downloadBytes: 50000000 };
         return respond({
           identity: { workspaceId: 'fixture' }, capabilities: { solver: installed ? ['qe'] : [] },
           pseudopotentials: { libraries: { efficiency: library, precision: library }, progress: { state: 'idle' } },
-          runtime: { installed: {}, downloadAvailable: true, availableComponents: ['dft', 'md'], progress: progress(),
-            requirements: { dft: { compatible: true, downloadBytes: 400000000 }, md: { compatible: true, downloadBytes: 300000000 } } },
+          runtime: { installed: {}, downloadAvailable: true, availableComponents: ['dft', 'md', 'transport'], progress: progress(),
+            isolation: { available: true }, transportAvailable: tool === 'btp' && state === 'complete',
+            requirements: { transport: { compatible: true, downloadBytes: 31000000 }, dft: { compatible: true, downloadBytes: 400000000 }, md: { compatible: true, downloadBytes: 300000000 } } },
         });
       }
       default: return respond({}, 404);
@@ -109,6 +110,20 @@ async function check(browser, dark) {
   state = 'complete';
   await page.locator('.rm-entry').filter({ hasText: 'Quantum ESPRESSO' }).getByText('Ready').waitFor();
   assert.equal(installs, 3);
+  const entry = page.locator('.rm-entry').filter({ hasText: 'BoltzTraP2' });
+  await entry.getByText('31 MB', { exact: true }).waitFor();
+  tool = 'btp';
+  await entry.getByRole('button', { name: 'Install BoltzTraP2' }).click();
+  await entry.getByText('Downloading 37%').waitFor();
+  assert.equal(await entry.getByRole('progressbar').getAttribute('aria-valuenow'), '37');
+  await stop.click();
+  await entry.getByText('Stopped', { exact: true }).waitFor();
+  assert.equal(stops, 2);
+  await entry.getByRole('button', { name: 'Install BoltzTraP2' }).click();
+  await transfer.waitFor();
+  state = 'complete';
+  await entry.getByText('Ready', { exact: true }).waitFor();
+  assert.equal(installs, 5);
   assert.deepEqual(errors, []);
   await page.close();
 }

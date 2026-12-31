@@ -440,7 +440,7 @@ try {
   assert.equal(bridge.models.length, 0);
   report.checkIds.push('local-ai-provider-connections', 'external-agent-skills', 'optional-cloud-no-auto-upload');
   report.checks.push('The local compatibility bridge reports all three providers disconnected and no active models after installing a guide.');
-  report.checks.push('Local workspace has no unauthenticated profile; its settings gear opens device preferences and login/register pages lead to optional cloud connection; public cloud configuration matches manifest; first-run tour, replay, dismissal and external agent choices verified in six viewport sizes. Selected guides were installed only in a disposable HOME. Personal skill creation, shared activation in all three agent directories, restart of the browser page, disabling, editing and deletion were verified. No embedded provider credentials; Compute settings match the native CPU, RAM and parallel-job budgets and expose HPC profiles without installers, key entry, cloud job submission or worker pairing. No provider or cloud login was attempted.');
+  report.checks.push('Local workspace has no unauthenticated profile; its sidebar Settings link opens device preferences and login/register pages lead to optional cloud connection; public cloud configuration matches manifest; first-run tour, replay, dismissal and external agent choices verified in six viewport sizes. Selected guides were installed only in a disposable HOME. Personal skill creation, shared activation in all three agent directories, restart of the browser page, disabling, editing and deletion were verified. No embedded provider credentials; Compute settings match the native CPU, RAM and parallel-job budgets and expose HPC profiles without installers, key entry, cloud job submission or worker pairing. No provider or cloud login was attempted.');
   let simulatedCloud = true;
   await page.route('**/api/auth/session', async route => {
     const upstream = await route.fetch();
@@ -476,7 +476,7 @@ try {
   }
   await page.unroute('**/api/auth/session');
   await page.unroute('**/api/local/cloud/logout');
-  report.checks.push('With explicitly simulated cloud identity only: actual local logout endpoint keeps workspace open, removes the profile menu, restores the settings gear and supports a second disconnect after reconnection.');
+  report.checks.push('With explicitly simulated cloud identity only: actual local logout endpoint keeps workspace open, removes the profile menu, restores the sidebar Settings link and supports a second disconnect after reconnection.');
   await visit(page, initial.origin, '/workspace');
   await page.screenshot({ path: join(output, 'desktop-workspace.png'), fullPage: true });
   await visit(page, initial.origin, '/account/compute');
@@ -573,6 +573,8 @@ try {
     await mobilePage.screenshot({ path: join(output, path === '/workspace' ? 'mobile-workspace.png' : 'mobile-local.png'), fullPage: true });
     if (path === '/workspace') {
       await expect(mobilePage.locator('.lab-account-toggle')).toHaveCount(0);
+      await expect(mobilePage.locator('.research-mobile-header .lab-local-connection-actions')).toHaveCount(0);
+      await mobilePage.getByRole('button', { name: 'Open navigation', exact: true }).click();
       const action = mobilePage.locator('.lab-local-connection-actions:visible').getByRole('link', { name: 'Settings', exact: true }).first();
       await expect(action).toBeVisible();
       assert.ok(await action.evaluate(element => {

@@ -75,6 +75,17 @@ class LocalWorkflowReadinessTests(unittest.TestCase):
         self.assertFalse(self.services.list_owner_items('user-1', 'PROJECT_RUN'))
         self.assertFalse(self.services.list_owner_items('user-1', 'WORKFLOW_ATTEMPT'))
 
+    def test_missing_transport_blocks_a_saved_transport_node_without_blocking_scf(self):
+        workflow = graph()
+        workflow['nodes'][2]['kind'] = 'btp2'
+        for item in workflow['nodes'][1:]:
+            item['configuration'] = {'execution': {'structureId': 'str_1'}}
+        self.call('PUT', payload={'workflow': workflow, 'baseRevision': 0})
+        plan = self.call('POST', '/plan', {'revision': 1, 'targets': ['bands']})['plan']
+        self.assertEqual([error['nodeId'] for error in plan['errors']], ['bands'])
+        self.assertIn('module=btp', plan['errors'][0]['message'])
+        self.assertFalse(self.services.list_owner_items('user-1', 'PROJECT_RUN'))
+
     def test_offline_computer_is_distinct_from_missing_runtime_and_is_owner_scoped(self):
         workflow = graph(); workflow['nodes'] = workflow['nodes'][:2]; workflow['edges'] = workflow['edges'][:1]
         workflow['nodes'][1]['configuration'] = {'execution': {'structureId': 'str_1'}}

@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { sourceHash } from '../lib/tool-node.ts';
 import { layoutWorkflow, frozenCanvasPreview, canvasPreviewCurrent, canvasPreviewChanges } from '../lib/workflow-auto-layout.ts';
 import { emptyProjectWorkflow, type ProjectWorkflow, type WorkflowNode } from '../lib/project-workflow.ts';
 
@@ -19,6 +21,30 @@ test('layered layout is deterministic for DAG/group/port input regardless of sto
   assert.ok(Math.abs(pos.bands.y - pos.dos.y) >= (pos.bands.y < pos.dos.y ? 240 : 320));
   assert.deepEqual(first.edges, graph.edges); assert.deepEqual(first.groups, graph.groups);
   for (const n of first.nodes) { const source = before.nodes.find(old => old.id === n.id)!; assert.deepEqual(n.configuration, source.configuration); assert.deepEqual(n.resources, source.resources); }
+});
+test('horizontal and vertical layout preserve connected structure and scalar tool ports', async () => {
+  function tool(id: string) {
+    const source = readFileSync(new URL(`../examples/tools/${id}.json`, import.meta.url), 'utf8');
+    return { ...node(id, 'tool'), configuration: { source, sha256: sourceHash(source), values: {} } };
+  }
+  const graph: ProjectWorkflow = {
+    ...emptyProjectWorkflow('prj_tools'),
+    nodes: [node('s', 'structure'), tool('cell-volume'), tool('volume-scale')],
+    edges: [
+      { id: 'e1', source: 's', target: 'cell-volume', port: 'structure' },
+      { id: 'e2', source: 'cell-volume', target: 'volume-scale', port: 'scalar' },
+    ],
+  };
+  const original = structuredClone(graph);
+  for (const direction of ['horizontal', 'vertical'] as const) {
+    const next = await layoutWorkflow(graph, [], 'all', {}, direction);
+    const axis = direction === 'vertical' ? 'y' : 'x';
+    const [cell, volume, converted] = next.nodes.map(n => n.position[axis]);
+    assert.ok(cell < volume && volume < converted);
+    assert.deepEqual(next.edges, original.edges);
+    assert.deepEqual(next.nodes.map(n => n.configuration), original.nodes.map(n => n.configuration));
+  }
+  assert.deepEqual(graph, original);
 });
 test('touched layout expands a group, keeps all outside positions exact and avoids fixed nodes', async () => {
   const graph = fixture(); graph.nodes[4].position = { x: 12, y: 12 };

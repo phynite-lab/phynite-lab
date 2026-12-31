@@ -3,31 +3,34 @@
 import { Download, FileUp, Play } from 'lucide-react';
 import { useId, useRef, useState, type ChangeEvent } from 'react';
 import { useLocale } from '@/app/locale-provider';
-import { compatibleTools, previewConversion, type ToolManifest } from '@/lib/tools-sdk';
+import { compatibleTools, type ToolManifest } from '@/lib/tools-sdk';
+import { compatibleVersion } from '@/lib/tool-node';
+import { ToolFields, formValues } from './ToolFields';
+import type { ToolValues } from '@/lib/tool-fields';
 import { toolKey, type LocalTool } from '@/lib/tools-sdk-registry';
 import { runLocalTools, toolChainLimit, toolInputLimit, type ToolInput, type ToolRun } from '@/lib/tools-sdk-run';
 import { downloadToolJson, readToolFile } from './use-local-tools';
 import './local-tools.css';
 
-export function LocalToolRunner({ source, manifest, tools, preview = false }: {
-  source: string; manifest: ToolManifest; tools: LocalTool[]; preview?: boolean;
+export function LocalToolRunner({ source, manifest, tools }: {
+  source: string; manifest: ToolManifest; tools: LocalTool[];
 }) {
   const { t } = useLocale();
   const id = useId();
   const port = manifest.inputs[0];
   const scalar = port.type === 'scalar';
-  const [input, setInput] = useState<ToolInput>({ format: scalar ? 'scalar' : 'POSCAR', text: scalar && preview ? '0.125' : '' });
+  const [input, setInput] = useState<ToolInput>({ format: scalar ? 'scalar' : 'POSCAR', text: '' });
+  const [fields, setFields] = useState<Record<string, ToolValues>>({});
   const [chain, setChain] = useState<LocalTool[]>([]);
   const [result, setResult] = useState<ToolRun>();
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const last = chain.at(-1)?.manifest ?? manifest;
-  const enabled = tools.filter(item => item.enabled);
+  const enabled = tools.filter(item => item.enabled && compatibleVersion(item.manifest));
   const missing = chain.some(item => !enabled.some(tool => tool.source === item.source));
   const choices = enabled.filter(item => compatibleTools(last, item.manifest) && toolKey(item.manifest) !== toolKey(manifest)
     && !chain.some(tool => tool.source === item.source));
-  const sample = scalar && preview && !chain.length ? previewConversion(input.text, port.unit, manifest.outputs[0].unit) : null;
 
   function reset() { setResult(undefined); setProblem(''); }
   function edit(next: ToolInput) { reset(); setInput(next); }
@@ -51,9 +54,11 @@ export function LocalToolRunner({ source, manifest, tools, preview = false }: {
     setBusy(true);
     reset();
     try {
-      setResult(await runLocalTools([source, ...chain.map(item => item.source)], input));
+      const steps = [{ source, manifest }, ...chain];
+      const settings = steps.map(step => formValues(step.manifest, fields[toolKey(step.manifest)] ?? {}));
+      setResult(await runLocalTools(steps.map(item => item.source), input, settings));
     } catch (error) {
-      setProblem(error instanceof Error && error.message === 'decimal'
+      setProblem(error instanceof Error && /parameter|tolerance|number/.test(error.message) ? error.message : error instanceof Error && error.message === 'decimal'
         ? t('Use a decimal of up to 48 characters, e.g. 0.125 or 1e-3.', 'Gunakan desimal hingga 48 karakter, misalnya 0.125 atau 1e-3.')
         : t('Check the format, cell and coordinates. Use one periodic structure with 1–5,000 atoms and explicit cell vectors (up to 1 MiB).',
           'Periksa format, sel, dan koordinat. Gunakan satu struktur periodik dengan 1–5.000 atom dan vektor sel eksplisit (hingga 1 MiB).'));
@@ -62,7 +67,7 @@ export function LocalToolRunner({ source, manifest, tools, preview = false }: {
 
   return <div className="lt-run">
     <div className="lt-line">
-      <label htmlFor={id}>{scalar && preview ? t('Sample input', 'Contoh input') : port.id} · {port.unit}</label>
+      <label htmlFor={id}>{port.id} · {port.unit}</label>
       {!scalar && <>
         <select aria-label={t('Input format', 'Format input')} value={input.format} disabled={busy}
           onChange={event => edit({ ...input, format: event.target.value as ToolInput['format'] })}>
@@ -86,6 +91,9 @@ export function LocalToolRunner({ source, manifest, tools, preview = false }: {
       <button className="v6-button" type="button" disabled={busy} onClick={() => { reset(); setChain(chain.slice(0, index)); }}>
         {t('Remove from here', 'Hapus mulai di sini')}</button>
     </div>)}
+    {[manifest, ...chain.map(step => step.manifest)].map(item => <ToolFields key={toolKey(item)} manifest={item}
+      raw={fields[toolKey(item)] ?? {}} disabled={busy}
+      onChange={values => { reset(); setFields({ ...fields, [toolKey(item)]: values }); }} />)}
     {missing ? <p role="alert">{t('A selected tool is unavailable. Remove that step or enable the tool.', 'Alat tidak tersedia. Hapus langkah tersebut atau aktifkan alat.')}</p>
       : choices.length > 0 && chain.length < toolChainLimit && <select value="" disabled={busy} aria-label={t('Next tool', 'Alat berikutnya')}
         onChange={event => {
@@ -99,7 +107,6 @@ export function LocalToolRunner({ source, manifest, tools, preview = false }: {
     <div className="lt-line">
       <button type="button" className="v6-button" disabled={busy || missing || !input.text.trim()} onClick={run}>
         <Play />{t('Run locally', 'Jalankan lokal')}</button>
-      {!result && sample !== null && <output htmlFor={id}>{sample} {manifest.outputs[0].unit}</output>}
       {result && !missing && <button type="button" className="v6-button"
         onClick={() => downloadToolJson(JSON.stringify(result, null, 2) + '\n', manifest.id + '.run')}>
         <Download />{t('Save run with input', 'Simpan hasil dan input')}</button>}
@@ -109,9 +116,10 @@ export function LocalToolRunner({ source, manifest, tools, preview = false }: {
       {result.cell && <small>{result.cell.atomCount} {t('atoms', 'atom')} · {result.cell.volumeAngstrom3} Å³</small>}
       {result.steps.map(step => <div key={toolKey(step.manifest)}>
         <span>{step.manifest.name} · {step.method}</span>
-        <output htmlFor={id}>{step.value} {step.manifest.outputs[0].unit}</output>
+        <output htmlFor={id}>{step.display} {step.displayUnit}</output>
+        {step.comparison && <small> {step.comparison.withinTolerance ? t('Within tolerance', 'Dalam toleransi') : t('Outside tolerance', 'Di luar toleransi')}</small>}
       </div>)}
-      <small>Input SHA-256 · {result.input.sha256}</small>
+      <details><summary>Input SHA-256</summary><small>{result.input.sha256}</small></details>
     </div>}
   </div>;
 }

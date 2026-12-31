@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
+import { ToolNodeEditor } from './ToolNodeEditor';
 import { WorkflowNodeResult } from './WorkflowNodeResult';
 import { MdPotentialUploadDialog, type MdPotentialModelMetadata } from './MdPotentialUploadDialog';
 import { phyniteMdPotentials } from '@/lib/phynite-api';
@@ -62,6 +63,8 @@ export function WorkflowNodeEditor({ node, graph, projectName, onChange, onSaveS
     }).catch(error => { if (live) onError(error.message); });
     return () => { live = false; };
   }, [graph.projectId, node.kind, node.configuration.structure, sourceResource, onError]);
+  if (node.kind === 'tool') return <ToolNodeEditor key={node.id + String(node.configuration.sha256)}
+    {...{node, graph, attempt, onChange, onSave, onRun, runDisabled, onCanvas}} />;
   if (node.kind === 'structure') {
     const structure = node.configuration.structure as (ParsedStructure & CrystalSourceMetadata) | undefined;
     const source = node.configuration.legacySource as Record<string,unknown> | undefined;

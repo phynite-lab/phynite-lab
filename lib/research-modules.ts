@@ -40,9 +40,13 @@ export function moduleReadiness(id: ResearchModule, state: ModuleRuntimeState | 
   if (id === 'phynite') return { status: 'builtin' as const };
   if (!state) return { status: 'checking' as const };
   if (id === 'btp') {
-    // The DFT manifest does not ship a standalone BoltzTraP2 installer.
-    if (state.runtime.transportAvailable !== true) return { status: 'unavailable' as const };
-    return { status: state.capabilities?.solver?.includes('qe') ? 'ready' as const : 'dependency' as const };
+    const { runtime } = state;
+    if (runtime.transportAvailable) return { status: state.capabilities?.solver?.includes('qe') ? 'ready' as const : 'dependency' as const };
+    if (runtime.progress?.tool === 'btp') {
+      if (installingTool(runtime.progress)) return { status: 'installing' as const };
+      if (runtime.progress.state === 'failed') return { status: 'failed' as const };
+    }
+    return { status: runtime.requirements?.transport?.compatible ? 'missing' as const : 'unavailable' as const };
   }
   return localComputeReadiness(state, id === 'qe' ? 'qe' : id === 'lammps' ? 'md-simulation' : 'md-analysis');
 }
@@ -108,7 +112,7 @@ export function runtimeModules(state: ModuleRuntimeState | null) {
 }
 
 export function runtimeComponent(id: ResearchModule) {
-  return id === 'qe' ? 'dft' : id === 'ovito' || id === 'lammps' ? 'md' : null;
+  return id === 'qe' ? 'dft' : id === 'btp' ? 'transport' : id === 'ovito' || id === 'lammps' ? 'md' : null;
 }
 
 export const ssspLibraries = ['precision', 'efficiency'] as const;
@@ -144,6 +148,14 @@ export function installableComponent(id: ResearchModule, state: ModuleRuntimeSta
   const runtime = state?.runtime;
   if (!component || !runtime || runtime.error || installingTool(runtime.progress)
     || installingTool(state?.pseudopotentials?.progress)) return null;
+  if (id === 'btp') {
+    if (action !== 'install' || runtime.transportAvailable || !runtime.downloadAvailable
+      || !runtime.isolation?.available || !runtime.availableComponents?.includes('transport')
+      || runtime.requirements?.transport?.compatible !== true || !state?.pseudopotentials?.libraries
+      || missingLibraries(state).some(name => !state.pseudopotentials?.libraries[name].totalElements)) return null;
+    if (!installedModule('qe', state) && !installableComponent('qe', state)) return null;
+    return component;
+  }
   if (id === 'qe' && action === 'install') {
     const missing = missingLibraries(state);
     if (missing.some(name => !state?.pseudopotentials?.libraries[name].totalElements)) return null;

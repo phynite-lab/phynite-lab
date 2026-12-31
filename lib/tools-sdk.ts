@@ -1,4 +1,5 @@
-// This parser is shared by the local editor and the source-tree CLI. Manifests
+import { plainText, semanticVersion, toolLogos, validFields, type ToolExtras } from './tool-fields.ts';
+// Shared by the installer, source CLI and trusted workflow compiler. Manifests
 // describe data only. No entry points, expressions, URLs or host permissions.
 export const toolManifestLimit = 16 * 1024;
 // Powers of ten relative to a common unit *within* each quantity. In
@@ -17,8 +18,7 @@ export const structureOutputs = {
 } as const;
 
 export type ToolPort = { id: string; type: 'scalar'; unit: ScalarUnit } | { id: string; type: 'structure'; unit: 'Å' };
-export type ToolManifest = {
-  schema: 'phynite-tool-v1';
+export type ToolManifest = ({ schema: 'phynite-tool-v1' } | ({ schema: 'phynite-tool-v2' } & ToolExtras)) & {
   id: string;
   publisher: string;
   name: string;
@@ -41,7 +41,7 @@ export function compatibleTools(first: ToolManifest, next: ToolManifest) {
 
 const fields = ['schema', 'id', 'publisher', 'name', 'version', 'target', 'capability', 'inputs', 'outputs'];
 const portFields = ['id', 'type', 'unit'];
-export type ManifestIssue = keyof ToolManifest | 'size' | 'json' | 'fields' | 'ports' | 'units';
+export type ManifestIssue = keyof ToolExtras | keyof ToolManifest | 'size' | 'json' | 'fields' | 'ports' | 'units';
 type Validation = { ok: true; manifest: ToolManifest } | { ok: false; issue: ManifestIssue };
 
 function exactKeys(value: unknown, keys: string[]): value is Record<string, unknown> {
@@ -68,9 +68,11 @@ export function validateToolManifest(source: string): Validation {
   }
   let raw: unknown;
   try { raw = JSON.parse(source.replace(/^\uFEFF/, '')); } catch { return { ok: false, issue: 'json' }; }
-  if (!exactKeys(raw, fields)) return { ok: false, issue: 'fields' };
+  const v2 = (raw as {schema?: unknown} | null)?.schema === 'phynite-tool-v2';
+  const required = v2 ? [...fields, 'description', 'logo', 'minAppVersion', 'fields'] : fields;
+  if (!exactKeys(raw, required)) return { ok: false, issue: 'fields' };
   const { schema, id, name, version, publisher, target, capability, inputs, outputs } = raw;
-  if (schema !== 'phynite-tool-v1') return { ok: false, issue: 'schema' };
+  if (schema !== 'phynite-tool-v1' && schema !== 'phynite-tool-v2') return { ok: false, issue: 'schema' };
   if (!slug(publisher) || ['phynite', 'phynitelab', 'official'].includes(publisher.replaceAll('-', ''))) return { ok: false, issue: 'publisher' };
   if (typeof id !== 'string' || !id.startsWith(publisher + '.') || !slug(id.slice(publisher.length + 1))) return { ok: false, issue: 'id' };
   if (typeof name !== 'string' || name.length > 64 || !name || name.trim() !== name || /[<>\p{C}\p{Zl}\p{Zp}]/u.test(name)) return { ok: false, issue: 'name' };
@@ -85,13 +87,23 @@ export function validateToolManifest(source: string): Validation {
     : inputs[0].type !== 'structure' || outputs[0].unit !== structureOutputs[capability]) {
     return { ok: false, issue: 'units' };
   }
+  let expected = required.length + 2 * portFields.length;
+  if (v2) {
+    if (target !== 'local') return { ok: false, issue: 'target' };
+    if (!semanticVersion(raw.minAppVersion)) return { ok: false, issue: 'minAppVersion' };
+    if (!plainText(raw.description, 240)) return { ok: false, issue: 'description' };
+    if (!toolLogos.some(logo => logo === raw.logo)) return { ok: false, issue: 'logo' };
+    const units = unitGroups.find(group => Object.hasOwn(group, outputs[0].unit));
+    if (!validFields(raw.fields, Object.keys(units ?? {}))) return { ok: false, issue: 'fields' };
+    for (const f of raw.fields) expected += Object.keys(f).length + (f.visibleWhen ? 2 : 0);
+  }
   // JSON.parse collapses duplicate keys. Once the exact shape is known, count
   // key tokens in the original JSON to also reject escaped aliases and repeats.
   const tokens = source.matchAll(/"(?:[^"\\]|\\.)*"(\s*:)?/g);
-  if (Array.from(tokens).filter(token => token[1]).length !== fields.length + 2 * portFields.length) {
+  if (Array.from(tokens).filter(token => token[1]).length !== expected) {
     return { ok: false, issue: 'fields' };
   }
-  return { ok: true, manifest: { schema, id, name, version, publisher, target, capability, inputs, outputs: [outputs[0]] } };
+  return { ok: true, manifest: raw as ToolManifest };
 }
 
 // Shift decimal digits rather than rounding a binary floating-point product.

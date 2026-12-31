@@ -275,7 +275,7 @@ class LocalPseudopotentialTests(unittest.TestCase):
 
     def test_tool_installer_rejects_unapproved_choices_and_shares_md(self):
         app = self.tool_app()
-        for payload in ({'tool': 'btp'}, {'tool': 'dft'}, {'tool': []}, {'tool': 'qe', 'url': 'https://example.test'}, []):
+        for payload in ({'tool': 'btp', 'url': 'https://example.test'}, {'tool': 'dft'}, {'tool': []}, {'tool': 'qe', 'url': 'https://example.test'}, []):
             with self.assertRaises(ApiError) as bad:
                 app.dispatch('POST', self.endpoint, json.dumps(payload).encode(), self.headers, {})
             self.assertEqual(bad.exception.status, 400)

@@ -32,18 +32,27 @@
 .rm-row { display: flex; align-items: center; gap: 10px; }
 .rm-heading h1, .rm-detail > div, .rm-info h2 { margin-right: auto; }
 .rm-search {
+  position: relative;
   display: flex;
   align-items: center;
-  padding: 0 12px;
-  gap: 7px;
   height: 32px;
   width: min(263px,42%);
-  background: var(--v6-hover);
   color: var(--v6-muted);
-  border-radius: 999px;
 }
-.rm-search:focus-within { outline: 1px solid var(--v6-focus); }
-.rm-search input { background: transparent; color: var(--v6-ink); padding: 0; border: 0; outline: 0; font: inherit; width: 100%; min-width: 0; }
+.rm-search svg { position: absolute; left: 12px; pointer-events: none; }
+.rm-search input {
+  background: var(--v6-hover);
+  height: 100%;
+  color: var(--v6-ink);
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb,var(--v6-muted) 80%,var(--v6-bg));
+  border-radius: 999px;
+  font: inherit;
+  width: 100%;
+  min-width: 0;
+}
+.rm-search svg + input { padding-left: 32px; }
+.rm-search input:focus-visible { outline: 2px solid var(--v6-focus); outline-offset: 2px; }
 .rm-search input::placeholder { color: var(--v6-muted); }
 .rm-tabs { margin-top: 20px; gap: 5px; flex-wrap: wrap; }
 .rm-tabs .rm-icon { margin-left: auto; }
@@ -65,7 +74,7 @@
   gap: 15px;
   align-items: center;
   margin-left: -8px;
-  padding: 7px 8px;
+  padding: 4px 8px;
   min-width: 0;
   border-radius: 9px;
 }
@@ -145,7 +154,7 @@
   .rm-grid { grid-template-columns: minmax(0,1fr); gap: 6px; margin-top: 10px; }
   .rm-section + .rm-section { margin-top: 28px; }
   .rm-heading, .rm-detail { flex-wrap: wrap; }
-  .rm-search { order: 3; width: 100%; }
+  .rm-search { order: 3; width: 100%; height: 44px; }
 }
 @container (max-width: 460px) {
   .rm-detail { gap: 8px; }

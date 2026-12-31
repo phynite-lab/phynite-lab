@@ -361,6 +361,9 @@ class DesktopApplication:
             slot = next(index for index in range(maximum) if index not in used)
             command = [sys.executable, '--worker'] if getattr(sys, 'frozen', False) else [sys.executable, str(Path(__file__).resolve()), '--worker']
             env = {**os.environ, **environment, 'PHYNITE_APP_MODE': 'local', 'PHYNITE_DATA_DIR': str(self.data_dir), 'PHYNITE_API_URL': self.origin, 'PHYNITE_LOCAL_WORKER_TOKEN': self.services.worker_token}
+            # Only the verified local inventory may supply the optional interpreter.
+            if "PHYNITE_RUNTIME_PYTHON_TRANSPORT" not in environment:
+                env.pop("PHYNITE_RUNTIME_PYTHON_TRANSPORT", None)
             log = self.data_dir / 'logs'
             log.mkdir(mode=0o700, exist_ok=True)
             try:
@@ -588,7 +591,7 @@ class DesktopApplication:
             from backend.local_api.runtime import TOOL_COMPONENTS
             tool = payload.get("tool") if isinstance(payload, dict) else None
             if not isinstance(tool, str) or tool not in TOOL_COMPONENTS or set(payload) != {"tool"} or query:
-                raise ApiError(400, "Choose Quantum ESPRESSO, LAMMPS or OVITO.", "INVALID_TOOL")
+                raise ApiError(400, "Choose Quantum ESPRESSO, BoltzTraP2, LAMMPS or OVITO.", "INVALID_TOOL")
             worker = self.services.get_item(self.services.owner, "PERSONAL_WORKER", "primary") or {}
             online = int(worker.get("lastSeenAtEpoch") or 0) > time.time() - 90
             if not self.runtime.begin_tool(tool, self.pseudopotentials, worker.get("capabilities", []) if online else []):

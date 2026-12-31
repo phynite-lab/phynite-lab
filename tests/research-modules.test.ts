@@ -10,7 +10,7 @@ const host = (solver: string[], transportAvailable = false): ModuleRuntimeState 
 const kinds = (state: ModuleRuntimeState | null, hidden = '') => [...availableNodeKinds(state, disabledModules(hidden))].sort();
 
 test('the catalog owns every current node once and never offers legacy nodes', () => {
-  assert.deepEqual(moduleIds.flatMap(id => moduleNodes[id]).sort(), workflowKinds.filter(kind => kind !== 'legacy').sort());
+  assert.deepEqual(moduleIds.flatMap(id => moduleNodes[id]).sort(), workflowKinds.filter(kind => kind !== 'legacy' && kind !== 'tool').sort());
   assert.deepEqual(kinds(null), ['figure', 'structure', 'trajectory']);
   assert.deepEqual(kinds(host([]), 'unknown,phynite'), kinds(null));
 });
@@ -213,4 +213,34 @@ test('MACE distinguishes system QE, missing managed Python and both supported in
     state.runtime.installed.dft = { executables: { [name]: 'bin/python' } };
     assert.equal(macePrerequisite(state), 'managed');
   }
+});
+
+test('transport installs independently on qualified hosts and requires QE for execution', () => {
+  const state = host([]);
+  const runtime = state.runtime;
+  const library = { installed: false, elements: 0, totalElements: 103, downloadBytes: 500 };
+  state.pseudopotentials = { libraries: { efficiency: library, precision: library }, version: '1.3.0', source: 'fixture',
+    progress: { state: 'idle', library: null, downloadedBytes: 0 } };
+  runtime.isolation = { available: true };
+  runtime.requirements = { transport: { compatible: true } };
+  runtime.availableComponents = ['transport'];
+  assert.equal(installableComponent('btp', state), null);
+  runtime.availableComponents.push('dft');
+  assert.equal(installableComponent('btp', state), 'transport');
+  assert.equal(kinds(state).includes('btp2'), false);
+  runtime.installed.dft = {};
+  runtime.progress = { tool: 'btp', component: 'transport', state: 'downloading' };
+  assert.equal(installableComponent('btp', state), null);
+  runtime.progress.state = 'failed';
+  assert.equal(installableComponent('btp', state), 'transport');
+  runtime.isolation.available = false;
+  assert.equal(installableComponent('btp', state), null);
+  runtime.isolation.available = true;
+  runtime.requirements.transport.compatible = false;
+  assert.equal(installableComponent('btp', state), null);
+  runtime.transportAvailable = true;
+  state.capabilities = { solver: ['qe'] };
+  assert.equal(kinds(state).includes('btp2'), true);
+  assert.equal(kinds(state, 'btp').includes('btp2'), false);
+  assert.equal(installableComponent('btp', state), null);
 });

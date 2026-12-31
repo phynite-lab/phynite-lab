@@ -227,7 +227,10 @@ Only an explicit connection test contacts the remote host.
 The source preview adds **Studies → Scientific Compare** for QE and MD,
 local verification of transferred study archives, [read-only CLI, Python and MCP
 access to live run history and exported comparisons](docs/local-evidence.md)
-and a [Tools SDK for structure measurements and unit conversions](docs/tools-sdk.md).
+and [configurable Canvas tools for measurements and conversions](docs/tools-sdk.md).
+Import a manifest from **Tools → Installed → ⋯**. A separately qualified
+[BoltzTraP2 companion](docs/transport-runtime.md) is available in prepared
+Apple Silicon preview builds.
 The workspace **Labbook** is a local board. The **Labbook** tab inside a
 project opens its versioned Notes editor. The [workspace guide](docs/workspace-experience.md)
 covers these controls and how to try them from this checkout. Check your

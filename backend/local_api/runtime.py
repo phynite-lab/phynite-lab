@@ -36,7 +36,7 @@ if TYPE_CHECKING:
 
 # Only these user-visible tools have reviewed local installers. BoltzTraP2
 # availability is determined by an import check, never inferred from QE.
-TOOL_COMPONENTS = {"qe": ("dft", "qe"), "lammps": ("md", "md-simulation"), "ovito": ("md", "md-analysis")}
+TOOL_COMPONENTS = {"btp": ("transport", "qe"), "qe": ("dft", "qe"), "lammps": ("md", "md-simulation"), "ovito": ("md", "md-analysis")}
 
 
 class RuntimeInstallError(RuntimeError):
@@ -75,7 +75,7 @@ def _open(url: str) -> BinaryIO:
 
 def transport_available(environment: dict[str, str]) -> bool:
     """The transport adapter imports BoltzTraP2 in the DFT interpreter, independent of PATH."""
-    python = environment.get("PHYNITE_RUNTIME_PYTHON_DFT") or environment.get("PHYNITE_RUNTIME_PYTHON")
+    python = environment.get("PHYNITE_RUNTIME_PYTHON_TRANSPORT") or environment.get("PHYNITE_RUNTIME_PYTHON_DFT") or environment.get("PHYNITE_RUNTIME_PYTHON")
     if not python:
         if getattr(sys, "frozen", False):
             return False
@@ -143,7 +143,10 @@ class RuntimeManager:
     def environment(self) -> dict[str, str]:
         paths: list[str] = []
         interpreters: dict[str, str] = {}
-        for component, record in self._active().items():
+        inventory = self._active()
+        for component, record in inventory.items():
+            if component == "transport":
+                continue
             if component not in {"dft", "md", "analysis"} or not isinstance(record, dict):
                 raise RuntimeInstallError("The installed runtime inventory has an invalid component.")
             release = self.root / str(_relative(record.get("directory")))
@@ -162,6 +165,11 @@ class RuntimeManager:
             environment[f"PHYNITE_RUNTIME_PYTHON_{component.upper()}"] = python
         if interpreters:
             environment["PHYNITE_RUNTIME_PYTHON"] = next(iter(interpreters.values()))
+        if "transport" in inventory:
+            from .transport_runtime import interpreter
+            companion = interpreter(self.root, inventory, interpreters.get("dft"))
+            if companion:
+                environment["PHYNITE_RUNTIME_PYTHON_TRANSPORT"] = companion
         return environment
 
     def status(self) -> dict[str, Any]:
@@ -186,7 +194,9 @@ class RuntimeManager:
             else:
                 download_bytes = entry.get("sizeBytes", 0)
             requirements[name] = {"downloadBytes": download_bytes, "maxInstalledBytes": entry.get("maxInstalledBytes", entry.get("unpackedBytes")), "minimumGlibc": entry.get("minimumGlibc"), "compatible": not reason, "reason": reason}
-        available = [name for name in known if requirements[name]["compatible"]]
+        from .transport_runtime import requirements as transport_requirements
+        requirements["transport"] = transport_requirements(self, known.get("dft", {}), installed, bool(binaries["pw.x"]))
+        available = [name for name, details in requirements.items() if details["compatible"]]
         qualification = {name: entry.get("qualificationStatus", "not-declared") for name, entry in known.items()}
         try:
             from ai_operator import runtime_self_check
@@ -238,7 +248,7 @@ class RuntimeManager:
 
         def run():
             try:
-                self._install_reserved(component, libraries if tool == "qe" else None,
+                self._install_reserved(component, libraries if tool in {"qe", "btp"} else None,
                                        detected=capability in capabilities, analysis_only=tool == "ovito")
             except Exception:
                 pass  # Status retains the failing step and native diagnostic.
@@ -284,7 +294,22 @@ class RuntimeManager:
                     self.environment()
                     active = self._active()
                     detected = detected or component in active or (analysis_only and "analysis" in active)
-                result = {"component": component} if detected else self._install(component)
+                transport = None
+                if component == "transport":
+                    from . import transport_runtime
+                    environment = self.environment()
+                    native_qe = bool(shutil.which("pw.x", path=environment["PATH"]))
+                    if not native_qe or not transport_available(environment):
+                        if not self.sandbox.probe()["available"]:
+                            raise RuntimeInstallError("BoltzTraP2 requires verified OS isolation.")
+                        dft = self._manifest()["components"].get("dft", {}).get(runtime_platform(), {})
+                        transport = transport_runtime.plan(self, dft, active, system_qe=native_qe)
+                        self._progress["totalBytes"] += sum(item["sizeBytes"] for item in transport[0]["wheels"])
+                        if "dft" not in active:
+                            self._install("dft")
+                    result = {"component": component}
+                else:
+                    result = {"component": component} if detected else self._install(component)
                 for name in pending:
                     offset = self._progress["downloadedBytes"]
                     self._progress.update(state="checking", library=name)
@@ -293,6 +318,8 @@ class RuntimeManager:
                         self._advance_download(state=update["state"], downloadedBytes=offset + update["downloadedBytes"])
 
                     libraries.install_reserved(name, report)
+                if transport:
+                    result["installed"] = transport_runtime.install(self, *transport)
                 self._progress["state"] = "complete"
                 return result
         except Exception as error:

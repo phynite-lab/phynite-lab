@@ -1,6 +1,5 @@
 'use client';
 
-import { SidebarExpand } from './ResearchDestinations';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, Check, ChevronRight, CircleCheck, Download, FlaskConical, Funnel, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -19,7 +18,7 @@ import { WorkflowModuleIcon } from './WorkflowStartTab';
 import './research-modules.css';
 
 type Tab = 'browse' | 'installed';
-const packages = { dft: titles.qe, md: 'LAMMPS + OVITO' };
+const packages = { dft: titles.qe, transport: titles.btp, md: 'LAMMPS + OVITO' };
 const catalog = '/workspace?view=modules';
 
 function moduleUrl(tab: Tab, detail?: ResearchModule) {
@@ -151,14 +150,15 @@ export function ResearchModules() {
   const catalogState = installing && state ? { ...state, runtime: { ...state.runtime, progress: undefined },
     pseudopotentials: state.pseudopotentials && { ...state.pseudopotentials, progress: { ...state.pseudopotentials.progress, state: 'idle' } } } : state;
   const canInstall = (id: ResearchModule) => !!installableComponent(id, catalogState);
-  const sharedDownload = (id: ResearchModule) => installing && job === runtimeComponent(id) && activeTool !== id;
+  const sharedDownload = (id: ResearchModule) => installing && activeTool !== id && (job === runtimeComponent(id)
+    || (activeTool === 'btp' && id === 'qe' && !installedModule('qe', state)));
   const { stage, downloadPercent } = runtimeProgressDisplay(progress ?? {});
   const library = progress?.library === 'precision' ? 'SSSP PBE Precision' : progress?.library === 'efficiency' ? 'SSSP PBE Efficiency' : '';
   const target = detail && runtimeComponent(detail);
   const managed = target && runtime?.installed[target];
   const version = moduleVersion(managed || (detail === 'ovito' && runtime?.installed.analysis));
   const requirement = target ? runtime?.requirements?.[target] : undefined;
-  const reason = requirement?.reason;
+  const reason = detail === 'btp' && runtime?.transportAvailable ? undefined : requirement?.reason;
   const isolation = runtime?.isolation;
   const isolationMessage = t('Installing this tool requires verified OS isolation.', 'Pemasangan alat ini memerlukan isolasi sistem operasi yang terverifikasi.') +
     ' ' + (isolation?.reason || t('Check the sandbox settings on this computer.', 'Periksa pengaturan sandbox di komputer ini.'));
@@ -198,7 +198,7 @@ export function ResearchModules() {
       case 'starting': return t('Checking installation…', 'Memeriksa pemasangan…');
       case 'installing': return progressText();
       case 'missing': return t('Not installed', 'Belum terpasang');
-      case 'unavailable': return t('Unavailable', 'Tidak tersedia');
+      case 'unavailable': return id === 'btp' ? t('Check compatibility', 'Periksa kompatibilitas') : t('Unavailable', 'Tidak tersedia');
     }
   }
   const size = (bytes: number) => (bytes / 1e6).toLocaleString(intlLocale, { maximumFractionDigits: 1 }) + ' MB';
@@ -207,9 +207,10 @@ export function ResearchModules() {
     if (!component) return;
     const bytes = installedModule(id, state) ? 0 : runtime?.requirements?.[component]?.downloadBytes;
     if (bytes === undefined) return;
-    const extra = id === 'qe' ? missingLibraries(state).reduce((total, name) =>
+    const qeBytes = id === 'btp' && !installedModule('qe', state) ? runtime?.requirements?.dft?.downloadBytes ?? 0 : 0;
+    const extra = id === 'qe' || id === 'btp' ? missingLibraries(state).reduce((total, name) =>
       total + (state?.pseudopotentials?.libraries[name].downloadBytes ?? 0), 0) : 0;
-    return size(bytes + extra);
+    return size(bytes + qeBytes + extra);
   }
 
   async function install(id: ResearchModule) {
@@ -268,9 +269,10 @@ export function ResearchModules() {
     return <small className="rm-size">
       {jobTool === id && stage === 'cancelled' && <span role="status">{t('Stopped', 'Dihentikan')}</span>}
       {download && <span>{download}</span>}
-      {id === 'qe' ? <a href="https://archive.materialscloud.org/records/rcyfm-68h65" target="_blank" rel="noreferrer">
+      {id === 'btp' && !installedModule('qe', state) && <span>+ Quantum ESPRESSO</span>}
+      {id === 'qe' || id === 'btp' && missingLibraries(state).length > 0 ? <a href="https://archive.materialscloud.org/records/rcyfm-68h65" target="_blank" rel="noreferrer">
         SSSP PBE Precision + Efficiency · {t('Licenses', 'Lisensi')} ↗
-      </a> : <span>LAMMPS + OVITO</span>}
+      </a> : id !== 'btp' && <span>LAMMPS + OVITO</span>}
       {!installedModule(id, state) && runtime?.qualification?.[component] === 'not-tested-on-target' &&
         <span>{t('Untested on this platform', 'Belum diuji di platform ini')}</span>}
     </small>;
@@ -283,7 +285,6 @@ export function ResearchModules() {
     <div className="rm-page" key={detail ?? tab}>
       {!detail && <>
         <div className="rm-row rm-heading">
-          <SidebarExpand />
           <h1>{title}</h1>
           <label className="rm-search"><Search size={14}/><input type="search" ref={search} value={query}
             aria-label={t('Search tools', 'Cari alat')} placeholder={t('Search tools', 'Cari alat')} onChange={e => setQuery(e.target.value)}
@@ -291,6 +292,7 @@ export function ResearchModules() {
         </div>
         <nav className="rm-row rm-tabs" aria-label={title}>
           {tabs.map(([key, label, Icon]) => <button key={key} className="v6-button" aria-pressed={tab === key} onClick={() => selectTab(key)}><Icon size={14}/>{label}</button>)}
+          {tab === 'installed' && <LocalTools />}
           {tab === 'browse' && <button className="rm-icon" aria-pressed={availableOnly} title={installLabel} aria-label={installLabel} onClick={() => setAvailableOnly(!availableOnly)}><Funnel size={14}/></button>}
         </nav>
         <p className="rm-caption">{tab === 'browse' && availableOnly ? installLabel : t('Published by Phynite Lab', 'Diterbitkan oleh Phynite Lab')}</p>
@@ -299,7 +301,7 @@ export function ResearchModules() {
       {runtime?.error && <p role="alert">{runtime.error}</p>}
       {problem && <p role="alert">{problem}</p>}
       {detail ? <>
-        <div className="rm-row"><SidebarExpand /><button className="v6-button" onClick={back}><ArrowLeft size={14}/>{title}</button></div>
+        <div className="rm-row"><button className="v6-button" onClick={back}><ArrowLeft size={14}/>{title}</button></div>
         <div className="rm-row rm-detail">
           <Mark id={detail}/><div><h1 tabIndex={-1} ref={heading}>{titles[detail]}</h1><p>{descriptions[detail]}</p></div>
           {action(detail)}
@@ -349,7 +351,9 @@ export function ResearchModules() {
           {version && <><dt>{t('Version', 'Versi')}</dt><dd>{version}</dd></>}
           <dt>{t('Canvas', 'Kanvas')}</dt><dd>{enabled(detail) ? t('Available in Add node', 'Tersedia di Tambah node') : t('Hidden from Add node', 'Disembunyikan dari Tambah node')}</dd>
         </dl>
-        {detail === 'btp' && !installedModule(detail, state) && <p>{t('BoltzTraP2 is available when detected alongside Quantum ESPRESSO. This version has no separate installer.', 'BoltzTraP2 tersedia jika terdeteksi bersama Quantum ESPRESSO. Versi ini tidak menyediakan pemasang terpisah.')}</p>}
+        {detail === 'btp' && !installedModule(detail, state) && !reason && <p>{t(
+          'Adds electronic transport analysis. Missing Quantum ESPRESSO and SSSP dependencies are installed automatically.',
+          'Menambahkan analisis transport elektronik. Quantum ESPRESSO dan pustaka SSSP yang belum tersedia dipasang otomatis.')}</p>}
       </> : <>
         {sections.map(section => {
           const keys = section.keys.filter(id => visible.includes(id));
@@ -369,7 +373,6 @@ export function ResearchModules() {
           </section>;
         })}
         {!visible.length && !installing && <p role="status">{t('No matching Phynite Lab tools.', 'Tidak ada alat Phynite Lab yang cocok.')}</p>}
-        {!(tab === 'browse' && availableOnly) && <LocalTools query={query} />}
       </>}
     </div>
   </section>;

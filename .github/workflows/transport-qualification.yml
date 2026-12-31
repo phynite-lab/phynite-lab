@@ -1,0 +1,69 @@
+name: Native transport qualification
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/research-preview-tools]
+    paths:
+      - .github/workflows/transport-qualification.yml
+      - .github/scripts/transport-candidate.py
+      - backend/local_api/transport-manifest.json
+      - backend/local_api/transport_runtime.py
+      - backend/local_api/runtime-manifest.json
+      - backend/compute/btp2_soc.py
+      - scripts/build-transport.py
+      - scripts/qualify-transport.py
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.repository == 'phynite-lab/phynite-lab'
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            target: darwin-x64
+          - runner: ubuntu-24.04
+            target: linux-x64
+          - runner: ubuntu-24.04-arm
+            target: linux-arm64
+    runs-on: ${{ matrix.runner }}
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check native target and prepare an untracked copy
+        run: |
+          python -c 'import os, sys; from backend.local_api.runtime import runtime_platform; sys.exit(runtime_platform() != os.environ["TARGET"])'
+          python -m pip install -r backend/local_api/requirements.txt
+          mkdir "$RUNNER_TEMP/transport-check"
+          git archive "$GITHUB_SHA" backend/local_api backend/compute backend/local_worker data/sssp scripts/build-transport.py scripts/qualify-transport.py | tar -x -C "$RUNNER_TEMP/transport-check"
+      - name: Allow the exact release isolation paths on this ephemeral runner
+        if: runner.os == 'Linux'
+        id: apparmor
+        run: |
+          python .github/scripts/native-ci-apparmor.py --workspace "$GITHUB_WORKSPACE" --output "$RUNNER_TEMP/phynite-ci.apparmor" --target "$TARGET" --run-id "$GITHUB_RUN_ID"
+          sudo apparmor_parser -r "$RUNNER_TEMP/phynite-ci.apparmor"
+      - name: Verify the native locked isolation bootstrap
+        if: runner.os == 'Linux'
+        run: |
+          python scripts/build-native-bootstrap.py --prepare-prefix "$RUNNER_TEMP/phynite-bootstrap-prefix" --target "$TARGET" --notices distribution/notices/bootstrap --output build/bootstrap
+      - name: Build the candidate and run silicon SCF, NSCF, interpolation and integration
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            export PHYNITE_NATIVE_TOOLS_DIR="$GITHUB_WORKSPACE/build/bootstrap"
+          fi
+          python -I .github/scripts/transport-candidate.py
+          git diff --exit-code
+      - name: Remove the temporary AppArmor fixture
+        if: always() && steps.apparmor.outcome == 'success'
+        run: sudo apparmor_parser -R "$RUNNER_TEMP/phynite-ci.apparmor"

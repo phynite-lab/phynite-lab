@@ -1,11 +1,7 @@
-import { notFound } from 'next/navigation';
-import { localAppMode } from '@/lib/local-runtime';
-import { ToolPreview } from './tool-preview';
-import './tools-sdk.css';
+import { redirect } from 'next/navigation';
 
-export const metadata = { title: 'Tools SDK · Phynite Lab' };
-
+// Old bookmarks land on the offline import controls. Opening the developer
+// portal is an explicit action and never transfers a local manifest.
 export default function ToolsSdkPage() {
-  if (!localAppMode()) notFound();
-  return <ToolPreview />;
+  redirect('/workspace?view=modules&tab=installed');
 }

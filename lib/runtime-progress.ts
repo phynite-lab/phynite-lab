@@ -2,7 +2,7 @@ export type RuntimeInstallProgress = {
   state?: string;
   installationId?: string;
   phase?: string;
-  tool?: 'qe' | 'lammps' | 'ovito';
+  tool?: 'qe' | 'btp' | 'lammps' | 'ovito';
   library?: 'precision' | 'efficiency';
   component?: string;
   downloadedBytes?: number;

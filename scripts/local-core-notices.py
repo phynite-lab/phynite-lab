@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import sys
 import sysconfig
+import zipfile
 
 from core_native_notices import collect_native_notices
 from packaging.requirements import Requirement
@@ -71,12 +72,27 @@ def installed_notices() -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--transport-target', choices=('darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64'))
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--executable', type=Path, required=True, help='Actual just-built PyInstaller core')
     parser.add_argument('--pkg-toc', type=Path, required=True, help='Matching PyInstaller PKG-00.toc')
     args = parser.parse_args()
     native_content, inventory = collect_native_notices(args.executable, args.pkg_toc)
     content = installed_notices() + '\n' + native_content
+    if args.transport_target:
+        root = Path(__file__).resolve().parents[1]
+        sys.path.insert(0, str(root))
+        from backend.local_api.transport_runtime import package
+        lock = json.loads((root / "backend/local_api/transport-manifest.json").read_text())
+        wheel = package(root, args.transport_target, lock["targets"][args.transport_target])
+        transport_notices = []
+        with zipfile.ZipFile(wheel) as archive:
+            for name in archive.namelist():
+                if ".dist-info/licenses/" in name and not name.endswith("/"):
+                    transport_notices.append(f"### {name}\n\n" + archive.read(name).decode("utf-8"))
+        if not all(any(marker in text for text in transport_notices) for marker in ("LICENSE.txt", "spglib-", "eigen-")):
+            parser.error("The companion is missing native package license notices.")
+        content += "\n## Optional BoltzTraP2 companion\n\n" + lock["source"]["url"] + "\n\n" + "\n\n".join(transport_notices)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open('w', encoding='utf-8') as output:
         output.write(content)

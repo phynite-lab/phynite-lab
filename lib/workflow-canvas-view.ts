@@ -3,7 +3,7 @@ import { workflowOrder, type ProjectWorkflow, type WorkflowKind, type WorkflowPo
 
 export const nodeCodes: Partial<Record<WorkflowKind, string>> = {
   structure: 'ST', trajectory: 'TR', figure: 'FG', relax: 'RX', scf: 'SC', bands: 'BS', dos: 'DS',
-  phonon: 'PH', btp2: 'BT', md: 'MD', 'md-analysis': 'MA', 'extract-frame': 'EF',
+  tool: 'TL', phonon: 'PH', btp2: 'BT', md: 'MD', 'md-analysis': 'MA', 'extract-frame': 'EF',
 };
 
 export const canvasOptions = {
@@ -17,7 +17,7 @@ export const defaultCanvasView: CanvasView = {
   direction: 'horizontal', corners: 'square', surface: 'filled', path: 'elbow', stroke: 'fine', color: 'output', arrows: {},
 };
 export const arrowColors = ['green', 'blue', 'orange', 'purple', 'red', 'neutral'];
-export const portColors: Record<WorkflowPort, string> = { structure: 'green', electronic: 'blue', dataset: 'orange', trajectory: 'purple' };
+export const portColors: Record<WorkflowPort, string> = { structure: 'green', electronic: 'blue', dataset: 'orange', trajectory: 'purple', scalar: 'blue' };
 
 export function parseCanvasView(raw: unknown): CanvasView {
   if (!raw || typeof raw !== 'object') return defaultCanvasView;

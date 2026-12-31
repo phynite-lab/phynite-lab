@@ -1,4 +1,4 @@
-import { parseProjectWorkflow, stableWorkflowJson, workflowModules, type ProjectWorkflow } from './project-workflow.ts';
+import { parseProjectWorkflow, stableWorkflowJson, workflowAllowedInputs, type ProjectWorkflow } from './project-workflow.ts';
 import type { CanvasMeasurements } from './workflow-canvas.ts';
 import type { ElkNode } from 'elkjs/lib/elk-api';
 
@@ -20,7 +20,7 @@ export async function layoutWorkflow(original: ProjectWorkflow, touched: readonl
   };
   const elkNode = (node: typeof nodes[number]): ElkNode => ({
     id: node.id, ...size(node.id), layoutOptions: { 'elk.portConstraints': 'FIXED_SIDE' },
-    ports: [...(workflowModules[node.kind].input ? [{ id: `${node.id}:in`, width: 8, height: 8, layoutOptions: { 'elk.port.side': direction === 'vertical' ? 'NORTH' : 'WEST' } }] : []),
+    ports: [...(workflowAllowedInputs(node.kind).length ? [{ id: `${node.id}:in`, width: 8, height: 8, layoutOptions: { 'elk.port.side': direction === 'vertical' ? 'NORTH' : 'WEST' } }] : []),
       { id: `${node.id}:out`, width: 8, height: 8, layoutOptions: { 'elk.port.side': direction === 'vertical' ? 'SOUTH' : 'EAST' } }],
   });
   const grouped = new Set(graph.groups.flatMap(group => group.nodeIds));

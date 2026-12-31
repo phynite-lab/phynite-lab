@@ -1,11 +1,13 @@
 'use client';
 
-import { Braces, Download, FileUp, Plus, Trash2 } from 'lucide-react';
-import { useRef, useState, type ChangeEvent } from 'react';
+import { Ellipsis, Download, FileUp, Plus, Trash2 } from 'lucide-react';
+import { useId, useRef, useState, type ChangeEvent } from 'react';
 import { useLocale } from '@/app/locale-provider';
 import { toolManifestLimit, validateToolManifest, type ToolManifest } from '@/lib/tools-sdk';
 import { localToolLimit, toolKey, type LocalTool } from '@/lib/tools-sdk-registry';
 import { downloadToolJson, readToolFile, useLocalTools, type ToolLibrary } from './use-local-tools';
+import { compatibleVersion, sourceHash } from '@/lib/tool-node';
+import { ToolLogo } from './ToolFields';
 import { LocalToolRunner } from './LocalToolRunner';
 import './local-tools.css';
 
@@ -15,7 +17,7 @@ function useStorageError() {
     'Gagal memperbarui alat lokal. Periksa penyimpanan browser dan muat ulang.');
 }
 
-export function ToolInstall({ library, manifest, source, onInstall }: {
+function ToolInstall({ library, manifest, source, onInstall }: {
   library: ToolLibrary; manifest: ToolManifest; source: string; onInstall?: () => void;
 }) {
   const { t } = useLocale();
@@ -23,6 +25,7 @@ export function ToolInstall({ library, manifest, source, onInstall }: {
   const error = useStorageError();
   const existing = library.tools?.find(item => toolKey(item.manifest) === toolKey(manifest));
   if (manifest.target !== 'local') return <small>{t('Set target to local to install.', 'Ubah target menjadi local untuk memasang.')}</small>;
+  if (!compatibleVersion(manifest)) return <span role="alert">{t('Update Phynite Lab before installing.', 'Perbarui Phynite Lab sebelum memasang.')}</span>;
   if (!library.tools) return <p role="alert">{error}</p>;
   if (existing) {
     if (existing.source !== source) return <p role="alert">{t('This version already exists. Change the ID or version.',
@@ -41,8 +44,8 @@ export function ToolInstall({ library, manifest, source, onInstall }: {
 
 function ToolIdentity({ manifest }: { manifest: ToolManifest }) {
   return <div className="lt-title">
-    <strong>{manifest.name}</strong>
-    <small>{toolKey(manifest)} · {manifest.capability} · {manifest.inputs[0].unit} → {manifest.outputs[0].unit}</small>
+    <strong><ToolLogo manifest={manifest} />{manifest.name}</strong>
+    <small>{toolKey(manifest)} · <span>{manifest.inputs[0].unit} → {manifest.outputs[0].unit}</span></small>
   </div>;
 }
 
@@ -60,7 +63,8 @@ function InstalledTool({ item, library }: { item: LocalTool; library: ToolLibrar
   return <article className="lt-entry">
     <div className="lt-line">
       <ToolIdentity manifest={manifest} />
-      {enabled && <button type="button" className="v6-button" aria-expanded={open} onClick={() => setOpen(!open)}>
+      {!compatibleVersion(manifest) && <small>{t('Update Phynite Lab to use this version.', 'Perbarui Phynite Lab untuk versi ini.')}</small>}
+      {enabled && compatibleVersion(manifest) && <button type="button" className="v6-button" aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? t('Close', 'Tutup') : t('Use tool', 'Gunakan alat')}</button>}
       <button type="button" className="v6-button" onClick={() => change(enabled ? 'disable' : 'enable')}>
         {enabled ? t('Disable', 'Nonaktifkan') : t('Enable', 'Aktifkan')}</button>
@@ -78,7 +82,11 @@ function InstalledTool({ item, library }: { item: LocalTool; library: ToolLibrar
   </article>;
 }
 
-function ToolList({ query, library }: { query: string; library: ToolLibrary }) {
+function ToolList({ library }: { library: ToolLibrary }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const popup = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const [query, setQuery] = useState('');
   const { t } = useLocale();
   const file = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState('');
@@ -105,30 +113,55 @@ function ToolList({ query, library }: { query: string; library: ToolLibrary }) {
     const terms = [manifest.name, toolKey(manifest), manifest.capability, manifest.inputs[0].unit, manifest.outputs[0].unit].join(' ').toLocaleLowerCase();
     return query.toLocaleLowerCase().trim().split(/\s+/).every(word => terms.includes(word));
   });
-  return <section id="local-tools" className="rm-section lt-list">
-    <div className="lt-line">
-      <h2>{t('Local tools', 'Alat lokal')}</h2>
-      <a className="v6-button" href="/tools-sdk"><Braces />Tools SDK</a>
-      <input type="file" accept="application/json,.json" hidden ref={file} onChange={load} />
-      <button type="button" className="v6-button" disabled={loading || !library.tools} onClick={() => file.current?.click()}>
-        <FileUp />{t('Import JSON', 'Impor JSON')}</button>
+  return <div className="lt-options">
+    <button className="rm-icon" type="button" popoverTarget={id} aria-label={t('Installed tool options', 'Opsi alat terpasang')}
+      onClick={event => {
+        const rect = event.currentTarget.getBoundingClientRect();
+        if (popup.current) {
+          popup.current.style.top = (rect.bottom + 5) + 'px';
+          popup.current.style.right = Math.max(10, window.innerWidth - rect.right) + 'px';
+        }
+      }}><Ellipsis size={16} /></button>
+    <div className="lt-popup" ref={popup} id={id} popover="auto">
+      <button type="button" disabled={!library.tools} onClick={() => {
+        popup.current?.hidePopover(); dialog.current?.showModal(); file.current?.click();
+      }}><FileUp size={14} />{t('Import JSON', 'Impor JSON')}</button>
+      <button type="button" onClick={() => { popup.current?.hidePopover(); dialog.current?.showModal(); }}>
+        {t('Manage imported tools', 'Kelola alat impor')}</button>
+      <a href="https://developer.phynitelab.com/" target="_blank" rel="noreferrer">{t('Developer portal', 'Portal developer')}</a>
     </div>
-    <p className="rm-caption">{t('Publisher IDs are unverified. This browser saves definitions for your profile. Inputs and results stay in this tab.',
-      'ID penerbit belum diverifikasi. Definisi alat tersimpan di profil browser ini. Input dan hasil tetap di tab ini.')}</p>
+    <dialog className="lt-list" aria-labelledby={id + '-title'} ref={dialog} onClose={() => { setPending(''); setProblem(''); setQuery(''); }}>
+      <div className="lt-line">
+        <h2 id={id + '-title'}>{t('Imported tools', 'Alat impor')}</h2>
+        <input type="file" accept="application/json,.json" hidden ref={file} onChange={load} />
+        <button type="button" className="v6-button" disabled={loading || !library.tools} onClick={() => file.current?.click()}>
+          <FileUp />{t('Import JSON', 'Impor JSON')}</button>
+        <button type="button" className="v6-button" onClick={() => dialog.current?.close()}>{t('Done', 'Selesai')}</button>
+      </div>
+      {!!library.tools?.length && <label className="rm-search">
+        <input type="search" aria-label={t('Search imported tools','Cari alat impor')} value={query}
+          placeholder={t('Search imported tools','Cari alat impor')} onChange={e => setQuery(e.target.value)} /></label>}
     {problem && <p role="alert">{problem}</p>}
     {check.ok && <div className="lt-entry lt-line">
       <ToolIdentity manifest={check.manifest} />
+      <div className="lt-review">
+        <small>{check.manifest.capability}</small>
+        {check.manifest.schema === 'phynite-tool-v2' && <p>{check.manifest.description}</p>}
+        <small>{t('Unverified publisher. Saved in this browser for your profile.', 'Penerbit belum terverifikasi. Tersimpan di profil browser ini.')}</small>
+        <small>SHA-256 {sourceHash(pending)}</small>
+      </div>
       <ToolInstall library={library} key={pending} source={pending} manifest={check.manifest} onInstall={() => setPending('')} />
       <button className="v6-button" type="button" onClick={() => setPending('')}>{t('Dismiss', 'Tutup')}</button>
     </div>}
-    {!matches ? <p role="alert">{error}</p> : matches.length ? matches.map(item =>
+    {check.ok ? null : !matches ? <p role="alert">{error}</p> : matches.length ? matches.map(item =>
       <InstalledTool key={item.source} item={item} library={library} />)
       : <p>{query.trim() ? t('No matching local tools.', 'Tidak ada alat lokal yang cocok.')
-        : t('Start with a template in Tools SDK or import a manifest.', 'Mulai dari templat di Tools SDK atau impor manifes.')}</p>}
-  </section>;
+        : t('Import a tool to use it on the Canvas.', 'Impor alat untuk digunakan di Kanvas.')}</p>}
+    </dialog>
+  </div>;
 }
 
-export function LocalTools({ query }: { query: string }) {
+export function LocalTools() {
   const library = useLocalTools();
-  return library.key ? <ToolList key={library.key} library={library} query={query} /> : null;
+  return library.key ? <ToolList key={library.key} library={library} /> : null;
 }

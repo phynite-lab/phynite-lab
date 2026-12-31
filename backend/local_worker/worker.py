@@ -1809,7 +1809,11 @@ def _run_job(
             "md-simulation": "md_local/runner.py",
         }.get(job_kind, "compute/local_runner.py")
         try:
-            python = scientific_python("dft" if job_kind == "qe" else "md" if job_kind == "md-simulation" else "analysis")
+            component = "dft" if job_kind == "qe" else "md" if job_kind == "md-simulation" else "analysis"
+            if (component == "dft" and (job.get("input") or {}).get("calculationType") == "Thermoelectric properties"
+                    and os.environ.get("PHYNITE_RUNTIME_PYTHON_TRANSPORT") and not os.environ.get("PHYNITE_HPC_SCHEDULER")):
+                component = "transport"
+            python = scientific_python(component)
             if not python:
                 module = {"qe": "qe", "md-simulation": "lammps", "md-analysis": "ovito"}.get(job_kind)
                 setup = "/workspace?view=modules" + (f"&module={module}" if module else "")

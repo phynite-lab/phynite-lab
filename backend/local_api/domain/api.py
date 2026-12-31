@@ -2887,6 +2887,11 @@ class PhyniteApi:
             pseudo_error = execution_pseudopotential_error(self.services.data_dir, {'qeInput': qe_input, 'inputFiles': input_files, 'pseudopotentials': pseudopotentials})
             if pseudo_error:
                 raise ApiError(422, pseudo_error, 'PSEUDOPOTENTIALS_REQUIRED')
+            if calculation_type == 'Thermoelectric properties' and affinity is None:
+                from backend.local_api.transport_runtime import preflight
+                issue = preflight(self.services)
+                if issue:
+                    raise ApiError(422, issue, 'TRANSPORT_REQUIRED')
         dependency_ids = payload.get('dependsOnCalculationIds') or []
         if calculation_type == 'Nudged elastic band' and dependency_ids:
             raise ApiError(400, 'NEB uses fixed endpoint snapshots; save completed relaxed structures first.', 'INVALID_NEB_DEPENDENCY')

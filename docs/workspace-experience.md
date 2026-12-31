@@ -70,7 +70,7 @@ Each tool shows installation progress and solver status.
 | --- | --- |
 | Phynite Lab | Built-in structure, trajectory import and figure nodes |
 | Quantum ESPRESSO | DFT, relaxation, bands, DOS and phonons. Includes both SSSP PBE libraries. |
-| BoltzTraP2 | Transport from QE bands. Requires QE and a detected BoltzTraP2 installation. This preview has no standalone installer for it. |
+| BoltzTraP2 | Optional electronic transport. Install adds only the missing compatible QE, SSSP and transport dependencies. Open the tool to see any compatibility issue. |
 | LAMMPS | MD simulation. Check **Manual LAMMPS isolation** before running manual inputs. |
 | OVITO | MD analysis and frame extraction. Shares the LAMMPS runtime download. |
 
@@ -83,9 +83,30 @@ an existing QE installation. Wait for **Ready**. **Disable tool** hides its entr
 Missing or unready runtimes also hide affected entries. Saved workflows keep
 their nodes. Run review checks the actual destination and required capabilities.
 
-Under **Local tools**, use the [Tools SDK](tools-sdk.md) or import a JSON
-manifest. These browser-local tools can measure a periodic structure and
-chain compatible conversions. They cannot run a solver or edit a workflow.
+BoltzTraP2 requires the matching Phynite DFT build or an already working
+transport setup. The installer preserves system QE and incompatible older
+builds. A working QE calculation alone does not enable the transport node.
+Only a [verified companion package](transport-runtime.md) can enable Install.
+The package has passed native checks on Apple Silicon. Other platforms await
+native verification. Disabling either QE or BoltzTraP2 hides the transport
+node in Add node and preserves existing graphs.
+
+Use **Tools → Installed → ⋯ → Import JSON** for a [Tools SDK](tools-sdk.md)
+manifest. **Manage imported tools** lists versions and opens the offline
+runner. Enabled definitions are also available through **Add node**. Connect
+a periodic structure or enter a scalar, save the configuration, then review
+the run. Tool operations run locally and have no solver permissions.
+
+## Usage and storage
+
+Open **Usage** to inspect local job timing, CPU-hours and active runs.
+Expand a row for its receipt. Open **Storage** to inspect measured file
+sizes, the category breakdown and archive controls. Empty categories are
+omitted. Unmeasured values remain unknown. Local disk measurements are
+separate from the cloud quota. The same summaries appear in **Workspace
+resources**. Access Settings through your account menu or the offline
+sidebar. With the sidebar closed, click the top-left pane icon to pin it,
+move to the left screen edge to peek or press **[** to toggle.
 
 ## Edit a workflow
 

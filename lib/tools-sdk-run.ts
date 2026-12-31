@@ -1,3 +1,5 @@
+import { compatibleVersion, toolOutput } from './tool-node.ts';
+import type { ToolValues } from './tool-fields.ts';
 import { compatibleTools, convertToolOutput, previewConversion, validateToolManifest, type ToolManifest } from './tools-sdk.ts';
 import { cellVectorsFromLattice, cellVolume } from './crystal-cell.ts';
 import { parseStructureText } from './structure-parsers.ts';
@@ -36,22 +38,23 @@ async function sha256(text: string) {
   return Array.from(new Uint8Array(hash), value => value.toString(16).padStart(2, '0')).join('');
 }
 
-type Step = {
+type Step = ReturnType<typeof toolOutput> & {
   manifest: ToolManifest; source: string; sha256: string; value: string;
   method: 'decimal-shift' | 'abs(det(cell))' | 'abs(det(cell))/N' | 'N/abs(det(cell))';
 };
 
 // The execution boundary always parses the original text. Callers cannot pass
 // a deserialized callback, resolver or unvalidated capability.
-export async function runLocalTools(definitions: readonly string[], request: ToolInput) {
+export async function runLocalTools(definitions: readonly string[], request: ToolInput, settings: ToolValues[] = []) {
   if (!definitions.length || definitions.length > toolChainLimit) throw Error('chain');
   // Pin the text before the first async digest so a caller cannot accidentally
   // attribute the results to a subsequently edited definition or input.
   const sources = [...definitions];
+  const values = structuredClone(settings);
   const input = { ...request };
   const manifests = sources.map(source => {
     const check = validateToolManifest(source);
-    if (!check.ok) throw Error('manifest');
+    if (!check.ok || !compatibleVersion(check.manifest)) throw Error('manifest');
     return check.manifest;
   });
   if (manifests.some((item, index) => index > 0 && !compatibleTools(manifests[index - 1], item))) throw Error('chain');
@@ -79,7 +82,7 @@ export async function runLocalTools(definitions: readonly string[], request: Too
         manifest.capability === 'volume-per-atom' ? 'abs(det(cell))/N' : 'N/abs(det(cell))';
     }
     const source = sources[index];
-    steps.push({ source, manifest, method, value, sha256: await sha256(source) });
+    steps.push({ source, manifest, method, ...toolOutput(manifest, values[index] ?? {}, value), sha256: await sha256(source) });
   }
   return {
     schema: 'phynite-tool-run-v1', createdAt: new Date().toISOString(),
