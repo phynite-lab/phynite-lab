@@ -61,6 +61,20 @@ def main() -> None:
     if manager._active().get('dft', {}).get('sha256') != entry['dftSha256']:
         parser.error('Prepare the exact managed DFT runtime in a disposable workspace first.')
     python = Path(manager.environment()['PHYNITE_RUNTIME_PYTHON_DFT'])
+    apple_env = {}
+    if target.startswith('darwin'):
+        # Prefer the standalone Command Line Tools already within /Library.
+        # A Mac with only full Xcode needs its selected compiler and SDK as
+        # explicit, read-only build inputs. Never extend the app's runtime policy.
+        developer = Path('/Library/Developer/CommandLineTools')
+        if not (developer / 'usr/bin/clang++').is_file():
+            developer = Path(subprocess.check_output(['/usr/bin/xcode-select', '-p'], text=True).strip()).resolve(strict=True)
+            if not re.fullmatch(r'/Applications/Xcode[0-9_.-]*\.app/Contents/Developer', str(developer)):
+                parser.error('Select the standard Xcode or Command Line Tools for this build.')
+            manager.sandbox.read_roots += (developer,)
+        apple_env['DEVELOPER_DIR'] = str(developer)
+        apple_env['SDKROOT'] = subprocess.check_output(['/usr/bin/xcrun', '--show-sdk-path'], text=True,
+                                                       env={'PATH': os.defpath, **apple_env}).strip()
     if not manager.sandbox.probe()['available']:
         parser.error('OS isolation is required.')
     args.output.mkdir(parents=True, exist_ok=True)
@@ -85,8 +99,12 @@ def main() -> None:
                'CMAKE_TOOLCHAIN_FILE': str(toolchain), 'CMAKE_BUILD_PARALLEL_LEVEL': '2',
                'OMP_NUM_THREADS': '1', 'OPENBLAS_NUM_THREADS': '1'}
         if target.startswith('darwin'):
+            # The managed Python's default linker would encode its temporary
+            # build prefix as an absolute LC_RPATH. Use the macOS SDK libc++.
             env.update(MACOSX_DEPLOYMENT_TARGET='15.0', CC='/usr/bin/clang', CXX='/usr/bin/clang++',
-                       CLANG_MODULE_CACHE_PATH=str(work / 'module-cache'), SDKROOT=subprocess.check_output(['xcrun', '--show-sdk-path'], text=True).strip())
+                       LDSHARED='/usr/bin/clang -bundle -undefined dynamic_lookup',
+                       LDCXXSHARED='/usr/bin/clang++ -bundle -undefined dynamic_lookup',
+                       CLANG_MODULE_CACHE_PATH=str(work / 'module-cache'), **apple_env)
         elif target.startswith('linux'):
             # The managed Python names conda cross-compilers in sysconfig.
             # Compile on the target with the runner's native GNU toolchain.
@@ -100,6 +118,11 @@ def main() -> None:
         run(*pip, 'install', '--no-index', '--no-cache-dir', '--no-deps', '--no-compile', *wheels)
         run(*pip, 'wheel', '--no-build-isolation', '--no-deps', '--no-index', '--no-cache-dir', '--wheel-dir', work / 'result', source)
         wheel, = (work / 'result').glob('boltztrap2-*.whl')
+        with zipfile.ZipFile(wheel) as archive:
+            kernel, = (path for path in archive.namelist() if path.startswith('BoltzTraP2/sphere/frontend.') and path.endswith('.so'))
+            binary = archive.read(kernel)
+            if any(os.fsencode(path) in binary for path in (work, manager.root)):
+                parser.error('The native module contains a temporary build prefix.')
         result = args.output / wheel.name
         normalize(wheel, source, result)
         print(json.dumps({'platform': target, 'filename': result.name, 'sizeBytes': result.stat().st_size,

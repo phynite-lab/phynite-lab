@@ -30,7 +30,7 @@ change. Old managed prefixes and their license notices remain intact.
 | --- | --- |
 | darwin-arm64 | Built natively on macOS 27 with the 27 SDK, Apple Clang 21, CMake 4.4.3 and CPython 3.12.16. Wheel tags require at least macOS 15. Earlier OS versions have not been tested. |
 | darwin-x64 | Dependency pins only. Needs a native Intel Mac build and scientific qualification. |
-| linux-arm64, linux-x64 | Dependency pins only. Need native builds, working isolation and scientific qualification on glibc 2.39 or later. WSL2 requires separate verification. |
+| linux-arm64, linux-x64 | Reproducible native builds on Ubuntu 24.04 with glibc 2.39. [ARM64](https://github.com/phynite-lab/phynite-lab/actions/runs/52878214666/job/163700215481) and [x64](https://github.com/phynite-lab/phynite-lab/actions/runs/52878214666/job/163700215506) passed sandbox probes, installation and the silicon regression. WSL2 requires separate verification. |
 
 [Upstream BoltzTraP2 26.3.1](https://pypi.org/project/BoltzTraP2/26.3.1/)
 publishes source. The conda-forge catalogue offers Intel builds only. A package
@@ -112,9 +112,8 @@ done
 The native regression uses the pinned SSSP PBE Efficiency silicon potential,
 30/240 Ry cutoffs, a 6×6×6 mesh and an explicit 300/400 K comparison. It
 checks SCF convergence and energy, NSCF completion, interpolation, integration,
-units, finite values and sampled coefficients. The Apple Silicon run produced
-964 rows. The original package check and a clean independent installation
-matched trace SHA-256 `3137e1c2b51ceb7ee28b7b0f5f53a1c029c760ffa5b8b62f4c8b296f5a53ee95`.
+units, finite values and sampled coefficients. On Apple Silicon, Linux ARM64 and Linux x64 the 964-row trace matched
+the same SHA-256 `3137e1c2b51ceb7ee28b7b0f5f53a1c029c760ffa5b8b62f4c8b296f5a53ee95`.
 The regression tests the installed adapter. It does not establish convergence
 for research use or independent physical validation. Sandboxed runs use
 in-process queues, threads and a contiguous double buffer for the upstream
