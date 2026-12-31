@@ -105,6 +105,12 @@ async function testNotes(id) {
   await other.goto(url);
   await other.getByRole('button',{name:'Edit note',exact:true}).click();
   const otherText = other.getByLabel('Note source editor',{exact:true});
+  // A denied clipboard action is independent of document persistence.
+  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+    writeText:async()=>{throw new DOMException('Unavailable','NotAllowedError');},
+  }}));
+  await button('Copy local link').click();
+  await expect(article.getByRole('alert')).toContainText('clipboard');
   await source.fill(body + '\n\nFirst editor');
   await expect(article.locator('.note-status')).toHaveText('Saved');
   await otherText.fill('Second editor');
@@ -155,6 +161,16 @@ async function testThread(id) {
   await card.click();
   await expect(page.locator('.lab-activity li')).toHaveCount(6);
   await expect(page.locator('.lab-activity li').last()).toContainText('Resolved');
+  await button('Edit entry').click();
+  const updated = 'Keep this $k$-point draft after closing.';
+  await field.fill(updated);
+  await button('Close').click();
+  await expect(page.locator('.book-sheet[open]')).toHaveCount(0);
+  await card.click();
+  await expect(page.locator('.book-sheet article > .lab-prose')).toContainText('after closing.');
+  await expect(page.locator('.lab-activity li')).toHaveCount(6);
+  await button('Show earlier activity (1)').click();
+  await expect(page.locator('.lab-activity li')).toHaveCount(7);
   await page.keyboard.press('Escape');
   await page.setViewportSize({width:1420,height:850});
 }

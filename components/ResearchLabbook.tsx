@@ -227,7 +227,7 @@ export function ResearchLabbook() {
       </form> : current ? <div className="book-sheet-scroll" key={editor}>
         <article>
           {retry}
-          {editing ? <LabbookEntryEditor entry={current} t={t} titleLimit={160} done={() => edit(false)}
+          {editing ? <LabbookEntryEditor entry={current} t={t} titleLimit={160} done={dismiss => { edit(false); if (dismiss) dialog.current?.close(); }}
             save={value => mutate({action:'edit',value})} /> : <>
             <div className="book-sheet-title">
               <h1>{current.title}</h1>

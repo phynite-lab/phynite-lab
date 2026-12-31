@@ -97,6 +97,8 @@ function ProjectNoteEditor({ owner, projectId, noteId, visible, selector, onNote
   const [detail, setDetail] = useState<NoteDetail>(), [draft, setDraft] = useState<NoteDraft>(), [proposals, setProposals] = useState<NoteProposal[]>([]), [history, setHistory] = useState<NoteHistory>({revisions:[],comments:[]}), [compare, setCompare] = useState<NoteRevision>();
   const [status, setStatus] = useState<NoteDraftStatus>({ browserSequence: 0, coreSequence: 0 }), [error, setError] = useState(''), [busy, setBusy] = useState(false), [editing, edit] = useState(false), [copied, copy] = useState(false), [online, setOnline] = useState(true);
   const saver = useRef<NoteDraftSaver | null>(null), current = useRef<NoteDraft | undefined>(undefined), pendingSave = useRef<{ signature: string; id: string } | null>(null);
+  // Reading history and clipboard permissions must never block the save queue.
+  const [notice, setNotice] = useState('');
   const inFlight = useRef(false);
   const commentSend = useRef<{ text:string; revision:string; requestId:string } | null>(null);
   const callbacks = useRef({ onNote });
@@ -138,7 +140,7 @@ function ProjectNoteEditor({ owner, projectId, noteId, visible, selector, onNote
       }, value => { if (live) setStatus(value); });
       saver.current.update(next);
       if (recovered && recovered.baseRevision !== saved.note.head) setError(t('Recovered draft has an older base. Compare or save a copy before replacing it.', 'Draft yang dipulihkan memakai revisi lama. Bandingkan atau simpan salinan sebelum menggantinya.'));
-      void notesRequest<{ proposals: NoteProposal[] }>(projectId, `${noteId}/proposals`).then(data => { if (live) setProposals(data.proposals); }).catch(failure => { if (live) setError(failure.message); });
+      void notesRequest<{ proposals: NoteProposal[] }>(projectId, `${noteId}/proposals`).then(data => { if (live) setProposals(data.proposals); }).catch(failure => { if (live) setNotice(failure.message); });
     };
     void load().catch(failure => { if (live) setError(failure.message); });
     const connectivity = () => setOnline(navigator.onLine);
@@ -216,7 +218,7 @@ function ProjectNoteEditor({ owner, projectId, noteId, visible, selector, onNote
     let live = true;
     void notesRequest<NoteHistory>(projectId, noteId + '/history')
       .then(result => { if (live) setHistory(result); })
-      .catch(failure => { if (live) setError(failure.message); });
+      .catch(failure => { if (live) setNotice(failure.message); });
     return () => { live = false; };
   }, [projectId, noteId, visible, detail, commentCount]);
   const pending = dirty || busy;
@@ -227,7 +229,7 @@ function ProjectNoteEditor({ owner, projectId, noteId, visible, selector, onNote
       : t('Saved', 'Tersimpan'));
   function revision(id: string) {
     void notesRequest<{ revision: NoteRevision }>(projectId, noteId + '/history/' + id)
-      .then(data => setCompare(data.revision)).catch(failure => setError(failure.message));
+      .then(data => setCompare(data.revision)).catch(failure => setNotice(failure.message));
   }
   const events: LabbookEvent[] = [...history.revisions].reverse().map(r => ({
     id: r.id, time: r.createdAt,
@@ -247,15 +249,15 @@ function ProjectNoteEditor({ owner, projectId, noteId, visible, selector, onNote
     try {
       await notesRequest(projectId, noteId + '/comments', commentSend.current);
       commentSend.current = null; commented(count => count + 1); return true;
-    } catch (cause) { setError((cause as Error).message); return false; }
+    } catch (cause) { setNotice((cause as Error).message); return false; }
   }
   async function copyLink() {
     const url = new URL(location.pathname, location.origin);
     url.searchParams.set('tab', 'tool:notes'); url.searchParams.set('note', noteId);
     try {
       await navigator.clipboard.writeText(url.href);
-      copy(true); setTimeout(() => copy(false), 1800);
-    } catch { setError(t('Allow clipboard access to copy a local link.', 'Izinkan akses papan klip untuk menyalin tautan lokal.')); }
+      setNotice(''); copy(true); setTimeout(() => copy(false), 1800);
+    } catch { setNotice(t('Allow clipboard access to copy a local link.', 'Izinkan akses papan klip untuk menyalin tautan lokal.')); }
   }
   const editLabel = editing ? t('Done', 'Selesai') : t('Edit note', 'Sunting catatan');
   const linkLabel = t('Copy local link', 'Salin tautan lokal');
@@ -273,7 +275,7 @@ function ProjectNoteEditor({ owner, projectId, noteId, visible, selector, onNote
         <div onClick={event => { event.currentTarget.closest('details')!.open = false; }}>
           <button type="button" onClick={exportNote}><Download size={14}/>{t('Download Markdown', 'Unduh Markdown')}</button>
           <button type="button" onClick={() => void notesRequest<{ proposals: NoteProposal[] }>(projectId, noteId + '/proposals')
-            .then(data => setProposals(data.proposals)).catch(failure => setError(failure.message))}><RefreshCcw size={14} />{t('Refresh proposals', 'Muat ulang proposal')}</button>
+            .then(data => setProposals(data.proposals)).catch(failure => setNotice(failure.message))}><RefreshCcw size={14} />{t('Refresh proposals', 'Muat ulang proposal')}</button>
         </div>
       </details>
     </div>
@@ -287,6 +289,8 @@ function ProjectNoteEditor({ owner, projectId, noteId, visible, selector, onNote
           if (saved && current.current?.text === saved.revision.text && current.current.name === saved.note.name) edit(false);
         }}>{editing ? <><Check size={14} />{editLabel}</> : <Pencil size={15} />}</button>
     </div>
+    {notice && <div className="note-error" role="alert"><p>{notice}</p>
+      <button type="button" onClick={() => setNotice('')}>{t('Dismiss', 'Tutup')}</button></div>}
     {(error || status.browserError || status.coreError) && <div className="note-error" role="alert"><p>{error || status.browserError || status.coreError}</p><button type="button" onClick={() => void notesRequest<NoteDetail>(projectId, noteId).then(data => setCompare(data.revision)).catch(failure => setError(failure.message))}>{t('Compare latest', 'Bandingkan revisi terbaru')}</button><button type="button" disabled={busy} onClick={() => void saveCopy()}>{t('Save copy', 'Simpan salinan')}</button><button type="button" onClick={() => { setError(''); saver.current?.update(current.current!); void save(); }}>{t('Retry save', 'Coba simpan draft lagi')}</button></div>}
     {compare && <section className="note-comparison"><h3>{t('Compare with saved revision', 'Bandingkan dengan revisi tersimpan')} v{compare.revision}</h3><pre>{compare.text}</pre><p>{t('Opening this revision keeps the previous editor draft in browser recovery and app history.', 'Membuka revisi ini tetap menyimpan draft editor sebelumnya di recovery browser dan riwayat aplikasi.')}</p><button type="button" onClick={() => { const copy = current.current; if (!copy) return; void notesRequest<NoteDetail>(projectId, '', { requestId: crypto.randomUUID(), name: copy.name.slice(0, 180) + ' recovered draft', text: copy.text }).then(saved => { callbacks.current.onNote(saved.note); return notesRequest<NoteDetail>(projectId, noteId); }).then(data => { install(data, true); setCompare(undefined); setError(''); }).catch(failure => setError(failure.message)); }}>{t('Keep draft as copy and open latest', 'Simpan draft sebagai salinan dan buka terbaru')}</button><button type="button" onClick={() => setCompare(undefined)}>{t('Close comparison', 'Tutup perbandingan')}</button></section>}
 

@@ -27,7 +27,7 @@ Previous proposals remain accessible through the options menu. Review the exact 
 ## Scope
 
 - A local project archive includes notes, drafts, comments and revisions. Project synchronization and Research Memory exclude these private records.
-- The desktop Labbook board keeps its threads in local workspace storage, outside project archives. Creation is explicit. Later title and body edits autosave. The activity log preserves comments, status changes, edits, assignments and restoration. Older entries retain their original replies without invented events.
+- The desktop Labbook board keeps its threads in local workspace storage, outside project archives. Creation is explicit. Later title and body edits autosave. **Done** returns to reading. Closing during an edit waits for a successful save and leaves the draft open on conflict. The activity log preserves comments, status changes, edits, assignments and restoration. Older entries retain their original replies without invented events.
 - On the Research website the selected workspace controls access. Creating a team entry or editing an existing one writes to that workspace. No local note is uploaded by opening it.
 
 For an isolated test, start a disposable desktop with no account or personal data. Run `node scripts/smoke-labbook.mjs --isolated PORT` and repeat with `--dark --webkit`. This writes a test project and a local discussion. The script simulates a solver inventory and installer only for the connector test. It does not start a solver or download tools.

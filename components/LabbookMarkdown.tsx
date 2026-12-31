@@ -103,13 +103,13 @@ const same = (a: EntryText, b: EntryText) => a.title === b.title && a.body === b
 
 /** Acknowledgement and the live update can arrive in either order. Never rebase a draft over another author's text. */
 export function LabbookEntryEditor({ entry, save, done, t = english, titleLimit = 240 }: {
-  entry: EntryText; save: (next: EntryText) => Promise<boolean>; done: () => void; t?: Translate; titleLimit?: number;
+  entry: EntryText; save: (next: EntryText) => Promise<boolean>; done: (dismiss: boolean) => void; t?: Translate; titleLimit?: number;
 }) {
   const [draft, update] = useState<EntryText>({ title:entry.title, body:entry.body });
   const [base, reset] = useState(draft);
   const [pending, submitting] = useState<EntryText>();
   const [failed, fail] = useState(false);
-  const [closing, finish] = useState(false);
+  const [closing, finish] = useState<'read' | 'dismiss' | false>(false);
   const changed = !same(base, draft);
   const conflict = !same(entry, base) && !(pending && same(entry, pending));
   async function write() {
@@ -130,23 +130,31 @@ export function LabbookEntryEditor({ entry, save, done, t = english, titleLimit 
   useEffect(() => {
     if (pending || failed || conflict || !draft.title.trim()) return;
     if (!changed) {
-      if (closing) leave();
+      if (closing) leave(closing === 'dismiss');
       return;
     }
     const timer = setTimeout(commit, closing ? 0 : 1400);
     return () => clearTimeout(timer);
   }, [draft, changed, closing, conflict, pending, failed]);
   useEffect(() => {
-    if (!changed) return;
+    if (!changed && !pending) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [changed]);
-  const close = () => { fail(false); finish(true); };
-  return <form className="lab-entry-edit" onSubmit={event => { event.preventDefault(); close(); }}>
+  }, [changed, pending]);
+  return <form className="lab-entry-edit" onSubmit={event => {
+    event.preventDefault();
+    fail(false);
+    // requestSubmit() from the sheet's Close action has no submit button.
+    finish((event.nativeEvent as SubmitEvent).submitter ? 'read' : 'dismiss');
+  }} onKeyDown={event => {
+    if (!event.defaultPrevented && !event.nativeEvent.isComposing && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+      event.preventDefault(); void write();
+    }
+  }}>
     <div className="lab-edit-head">
       <input autoFocus aria-label={t('Entry title', 'Judul catatan')} value={draft.title} maxLength={titleLimit} required
-        onChange={e => { finish(false); update({ ...draft, title:e.target.value }); }} />
+        onChange={e => { finish(false); fail(false); update({ ...draft, title:e.target.value }); }} />
       <span role="status">{conflict || failed ? t('Not saved','Belum tersimpan') : !draft.title.trim() ? t('Add a title','Tambahkan judul')
         : pending || changed ? t('Saving…','Menyimpan…') : t('Saved','Tersimpan')}</span>
       <button type="submit" disabled={!!conflict || !draft.title.trim()} data-entry-done>{t('Done','Selesai')}</button>
@@ -154,8 +162,8 @@ export function LabbookEntryEditor({ entry, save, done, t = english, titleLimit 
     {conflict && <p role="alert">{t('This text changed in another editor. Copy your draft before opening the latest version.',
       'Teks berubah di editor lain. Salin draf sebelum membuka versi terbaru.')}</p>}
     <MarkdownField label={t('Description', 'Deskripsi')} placeholder={t('Write in Markdown or LaTeX…', 'Tulis Markdown atau LaTeX…')}
-      t={t} text={draft.body} setText={body => { finish(false); update({ ...draft, body }); }} maxLength={16000} save={() => void write()} />
-    {(conflict || failed || !draft.title.trim()) && <button type="button" disabled={!!pending} onClick={done}>
+      t={t} text={draft.body} setText={body => { finish(false); fail(false); update({ ...draft, body }); }} maxLength={16000} save={() => void write()} />
+    {(conflict || failed || !draft.title.trim()) && <button type="button" disabled={!!pending} onClick={() => done(false)}>
       {t('Discard unsaved edits', 'Buang suntingan yang belum tersimpan')}
     </button>}
   </form>;
