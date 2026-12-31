@@ -278,7 +278,11 @@ again to get a new one. If prompted to finish account setup, do so at
 If your session expires, choose **Reconnect to Phynite Lab** and repeat the
 approval with the same account.
 
-To share run metadata, open **Settings → Account → Live monitoring**. Select a
+New runs in a team project automatically contribute final states and
+verified measurements to [Research Memory](workspace-experience.md#research-memory).
+Only members of that team can read them.
+
+To share live progress, open **Settings → Account → Live monitoring**. Select a
 destination and projects. Choose **Review monitoring**, check the scope and
 confirm with **Enable monitoring**. Project files, inputs, outputs and logs
 stay local. See [monitoring permissions](../README.md#optional-research-monitoring).

@@ -253,6 +253,15 @@ library until you enable them. Disable a skill before editing or deleting it.
 Phynite Lab leaves modified files alone. See [managing skills](docs/local-ai.md#skills)
 for an example.
 
+### Team results
+
+New runs in team projects appear in **Research Memory** for everyone in the
+same workspace. Verified QE energy per atom and the final MD sample appear
+automatically with the run. Scientific Compare adds the chosen tolerance
+and measurement, including the MD window mean. Local and Personal projects
+and earlier runs stay outside this history.
+See [what the team retains](docs/workspace-experience.md#research-memory).
+
 ### Optional Research monitoring
 
 1. Launch `phynite-lab` and [connect this computer](#get-started) if prompted.
@@ -266,13 +275,12 @@ for an example.
    verify the workspace, projects and permissions, then **Enable monitoring**.
    Members can see selected project names, current and future run types,
    timing, progress, status and the computer alias and connection.
-   Inputs, raw results, paths and logs stay local. For a project monitored
-   in its own team, Research Memory retains new final states and diagnostic
-   categories. Sharing measurements and tolerance is a separate action in
-   Scientific Compare. See [what the team retains](docs/workspace-experience.md#research-memory).
+   Inputs, raw results, paths and logs stay local.
 4. Keep the application running for updates. **Stop sharing** removes the shared
    view after the server acknowledges the change. Offline removal waits for
-   reconnection. Signing out pauses reporting and keeps the previous snapshot.
+   reconnection. This also stops new summaries for the selected team
+   projects. Published summaries stay in Research Memory. Signing out
+   pauses reporting and keeps the previous snapshot.
    Review selections again after reconnecting to resume.
 
 The profile is bound to the first Research identity you connect. For a different
@@ -292,11 +300,13 @@ allocation. SSH details, cluster names and scheduler job IDs stay local.
 Existing selections from 0.1.34 keep targets private. To change visibility,
 set the checkbox for that workspace and review and confirm again.
 
-**Share new prompts** remains available to manage earlier project chat grants.
-Current and future team members may still see previously shared prompts.
-To remove them while keeping run monitoring, clear the option and confirm
-the updated review. Removal takes effect once Research acknowledges the change.
-Phynite Lab does not collect prompts from external agents or their CLIs.
+To record new prompts, enable **Share new prompts**, confirm the selection
+and [connect a prompt source](docs/local-evidence.md#record-new-prompts).
+Only an authorized hook, CLI submission or MCP call can add a new message.
+Phynite Lab does not search external conversations. Current and future team
+members can read shared prompts under **Projects → Sessions**. To remove them
+while keeping run monitoring, clear the option and confirm the updated review.
+Removal takes effect once Research acknowledges the change.
 
 <details>
 <summary>Storage, backups and large Quantum ESPRESSO runs</summary>

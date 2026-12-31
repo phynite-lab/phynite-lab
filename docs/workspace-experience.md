@@ -159,7 +159,10 @@ error, select at least three completed runs with distinct generated seeds
 and otherwise matching settings. Reused results add no independent evidence.
 Check equilibration, stationarity and independence separately.
 
-Inspect diagnostic messages before interpreting any differences. Export CSV
+**Compare cases** keeps the order in which you created the study. **Select
+completed** picks the first eligible case as the baseline unless you already
+selected one. Change the baseline to inspect signed differences from another
+run. Inspect diagnostic messages before interpreting any differences. Export CSV
 for analysis or [authorize a JSON snapshot](local-evidence.md) for an
 external client. A separate live grant allows reading run history and
 diagnostic categories without sharing measurements.
@@ -207,27 +210,45 @@ up to 96 shared projects. Each canvas supports up to 16 simultaneous participant
 
 ## Research Memory
 
-The preview requires a compatible Research service. For a team project,
-confirm **Settings → Account → Live monitoring** for the same team and project.
-New workflow completions, failures and cancellations can then appear under
-**Research context → Research Memory** and on the shared canvas. Each summary
-includes a calculation type, end time, final state and, for failures, a
-diagnostic category. Existing run history is never imported. The recorded
-completion time must fall after confirmation of the current permission.
-Ambiguous timestamps, including a second-resolution completion in the same
-second as confirmation, are excluded. Older permissions without a start time
-receive a fresh cutoff. Pending records from the old permission stay local.
+When you create a project in a team workspace, new Canvas and standalone
+jobs appear automatically in **Research context → Research Memory**. On
+Research, open **Projects**, **Runs** or **Labbook → Research Memory**.
+A job has one record even if both the worker and Canvas report completion.
+Every member of that team
+can read them as soon as they arrive, even if nobody opens Compare or turns
+on Live monitoring. The team receives a final state, time and workflow kind, with a
+diagnostic category for failures. Local and Personal projects stay outside
+this history. Signing in does not backfill old jobs or upload projects.
 
-**Compare** works locally. To send verified numerical measurements, expand
-**Share measurements** and select the named team. Review values, units and
-tolerance before sharing. Only new jobs completed during uninterrupted
-monitoring qualify. **Research Memory** reports queued, delivered and rejected
-counts for the current monitoring permission. Use **Refresh** for an immediate
-check. Older requests without confirmation retain an unknown delivery status.
-Stopping monitoring invalidates pending records. Already delivered records
-remain available to current and future team members. Each project accepts
-up to 128 summaries, including measurements. At capacity the service rejects
-new records. Keep your own evidence independently.
+For a verified SCF or relaxation result the app sends the final energy per
+atom in eV. It checks the retained input, atom count, solver output, convergence
+and artifact hashes. A solver warning stays visible with the energy. Review
+the source log before interpreting it. A verified MD result contributes the last sample in ps,
+K, bar and eV. Check equilibration independently. Missing or inconsistent
+evidence leaves a status only. Raw files, node names, settings, inputs, logs,
+paths and account balances stay private.
+
+Choosing **Compare** also records verified comparable values, units and your
+tolerance for eligible new completions. An MD comparison uses a window mean.
+Changing selections or typing does not publish. Repeating a comparison
+with the same measurement and tolerance does not duplicate it. Each new
+comparison appears under its run, linked by a random record ID. Older
+measurements without a link stay separate. Review the window, assumptions
+and full evidence on the source device.
+
+The service rechecks membership and project ownership at delivery. Opening
+a project does not enable machine monitoring or prompt capture. Those
+permissions are separate. If you explicitly enable monitoring and then stop
+it for that project, new summaries stop too and its pending records become
+ineligible. Removing access or ending the session invalidates pending sends.
+Existing summaries remain with the team. A completion must be provably
+newer than the current authorization, so ambiguous timestamps are excluded.
+
+**Research Memory** shows queued, delivered and rejected counts on the
+source device. A delivery is confirmed only after the server acknowledges
+that record. A team project holds up to 128 records, including comparisons.
+At capacity, new records are rejected and existing evidence is retained.
+Keep independent archives of important results.
 
 ## Optional external agents
 
