@@ -1,30 +1,51 @@
-.project-notes { display:flex; flex-direction:column; min-height:0; height:100%; overflow:auto; color:var(--panel-text); background:var(--panel-bg); font-size:var(--text-body,14px); }
-.notes-toolbar,.note-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:12px 16px; border-bottom:1px solid var(--panel-border); }
-.notes-toolbar { flex-shrink:0; background:var(--panel-bg); }
-.notes-toolbar h2 { display:flex; align-items:center; gap:8px; margin:0; font-size:var(--text-section,16px); font-weight:600; }
-.notes-toolbar .ui-select { flex:1; min-width:140px; max-width:320px; }
-.project-notes button { min-height:44px; display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:8px 12px; border:1px solid var(--panel-border); border-radius:6px; background:var(--panel-bg); color:var(--panel-text); font-size:var(--text-label,13px); cursor:pointer; }
-.project-notes button:hover:not(:disabled) { background:var(--panel-raised); }
-.project-notes button:disabled { opacity:.5; cursor:default; }
-.note-editor-host { flex:1 0 auto; min-height:0; }
-.note-editor-host[hidden] { display:none; }
-.project-note { max-width:1000px; margin:auto; padding-bottom:24px; }
-.note-document-heading { display:flex; align-items:center; gap:8px; padding:24px 20px 12px; }
-.note-document-heading input { width:100%; min-width:0; font:600 var(--text-chapter,24px)/1.4 var(--font-ui); color:var(--panel-text); background:transparent; border:0; }
-.note-document-heading span,.note-status { font-size:var(--text-caption,12px); color:var(--panel-muted); }
-.note-status,.note-empty { padding:12px 20px; }
-.note-error { margin:12px 16px; padding:12px; border:1px solid var(--status-danger,#b42318); border-radius:6px; overflow-wrap:anywhere; }
-.note-error p { margin:0 0 8px; }
-.note-error button { margin:4px; }
-.note-preview { padding:20px; font-size:var(--text-reading,16px); line-height:1.8; overflow-wrap:anywhere; }
-.project-notes .ai-artifact-text-editor { margin:16px; min-width:0; }
-.note-find { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px; }
-.note-find label { display:flex; flex-wrap:wrap; gap:8px; align-items:center; font-size:var(--text-label,13px); }
-.note-find input { min-width:0; width:140px; min-height:44px; border:1px solid var(--panel-border); padding:8px; border-radius:5px; color:var(--panel-text); background:var(--panel-bg); }
-.note-history,.note-comparison,.note-proposal { margin:16px; border:1px solid var(--panel-border); padding:12px; border-radius:8px; }
-.project-notes pre { font:var(--ui-code-size,13px)/1.6 var(--font-code); white-space:pre-wrap; overflow-wrap:anywhere; }
-.note-before { border-inline-start:3px solid var(--status-danger,#b42318); padding-inline-start:10px; }
-.note-after { border-inline-start:3px solid var(--status-success,#257942); padding-inline-start:10px; }
-.note-proposal > div { padding:12px 0; border-top:1px solid var(--panel-border); }
-.note-history button { margin:4px; }
-.project-notes :focus-visible { outline:2px solid var(--panel-text); outline-offset:2px; }
+.project-notes { width:100%; height:100%; min-width:0; overflow:auto; background:var(--v6-bg); color:var(--v6-ink); scrollbar-width:thin; font:400 13px/1.5 var(--font-ui) }
+.note-editor-host[hidden] { display:none }
+.note-blank,.note-empty { margin:10vh auto; max-width:840px; padding:24px; text-align:center; color:var(--v6-muted) }
+.note-blank h2 { color:var(--v6-ink); font:550 18px/1.4 var(--font-ui); margin:0 0 16px }
+.project-note { max-width:904px; margin:auto; padding:clamp(18px,3vw,38px) 36px 72px }
+.note-controls,.note-picker,.note-picker label,.note-document-heading { display:flex; align-items:center; gap:4px; min-width:0 }
+.note-controls { min-height:28px; color:var(--v6-muted) }
+.note-picker label { position:relative; padding:4px 5px; margin-left:-5px; font:500 11.5px/16px var(--font-ui); letter-spacing:.055em; text-transform:uppercase; border-radius:5px }
+.note-picker label:hover { color:var(--v6-ink); background:var(--v6-hover) }
+.note-picker select { position:absolute; inset:0; height:100%; width:100%; opacity:0; cursor:pointer }
+.note-controls :is(button,summary),.note-document-heading button,.project-note :is(.note-comparison,.note-proposal,.note-error) button {
+  flex:none; display:inline-flex; align-items:center; justify-content:center; width:auto; min-width:28px; height:28px; padding:4px 6px;
+  gap:5px; background:transparent; border:none; border-radius:6px; color:inherit; cursor:pointer; font:500 12px/18px var(--font-ui);
+}
+.project-note button:disabled { cursor:default; opacity:.55 }
+.project-note :is(.note-controls button,.note-controls summary,.note-document-heading button):hover { color:var(--v6-ink); background:var(--v6-hover) }
+.note-controls details { position:relative; display:flex }
+.note-controls summary { list-style:none }
+.note-controls summary::-webkit-details-marker { display:none }
+.note-controls details > div { position:absolute; right:0; top:32px; z-index:3; padding:5px; border-radius:9px; box-shadow:var(--v6-shadow); color:var(--v6-ink); background:var(--v6-pop); width:max-content; max-width:70vw }
+.note-controls details button { width:100%; display:flex; justify-content:flex-start; gap:8px; font-weight:400 }
+.note-status { flex:1; text-align:right; margin:0 5px; font-size:11.5px; overflow-wrap:anywhere }
+.note-document-heading { justify-content:space-between; align-items:flex-start; margin:1px 0 32px; gap:14px }
+.note-document-heading :is(input,h1) { min-width:0; width:100%; color:var(--v6-ink); font:590 24px/32px var(--font-ui); letter-spacing:-.035em; margin:0; background:none; padding:0; border:none; overflow-wrap:anywhere }
+.note-document-heading button { color:var(--v6-mid); margin-top:2px }
+.note-document-heading input:focus-visible { outline:0; box-shadow:0 1px var(--v6-line) }
+.project-note :is(.note-comparison,.note-proposal,.note-error) { margin:16px 0; border-radius:8px; background:var(--v6-panel); color:var(--v6-mid); padding:12px; overflow-wrap:anywhere }
+.project-note :is(.note-comparison,.note-proposal,.note-error) button { background:var(--v6-hover); margin:4px 6px 0 0 }
+.project-notes .note-error { color:var(--v6-red) }
+.project-note :is(.note-error,.note-proposal,.note-comparison) :is(h3,p) { margin:0 0 8px; font-size:13px }
+.project-note :is(.note-comparison,.note-proposal) pre { font:400 12px/1.55 var(--font-code,monospace); white-space:pre-wrap; overflow-wrap:anywhere }
+.note-before { border-left:2px solid var(--v6-red); padding-left:10px }
+.note-after { border-left:2px solid var(--v6-green); padding-left:10px }
+.note-writing { min-height:108px }
+.project-note .lab-markdown-field textarea[aria-label] { min-height:clamp(175px,32vh,390px) }
+.project-note :is(button,summary):focus-visible,.note-picker label:focus-within { outline:1px solid var(--v6-focus); outline-offset:2px }
+@media(max-width:650px) {
+  .project-note { padding:16px 18px 48px }
+  .note-document-heading :is(input,h1) { font-size:21px }
+  .note-picker label { font-size:10px }
+  .note-status { font-size:11px; margin:0 }
+  .note-controls { gap:2px }
+}
+@media(pointer:coarse) {
+  .note-controls :is(button,summary),.note-document-heading button,.note-picker label { min-height:40px; min-width:36px }
+  .note-controls details > div { top:42px }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .note-controls details > div,.note-editor-host:not([hidden]),.note-writing .lab-prose { animation:v6-appear 150ms cubic-bezier(.22,1,.36,1) }
+  .project-note button { transition:background-color 120ms,color 120ms }
+}

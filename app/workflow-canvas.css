@@ -78,7 +78,7 @@
 }
 .canvas-dock { position:absolute; bottom:20px; left:16px; right:16px; justify-content:space-between; z-index:4; pointer-events:none; }
 .canvas-dock > * { pointer-events:auto; }
-.project-workflow :is(.canvas-dock,.workflow-empty,.workflow-run-plan,.workflow-notice,.workflow-conflict,.project-notes,.connected-files,.workflow-run-history) button:not(.cm-button,.canvas-popover button) {
+.project-workflow :is(.canvas-dock,.workflow-empty,.workflow-run-plan,.workflow-notice,.workflow-conflict,.connected-files,.workflow-run-history) button:not(.cm-button,.canvas-popover button) {
   background:var(--v6-hover); min-height:24px; height:auto; padding:3px 11px; gap:6px;
   font:var(--v6-button-font); color:var(--v6-ink); border-radius:999px; border:0; box-shadow:none;
 }
@@ -140,6 +140,9 @@
 .canvas-palette [data-color=neutral]::before { background:var(--arrow-neutral); }
 .canvas-palette button[aria-pressed=true] { box-shadow:inset 0 0 0 1px var(--v6-focus); }
 .workflow-picker .workflow-picker-list button { min-height:29px; padding:4px 8px; font:400 12px/18px var(--font-ui); }
+.workflow-picker .workflow-picker-install { display:flex; align-items:center; gap:8px; padding:2px 8px }
+.workflow-picker .workflow-picker-install > span:first-child { flex:1 }
+.workflow-picker .workflow-picker-install .tool-ring button { display:grid; min-height:0; padding:0; background:transparent; border-radius:50% }
 .workflow-picker footer button { font:var(--v6-button-font); color:var(--v6-muted); }
 
 @media (max-width:960px) {
@@ -151,6 +154,9 @@
 }
 @media (max-width:600px) {
   .canvas-header { display:grid; grid-template-columns:minmax(0,1fr) 44px; grid-template-rows:44px 44px; height:88px; gap:0; }
+  .research-workspace-header:has(.canvas-actions:empty),.canvas-header:has(.canvas-actions:empty) { height:44px; grid-template-rows:44px }
+  .canvas-header .canvas-actions:empty { display:none }
+  .research-app-shell[data-project-header=true]:has(.canvas-actions:empty) { grid-template-rows:44px minmax(0,1fr) }
   .canvas-appearance { inset:144px 16px auto auto; max-height:calc(100dvh - 158px); }
   .canvas-tabs button[aria-pressed=false] { min-width:40px; gap:0; }
   .canvas-tabs button[aria-pressed=false] .canvas-tab-label { position:absolute; width:1px; height:1px; clip-path:inset(50%); }

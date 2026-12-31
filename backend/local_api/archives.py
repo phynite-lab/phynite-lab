@@ -160,7 +160,7 @@ def restore_snapshot(services, snapshot: dict, sources: dict[str, Path], *, as_c
             for record in prepared:
                 prior = services.table.get_item(Key=record).get('Item')
                 same_project = prior and (prior.get('projectId') == target_project or prior.get('projectKey') in {f'project:{target_project}', f'md:{target_project}', f'dft:{target_project}'} or prior.get('conversationId') in conversations or prior.get('entityType') == 'PROJECT' and prior.get('id') == target_project)
-                if prior and record['entityType'] == 'NOTE_REVISION' and (prior.get('sha256') != record.get('sha256') or prior.get('parentRevision') != record.get('parentRevision')):
+                if prior and record['entityType'] in {'NOTE_REVISION', 'NOTE_COMMENT'} and (prior.get('sha256') != record.get('sha256') or prior.get('parentRevision') != record.get('parentRevision')):
                     invalid('An immutable note revision conflicts with saved history. Import as a copy.')
                 if prior and record['entityType'] == 'NOTE_DRAFT' and any(prior.get(field) != record.get(field) for field in ('sequence', 'sha256', 'name', 'baseRevision')):
                     invalid('A saved editor draft differs from this archive. Import as a copy to preserve both drafts.')

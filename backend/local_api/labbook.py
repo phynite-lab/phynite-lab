@@ -8,7 +8,7 @@ from .domain.phynite_core import ApiError, owner_partition, public_item, require
 
 KIND = 'LOCAL_LABBOOK'
 STATES = ('open', 'progress', 'resolved')
-CATEGORIES = ('question', 'issue', 'decision', 'observation')
+CATEGORIES = ('question', 'issue', 'decision', 'observation', 'note')
 
 
 def validate(condition: bool) -> None:
@@ -55,7 +55,8 @@ def handle(services, method: str, key: str | None, payload: dict) -> dict:
             if type(payload.get('revision')) is not int or payload['revision'] != row['revision']:
                 raise ApiError(409, 'The entry changed. Refresh before submitting this change.', 'LABBOOK_CONFLICT')
             action = payload.get('action')
-            validate(set(payload) == {'action', 'revision'} | ({'value'} if action in ('reply', 'move', 'assign') else set()))
+            validate(set(payload) == {'action', 'revision'} | ({'value'} if action in ('reply', 'move', 'assign', 'edit') else set()))
+            event = {'type': action, 'createdAt': now, 'revision': row['revision'] + 1}
             if row['trashed']:
                 validate(action in ('restore', 'purge'))
                 if action == 'purge':
@@ -64,15 +65,26 @@ def handle(services, method: str, key: str | None, payload: dict) -> dict:
                 row['trashed'] = False
             elif action == 'trash':
                 row['trashed'] = True
+            elif action == 'edit':
+                value = payload['value']
+                validate(isinstance(value, dict) and set(value) == {'title', 'body'})
+                title = text(value['title'], 160).strip()
+                body = text(value['body'], 16000, optional=True)
+                if (title, body) == (row['title'], row['body']):
+                    return {'entry': public_item(row)}
+                event['renamed'] = title != row['title']
+                row.update(title=title, body=body)
             elif action == 'assign':
                 validate(type(payload['value']) is bool)
-                row['assigned'] = payload['value']
+                event['assigned'] = row['assigned'] = payload['value']
             elif action == 'move':
                 validate(payload['value'] in STATES)
-                row['state'] = payload['value']
+                event['state'] = row['state'] = payload['value']
             else:
                 validate(action == 'reply' and len(row['replies']) < 500)
+                event['replyIndex'] = len(row['replies'])
                 row['replies'].append({'body': text(payload['value'], 4000), 'createdAt': now})
+            row.setdefault('activity', []).append(event)
         row.update(updatedAt=now, revision=row['revision'] + 1)
         services.put_item(row)
         return {'entry': public_item(row)}

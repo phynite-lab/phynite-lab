@@ -1,5 +1,7 @@
 export type ProjectNote = { id: string; projectId: string; name: string; head: string; revision: number; sha256: string; updatedAt: string };
 export type NoteRevision = { id: string; noteId: string; projectId: string; name: string; revision: number; parentRevision: string | null; text: string; sha256: string; createdAt: string; author: { kind: string; id: string }; provenance?: Record<string, unknown> };
+export type NoteComment = { id: string; parentRevision: string; createdAt: string; revision: number; text: string };
+export type NoteHistory = { revisions: Omit<NoteRevision, 'text'>[]; comments: NoteComment[] };
 export type NoteDetail = { note: ProjectNote; revision: NoteRevision };
 export type NoteDraft = { key: string; owner: string; projectId: string; noteId: string; editorId: string; baseRevision: string; sequence: number; text: string; name: string; updatedAt: number; checkpoint?: NoteDetail };
 export type NoteProposal = { id: string; noteId: string; expectedHead: string; status: string; provenance: Record<string, unknown>; hunks: { id: string; before: string; after: string; reason: string; decision: 'pending' | 'accepted' | 'rejected' }[] };

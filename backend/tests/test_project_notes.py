@@ -94,6 +94,39 @@ class ProjectNotesTests(unittest.TestCase):
         exported = self.app.archives.export(self.project)
         self.assertTrue(exported)
 
+    def test_comment_bound_to_revision_idempotent_archived_and_private(self):
+        initial = self.create()
+        key = initial['note']['id']
+        path = f'/__local/notes/{self.project}/{key}'
+        payload = {'requestId': 'one', 'text': r'Check $\Delta E$ per atom', 'revision': initial['note']['head']}
+        comment = self.call('POST', path + '/comments', payload)['comment']
+        self.assertEqual(self.call('POST', path + '/comments', payload)['comment'], comment)
+        self.save(initial, 'edited note')
+        history = self.call('GET', path + '/history')
+        self.assertEqual(history['comments'], [comment])
+        self.assertEqual(comment['revision'], 1)
+        self.assertEqual(comment['text'], payload['text'])
+        self.assertEqual(len(history['revisions']), 2)
+        other = self.notes.create(self.owner, self.project, {'requestId': 'two'})['note']
+        for change in ({'text': 'changed'}, {'requestId': 'new', 'text': ''}, {'revision':other['head']},
+                       {'text':'x' * 4001}, {'ownerId':'other'}):
+            with self.assertRaises(ApiError):
+                self.call('POST', path + '/comments', {**payload, **change})
+        with tempfile.TemporaryDirectory() as stage:
+            cloud, _ = build_project_snapshot(self.app.services, self.owner, self.project, Path(stage))
+            self.assertNotIn('NOTE_COMMENT', str(cloud))
+            self.assertNotIn(comment['sha256'], str(cloud))
+            local, sources = build_project_snapshot(self.app.services, self.owner, self.project, Path(stage), local_archive=True)
+            self.assertIn('NOTE_COMMENT', str(local))
+            self.assertTrue(restore_snapshot(self.app.services, local, sources, local_archive=True, as_copy=True))
+
+    def test_draft_title_cannot_be_overwritten_at_same_sequence(self):
+        first = self.create()
+        draft = {'editorId':'ed', 'baseRevision':first['note']['head'], 'sequence':2, 'text':'A', 'name':'My note'}
+        self.notes.draft(self.owner, self.project, first['note']['id'], draft)
+        with self.assertRaises(ApiError):
+            self.notes.draft(self.owner, self.project, first['note']['id'], {**draft, 'name':'Out of date'})
+
     def test_limits_and_failed_disk_do_not_advance_head(self):
         first = self.create()
         with self.assertRaises(ApiError): content('α' * (512 * 1024 + 1))

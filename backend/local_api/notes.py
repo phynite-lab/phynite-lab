@@ -11,7 +11,7 @@ from typing import Any
 from .domain.phynite_core import ApiError, owner_partition, public_item, require_project, storage_owner, utc_now
 
 MAX_NOTE_BYTES = 1024 * 1024
-NOTE_KINDS = {'PROJECT_NOTE', 'NOTE_REVISION', 'NOTE_DRAFT', 'NOTE_PROPOSAL'}
+NOTE_KINDS = {'PROJECT_NOTE', 'NOTE_REVISION', 'NOTE_DRAFT', 'NOTE_PROPOSAL', 'NOTE_COMMENT'}
 
 
 def invalid(message: str, code: str = 'NOTE_INVALID', status: int = 400):
@@ -123,7 +123,7 @@ class ProjectNotes:
         draft_id = 'ndraft_' + hashlib.sha256((key + ':' + editor).encode()).hexdigest()[:32]
         with self.s.table.atomic():
             previous = self.s.get_item(owner, 'NOTE_DRAFT', draft_id)
-            if previous and (previous['sequence'] > seq or previous['sequence'] == seq and (previous['sha256'] != blob['sha256'] or previous['baseRevision'] != base['id'])):
+            if previous and (previous['sequence'] > seq or previous['sequence'] == seq and (previous['sha256'] != blob['sha256'] or previous['baseRevision'] != base['id'] or previous.get('name') != str(payload.get('name', ''))[:200])):
                 invalid('A newer draft is already stored for this editor. Keep this text and save a copy.', 'NOTE_DRAFT_CONFLICT', 409)
             row = self.put(owner, project, 'NOTE_DRAFT', draft_id, {**blob, 'noteId': key, 'editorId': editor, 'baseRevision': base['id'], 'name': str(payload.get('name', ''))[:200], 'sequence': seq, 'updatedAt': utc_now()})
             head = self.row(owner, project, 'PROJECT_NOTE', key)['head']
@@ -152,6 +152,31 @@ class ProjectNotes:
             self.put(owner, project, 'NOTE_REVISION', revision_id, {**blob, 'noteId': key, 'name': name.strip(), 'parentRevision': note['head'], 'revision': note['revision'] + 1, 'author': {'kind': 'user', 'id': owner}, 'provenance': provenance, 'requestId': request, 'createdAt': now})
             self.s.update_item(owner, 'PROJECT_NOTE', key, {'head': revision_id, 'revision': note['revision'] + 1, 'sha256': blob['sha256'], 'name': name.strip(), 'updatedAt': now})
         return self.get(owner, project, key)
+
+    def comment(self, owner: str, project: str, key: str, payload: dict) -> dict:
+        # Comments belong to the local note, never to agent snapshots or team memory.
+        if set(payload) != {'requestId', 'text', 'revision'}:
+            invalid('Provide a comment and the revision you are reading.')
+        text = payload['text']
+        if not isinstance(text, str) or not text.strip() or len(text) > 4000:
+            invalid('A comment needs 1–4000 characters.')
+        request = identifier(payload['requestId'])
+        comment_id = 'ncomment_' + hashlib.sha256((key + ':' + request).encode()).hexdigest()[:32]
+        with self.s.table.atomic():
+            revision = self.row(owner, project, 'NOTE_REVISION', payload['revision'])
+            if revision['noteId'] != key:
+                invalid('Choose a revision of this note.')
+            existing = self.s.get_item(owner, 'NOTE_COMMENT', comment_id)
+            if existing:
+                if (existing.get('projectId') != project or existing.get('noteId') != key
+                        or existing['parentRevision'] != revision['id'] or self.read(existing)['text'] != text):
+                    invalid('This comment request was already used.', 'NOTE_IDEMPOTENCY', 409)
+                return {'comment': self.read(existing)}
+            comment = self.put(owner, project, 'NOTE_COMMENT', comment_id, {
+                **self.store(owner, project, text), 'noteId': key, 'parentRevision': revision['id'],
+                'revision': revision['revision'], 'createdAt': utc_now(),
+            })
+        return {'comment': self.read(comment)}
 
     def propose(self, owner: str, project: str, payload: dict, provenance: dict) -> dict:
         key = identifier(payload.get('noteId'))
@@ -277,8 +302,12 @@ class ProjectNotes:
                 if method == 'GET': return self.drafts(owner, project, key)
                 if method == 'PUT': return self.draft(owner, project, key, payload)
             if operation == 'save' and method == 'POST': return self.save(owner, project, key, payload)
+            if operation == 'comments' and method == 'POST':
+                return self.comment(owner, project, key, payload)
             if operation == 'history' and method == 'GET':
-                return {'revisions': sorted([public_item(r) for r in self.s.list_owner_items(owner, 'NOTE_REVISION') if r.get('projectId') == project and r.get('noteId') == key], key=lambda r: r['revision'], reverse=True)}
+                comments = [self.read(r) for r in self.s.list_owner_items(owner, 'NOTE_COMMENT')
+                            if r.get('projectId') == project and r.get('noteId') == key]
+                return {'comments': sorted(comments, key=lambda r: r['createdAt']), 'revisions': sorted([public_item(r) for r in self.s.list_owner_items(owner, 'NOTE_REVISION') if r.get('projectId') == project and r.get('noteId') == key], key=lambda r: r['revision'], reverse=True)}
             if operation == 'proposals' and method == 'GET':
                 return {'proposals': [public_item(r) for r in self.s.list_owner_items(owner, 'NOTE_PROPOSAL') if r.get('projectId') == project and r.get('noteId') == key]}
             if operation == 'attach' and method == 'POST': return self.attach(owner, project, key, payload)
