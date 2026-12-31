@@ -1,4 +1,4 @@
-import { groupMeasurements } from '../lib/memory-entries.ts';
+import { groupMeasurements, studyReadings } from '../lib/memory-entries.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { experimentDiagnostic, matchedExperiments, ledgerExport, timing, type Ledger, type Experiment } from '../lib/experiment-ledger.ts';
@@ -48,4 +48,17 @@ test('concurrent completions and legacy measurements stay separate even at ident
     { row: first, comparisons: [linked] },
     { row: missing, comparisons: [] },
   ]);
+});
+
+test('memory keeps unrounded readings, localized labels and zero replica error in the filter', () => {
+  const metrics = { tempK:'Temperature', pressureBar:'Pressure', potentialEnergyEv:'Potential energy', energy:'Energy' };
+  const reading = { name:'tempK' as const, value:69.8271246208396, unit:'K' };
+  assert.deepEqual(studyReadings(undefined, metrics), []);
+  assert.deepEqual(studyReadings(reading, metrics), [{ label:'Latest temperature', value:reading.value, unit:'K' }]);
+  assert.deepEqual(studyReadings({ ...reading, standardError:0 }, metrics), [
+    { label:'Mean temperature', value:reading.value, unit:'K' },
+    { label:'Standard error', value:0, unit:'K' },
+  ]);
+  const local = studyReadings({ ...reading, standardError:0.23 }, { ...metrics, tempK:'Suhu' }, (_, id) => id);
+  assert.deepEqual(local.map(item => item.label), ['Rerata suhu', 'Galat baku']);
 });

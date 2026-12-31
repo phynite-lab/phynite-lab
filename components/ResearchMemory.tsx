@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useLocale } from '@/app/locale-provider';
-import { groupMeasurements } from '@/lib/memory-entries';
+import { groupMeasurements, studyReadings } from '@/lib/memory-entries';
 import { localRequest } from '@/lib/local-api';
 import { useCanvasWorkspace } from './CanvasWorkspace';
 
@@ -112,9 +112,14 @@ function History({ workspace, code }: { workspace:string; code:string }) {
   };
   const query = search.trim().toLowerCase();
   const entries = groupMeasurements(records ?? []);
-  const rows = entries.filter(({ row, comparisons }) => [row.kind, row.state, row.claim?.text, row.claim?.level,
-    row.claim?.citation, row.progress?.reason.replaceAll('-', ' '), row.progress?.studyId, row.progress?.measurement?.value, row.diagnostic?.replaceAll('-', ' '), row.id,
-    row.metric && metrics[row.metric.name], row.metric?.name, row.metric?.unit, row.metric?.value, row.metric?.tolerance,
+  const rows = entries.map(entry => ({
+    ...entry, readings: studyReadings(entry.row.progress?.measurement, metrics, t),
+  })).filter(({ row, comparisons, readings }) => [row.kind, row.state, row.claim?.text, row.claim?.level,
+    row.claim?.citation, row.progress?.studyId, row.progress?.reason, row.progress?.reason.replaceAll('-', ' '),
+    row.progress && [row.progress.measured, row.progress.limit].join(' / '),
+    row.progress && [row.progress.measured, row.progress.limit].join('/'),
+    ...readings.flatMap(item => [item.label, item.value, item.unit]),
+    row.diagnostic?.replaceAll('-', ' '), row.id, row.metric && metrics[row.metric.name], row.metric?.name, row.metric?.unit, row.metric?.value, row.metric?.tolerance,
     row.metric && t('Tolerance','Toleransi'),
     row.result && ('timePs' in row.result
       ? [t('Final sample','Sampel terakhir'), metrics.tempK, metrics.pressureBar, metrics.potentialEnergyEv, 'K bar eV ps'].join(' ')
@@ -149,17 +154,13 @@ function History({ workspace, code }: { workspace:string; code:string }) {
               {t('Retry','Coba lagi')}</button></p>
         : !records.length ? <p>{t('No runs yet.', 'Belum ada run.')}</p>
         : !rows?.length ? <p>{t('No matching records.', 'Tidak ada catatan yang cocok.')}</p>
-        : rows.map(({ row, comparisons }) => <article key={row.id}>
+        : rows.map(({ row, comparisons, readings }) => <article key={row.id}>
           <strong>{row.kind.toUpperCase()} · {row.metric ? t('Measurement','Pengukuran') : row.state[0] + row.state.slice(1).toLowerCase()}</strong>
           <time dateTime={row.finishedAt} title={row.finishedAt}>{utc.format(Date.parse(row.finishedAt))}</time>
           {row.claim && <><strong>{row.claim.text}</strong><span>{row.claim.citation} · {row.claim.level}</span></>}
           {row.progress && <>
             <span>{row.progress.studyId.slice(0,7)} · {row.progress.measured}/{row.progress.limit} · {row.progress.reason.replaceAll('-', ' ')}</span>
-            {row.progress.measurement && <>
-              <Reading label={metrics[row.progress.measurement.name]} unit={row.progress.measurement.unit} value={row.progress.measurement.value}/>
-              {row.progress.measurement.standardError !== undefined && <Reading label={t('Standard error','Galat baku')}
-                value={row.progress.measurement.standardError} unit={row.progress.measurement.unit}/>}
-            </>}
+            {readings.map(item => <Reading key={item.label} {...item} />)}
           </>}
           {row.diagnostic && <span>{row.diagnostic === 'solver-warning'
             ? t('Solver warning · Review the source log before interpreting the energy.', 'Peringatan solver · Periksa log sumber sebelum menafsirkan energi.')
