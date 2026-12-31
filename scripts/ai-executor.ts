@@ -29,6 +29,7 @@ export async function executeParent(job: Job, core: Core, config: AiProviderConf
   const selectedAttachmentIds = new Set(job.detail.messages.filter(message => message.runId === job.parent.id && message.role === 'user').flatMap(message => message.attachmentIds ?? []));
   const selectedAttachments = (job.detail.attachments ?? []).filter(file => selectedAttachmentIds.has(file.id)).map(file => ({ id: file.id, filename: file.filename, sha256: file.sha256, mediaType: file.mediaType, sizeBytes: file.sizeBytes }));
   const children = new Map<string, AbortController>();
+  const running = new Map<string, Promise<void>>();
   let heartbeatPending: Promise<Job> | undefined;
   const refreshHeartbeat = () => {
     // Slow core/bridge responses must not accumulate interval and polling requests.
@@ -57,8 +58,13 @@ export async function executeParent(job: Job, core: Core, config: AiProviderConf
       const admitted = await call<{ permit?: string }>('inference', { requestId, ...(task ? { taskId: task.id, taskGeneration: task.generation } : {}) });
       permit = admitted.permit; if (!permit) await delay(pollMs, undefined, { signal: inferenceSignal });
     }
-    try { return await (inference ?? streamClaude)({ ...options, signal: inferenceSignal }); }
-    finally { await call('release', { permit }).catch(() => {}); }
+    try {
+      // Admission may have waited behind another parent or an account change.
+      inferenceSignal.throwIfAborted();
+      await checkIdentity();
+      inferenceSignal.throwIfAborted();
+      return await (inference ?? streamClaude)({ ...options, signal: inferenceSignal });
+    } finally { await call('release', { permit }).catch(() => {}); }
   };
   const backend = (task?: AgentTask): AiBackend => async <T>(operation: string, data?: Record<string, unknown>) => call<T>('rpc', { operation, data, ...(task ? { taskId: task.id, taskGeneration: task.generation } : {}) });
   try {
@@ -73,12 +79,13 @@ export async function executeParent(job: Job, core: Core, config: AiProviderConf
       }
       state = { ...state, ...await call<Job>('plan', { tasks }) };
     }
-    const running = new Map<string, Promise<void>>();
     while (state.tasks.some(t => t.status === 'queued' || t.status === 'running')) {
       combined.throwIfAborted();
       for (const task of state.tasks.filter(t => t.status === 'queued' && t.dependencies.every(i => !['queued', 'running'].includes(state.tasks[i]?.status)))) {
+        combined.throwIfAborted();
         if (running.has(task.id)) continue;
         const started = await call<{ task: AgentTask }>('task_start', { taskId: task.id });
+        combined.throwIfAborted();
         const controller = new AbortController(); children.set(task.id, controller); const taskSignal = AbortSignal.any([combined, controller.signal, AbortSignal.timeout(900000)]);
         send({ type: 'task', schemaVersion: 2, parentId: job.parent.id, taskId: task.id, status: 'running' });
         state.tasks = state.tasks.map(t => t.id === task.id ? started.task : t);
@@ -116,7 +123,14 @@ export async function executeParent(job: Job, core: Core, config: AiProviderConf
       await call('end', { reason }).catch(() => {});
     }
     throw error;
-  } finally { events.dispose(); clearInterval(heartbeat); abort.abort(); for (const controller of children.values()) controller.abort(); }
+  } finally {
+    clearInterval(heartbeat);
+    events.dispose();
+    abort.abort();
+    // Once this promise settles the launcher may close the core connection. Drain even
+    // on interruption, including permit releases and writes already in the event queue.
+    await Promise.allSettled([...running.values(), heartbeatPending, events.flush()]);
+  }
 }
 
 export async function runExecutor(environment = process.env) {
