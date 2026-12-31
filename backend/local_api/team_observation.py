@@ -6,7 +6,7 @@ import json
 import math
 import re
 
-from .domain.dft_validation import dft_result_error
+from .domain.dft_validation import dft_result_error, qe_string_value
 from .domain.phynite_core import ApiError
 from .domain.result_artifacts import read_result_manifest
 from .sqlite_store import StorageError
@@ -41,9 +41,12 @@ def _qe(manifest, provenance, kind, read, flags):
     pw, = [item for item in provenance["solverExecutables"] if item["name"] == "pw.x"]
     if not models or not all(re.fullmatch("[a-f0-9]{64}", item["sha256"]) for item in [pw, *models]):
         return
-    path = f"inputs/{stage}.in"
-    executed, = [item for item in provenance["executedStructure"] if item["inputFile"] == path]
-    source = read(path, "input", executed["inputSha256"]).decode()
+    paths = ("inputs/relax.in", "inputs/vcrelax.in") if stage == "relax" else ("inputs/scf.in",)
+    executed, = [item for item in provenance["executedStructure"] if item["inputFile"] in paths]
+    source = read(executed["inputFile"], "input", executed["inputSha256"]).decode()
+    mode = evidence["calculationMode"]
+    if qe_string_value(source, "CONTROL", "calculation", "scf") != mode:
+        return
     output = read(f"logs/{stage}.out", "log").decode(errors="replace")
     if (not re.search(r"^\s*JOB DONE\.", output, re.M)
             or re.search(r"convergence NOT achieved|Error in routine|^\s*!\s+total energy\s*=\s*(?:[*]+|[+-]?(?:inf|nan))",
@@ -65,10 +68,17 @@ def _qe(manifest, provenance, kind, read, flags):
     # structure reader retained only the exact input, without inferred sites.
     system, = re.findall(r"^[ \t]*&system\b([^/]*)/", re.sub(r"!.*", "", source), re.I | re.M)
     nat, = re.findall(r"\bnat\s*=\s*([0-9]+)(?=[\s,]|$)", system, re.I)
-    atoms, = re.findall(r"number of atoms/cell\s*=\s*([0-9]+)", output)
-    count = int(atoms)
-    if not count or int(nat) != count:
+    count = int(nat)
+    # QE prints the system again for the final SCF of a variable-cell run.
+    # Never use the preceding ionic step if that final calculation is incomplete.
+    sections = re.split(r"^[ \t]*Final scf calculation at the relaxed structure\.[ \t]*\r?$",
+                        output, flags=re.I | re.M)
+    if len(sections) > (2 if mode == "vc-relax" else 1):
         return
+    for section in sections:
+        atoms, = re.findall(r"number of atoms/cell\s*=\s*([0-9]+)", section)
+        if not count or int(atoms) != count:
+            return
     if "atomicNumbers" in executed:
         sites = executed["atomicNumbers"]
         if len(sites) != count or not all(type(n) is int and 1 <= n <= 118 for n in sites):
@@ -76,7 +86,7 @@ def _qe(manifest, provenance, kind, read, flags):
     elif executed.get("status") != "retained-input-only":
         return
 
-    energies = re.findall(r"^[ \t]*!\s+total energy\s*=\s*([+.\deEdD-]+)\s+Ry\b", output, re.M)
+    energies = re.findall(r"^[ \t]*!\s+total energy\s*=\s*([+.\deEdD-]+)\s+Ry\b", sections[-1], re.M)
     energy = summary["totalEnergyRy"]
     if (not energies or not _finite(energy) or evidence["totalEnergyRy"] != energy
             or float(re.sub("[dD]", "e", energies[-1])) != energy):

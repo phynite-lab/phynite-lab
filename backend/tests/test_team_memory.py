@@ -86,7 +86,7 @@ class MemoryTests(unittest.TestCase):
     def metric(self, **changes):
         return self.fixture.post(ENDPOINT + "/metric", {"project": self.project, "jobId": "job", "metric": METRIC, **changes})
 
-    def retained_fixture(self, kind="scf", job="job"):
+    def retained_fixture(self, kind="scf", job="job", *, final_count=2, final_energy=True):
         """Tiny protocol fixture, never used as scientific reference data."""
         prefix = "fixture/" + job
         def put(path, raw):
@@ -102,18 +102,30 @@ class MemoryTests(unittest.TestCase):
 
         provenance = {"syntheticData": False, "secret": "PRIVATE"}
         manifest = {"calculationId": job, "status": "completed", "provenance": provenance, "artifacts": inventory}
-        if kind == "scf":
-            inputs = artifact("inputs/scf.in", "input", "&SYSTEM\nnat=2\n/\n")
-            artifact("logs/scf.out", "log", "PRIVATE\nnumber of atoms/cell = 2\n! total energy = -1.0 Ry\n JOB DONE.\nNote: The following floating-point exceptions are signalling: IEEE_INVALID_FLAG\n")
-            xml = artifact("evidence/scf.xml", "evidence", "PRIVATE")
+        if kind in ("scf", "relax", "vc-relax"):
+            stage_id = "scf" if kind == "scf" else "relax"
+            input_path = "inputs/" + kind.replace("-", "") + ".in"
+            xml_path = f"evidence/{stage_id}.xml"
+            inputs = artifact(input_path, "input", f"&CONTROL\ncalculation='{kind}'\n/\n&SYSTEM\nnat=2\n/\n")
+            log = "PRIVATE\nnumber of atoms/cell = 2\n"
+            if kind == "vc-relax":
+                log += "! total energy = -0.5 Ry\nFinal scf calculation at the relaxed structure.\n"
+                log += f"number of atoms/cell = {final_count}\n"
+            if final_energy:
+                log += "! total energy = -1.0 Ry\n"
+            artifact(f"logs/{stage_id}.out", "log", log + " JOB DONE.\nNote: The following floating-point exceptions are signalling: IEEE_INVALID_FLAG\n")
+            xml = artifact(xml_path, "evidence", "PRIVATE")
             provenance.update(modelIdentity=[{"sha256": "a" * 64}], solverExecutables=[{"name": "pw.x", "sha256": "b" * 64}],
-                              executedStructure=[{"inputFile": "inputs/scf.in", "inputSha256": inputs, "atomicNumbers": [14, 14]}])
-            stage = {"stage": "scf", "calculationMode": "scf", "totalEnergyRy": -1, "jobDone": True,
+                              executedStructure=[{"inputFile": input_path, "inputSha256": inputs, "atomicNumbers": [14, 14]}])
+            stage = {"stage": stage_id, "calculationMode": kind, "totalEnergyRy": -1, "jobDone": True,
                      "electronicConvergence": "converged", "hybridConvergence": "not-applicable",
                      "scfAccuracy": {"status": "verified", "residualRy": 1e-9, "residualUpperRy": 1e-9, "thresholdRy": 1e-8,
-                                     "source": "qe-stage-xml", "xmlSha256": xml, "xmlPath": "evidence/scf.xml"}}
-            manifest.update(calculationType="Total energy",
+                                     "source": "qe-stage-xml", "xmlSha256": xml, "xmlPath": xml_path}}
+            manifest.update(calculationType="Total energy" if kind == "scf" else "Structural relaxation",
                             summary={"totalEnergyRy": -1, "converged": True, "jobDone": True, "stageConvergence": [stage]})
+            if stage_id == "relax":
+                manifest["summary"]["geometryConverged"] = True
+                stage.update(ionicConvergence="converged", cellConvergence="converged" if kind == "vc-relax" else "not-applicable")
         else:
             artifact("data.structure", "input", "PRIVATE")
             artifact("in.lammps", "input", "PRIVATE")
@@ -197,6 +209,35 @@ class MemoryTests(unittest.TestCase):
         self.assertFalse(self.fixture.reports)
         self.assertEqual(self.fixture.post(ENDPOINT, self.target)["records"], self.records)
         self.assertTrue(self.metric()["queued"])
+
+    def test_automatic_relaxation_energy_uses_the_last_scf_for_fixed_and_variable_cells(self):
+        for mode in ("relax", "vc-relax"):
+            with self.subTest(mode=mode):
+                prefix, _, _ = self.retained_fixture(mode, mode)
+                item = self.direct(mode, outputPrefix=prefix, calculationType="Structural relaxation")
+                self.services.finish_local_calculation(item, "worker", "COMPLETED", None, self.stamp())
+                self.app.tick()
+                self.assertEqual(self.records[-1]["kind"], "relax")
+                self.assertEqual(self.records[-1]["result"], {"energyEvPerAtom": -13.605693122990 / 2})
+        self.assertEqual(len(self.records), 2)
+        self.assertFalse(self.fixture.reports)
+        self.assertNotIn("PRIVATE", json.dumps(self.relay))
+
+    def test_variable_cell_rejects_conflicting_counts_modes_or_missing_final_scf(self):
+        for fault in ("count", "mode", "final", "cell"):
+            with self.subTest(fault=fault):
+                prefix, manifest, put = self.retained_fixture("vc-relax", fault,
+                    final_count=3 if fault == "count" else 2, final_energy=fault != "final")
+                stage = manifest["summary"]["stageConvergence"][0]
+                if fault == "mode":
+                    stage.update(calculationMode="relax", cellConvergence="not-applicable")
+                if fault == "final":
+                    # The previous ionic step happens to match the claimed result.
+                    stage["totalEnergyRy"] = manifest["summary"]["totalEnergyRy"] = -0.5
+                if fault == "cell":
+                    stage["cellConvergence"] = "unknown"
+                put("result.json", json.dumps(manifest).encode())
+                self.assertIsNone(observation(self.services, {"id": fault, "outputPrefix": prefix}, "relax"))
 
     def test_final_sample_omits_inputs_and_is_never_labelled_as_a_window_average(self):
         prefix, manifest, put = self.retained_fixture("md")
