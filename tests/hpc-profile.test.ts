@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   validateHpcProfile,
+  hpcProbeHasQe,
   validateMpiLauncher,
   defaultMpiLauncher,
   allowedMpiLaunchers,
@@ -319,5 +320,26 @@ test('profile rejects launchers that the scientific runner would reject after sc
   for (const mpiLauncher of rejected) {
     assert.throws(() => validateMpiLauncher(mpiLauncher), HpcProfileError, JSON.stringify(mpiLauncher));
     assert.throws(() => validateHpcRuntime({ environmentModules: [], mpiLauncher }, 'slurm'), HpcProfileError, JSON.stringify(mpiLauncher));
+  }
+});
+
+
+test('SSH identity references stay under ~/.ssh and readiness requires the selected scheduler and MPI launcher', () => {
+  const connection = { ...validProfileInput.connection, privateKeyPath: undefined, identityFile: '~/.ssh/cluster', bastionIdentityFile: '~/.ssh/jump' };
+  const profile = validateHpcProfile({ ...validProfileInput, connection });
+  assert.equal(profile.connection.identityFile, '~/.ssh/cluster');
+  assert.equal(profile.connection.bastionIdentityFile, '~/.ssh/jump');
+  for (const bad of ['~/.ssh/../secret', '/outside', '~/.ssh/%h', '~/.ssh/test\nInclude']) {
+    assert.throws(() => validateHpcProfile({ ...validProfileInput, connection: { ...connection, identityFile: bad } }));
+  }
+  const probe = {
+    ok: true, latencyMs: 1, schedulers: { slurm: true, pbs: false }, solvers: { qe: '/fixture/pw.x' },
+    scratchWritable: true, mpi: { srun: '/fixture/srun' }, python: { packagesOk: true },
+  };
+  assert.ok(hpcProbeHasQe(profile, probe));
+  assert.equal(hpcProbeHasQe({ ...profile, scheduler: 'pbs' }, probe), false);
+  for (const change of [{ ok: false }, { solvers: { qe: null } }, { mpi: { mpirun: '/fixture/mpirun' } },
+    { scratchWritable: false }, { python: { packagesOk: false } }, { runtimeWarnings: ['MPI plugin mismatch'] }]) {
+    assert.equal(hpcProbeHasQe(profile, { ...probe, ...change }), false);
   }
 });

@@ -38,7 +38,7 @@ export function workflowNewNodeConnection(graph: ProjectWorkflow, node: Workflow
 export function workflowModuleChoices(graph: ProjectWorkflow, anchor?: WorkflowConnectionAnchor): WorkflowKind[] {
   let candidateId = '__new_workflow_module__';
   while (graph.nodes.some(node => node.id === candidateId)) candidateId += '_';
-  return workflowKinds.filter(kind => kind !== 'legacy' && (!anchor || workflowNewNodeConnection(graph, {
+  return workflowKinds.filter(kind => kind !== 'legacy' && kind !== 'tool' && (!anchor || workflowNewNodeConnection(graph, {
     id: candidateId, kind, name: kind, position: { x: 0, y: 0 }, configuration: {}, resources: [],
   }, anchor) !== null));
 }

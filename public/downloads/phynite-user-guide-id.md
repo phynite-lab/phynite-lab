@@ -93,9 +93,9 @@ Contoh ini menampilkan profil --local. Di Research, setujui komputer ini di phyn
 ### 3. Siapkan komputer untuk komputasi ilmiah
 
 1. Di Alat, buka Quantum ESPRESSO untuk DFT, LAMMPS untuk dinamika molekuler, atau OVITO untuk analisis trajectory. Periksa paket, platform, dan ruang disk sebelum memasang.
-2. Pilih Pasang runtime. Tunggu verifikasi dan aktivasi, lalu periksa Alat → Runtimes. Pilihan node mengikuti alat yang aktif dan siap. Alur kerja yang sudah ada tetap menyimpan semua node.
+2. Pilih Pasang. Tunggu verifikasi dan aktivasi, lalu periksa Alat. Pilihan node mengikuti alat yang aktif dan siap. Alur kerja yang sudah ada tetap menyimpan semua node.
 3. Periksa Isolasi LAMMPS manual di Alat → LAMMPS. Jika probe gagal, ikuti petunjuk diagnosis sistem operasi. Biarkan isolasi tetap aktif.
-4. Untuk DFT, instal pustaka SSSP Precision atau Efficiency yang dipilih secara eksplisit di Alat → Quantum ESPRESSO → Pseudopotential DFT, atau sediakan file UPF eksak yang diperlukan input. Untuk MD, pilih force field yang kompatibel dan verifikasi pemetaan elemen, lisensi, serta sumber model.
+4. Untuk DFT, Alat → Quantum ESPRESSO menyertakan SSSP Precision dan Efficiency. Pilih pustaka untuk kalkulasi Anda, atau sediakan file UPF eksak yang diperlukan input. Untuk MD, pilih force field yang kompatibel dan verifikasi pemetaan elemen, lisensi, serta sumber model.
 5. Di Pengaturan → Komputasi, tetapkan alokasi CPU, RAM, dan jumlah job paralel yang kecil untuk latihan pertama. Di sini Anda juga bisa mengelola profil kluster HPC. Sisakan ruang bagi sistem operasi dan file sementara. Core lebih banyak tidak menjamin eksekusi lebih cepat.
 
 > Setiap profil dan folder khusus --data-dir memiliki runtime sendiri. Periksa folder aktif sebelum memasang solver. Buka kembali profil yang sesuai tanpa menyalin lingkungan native.
@@ -267,7 +267,7 @@ Aplikasi lokal dapat menampilkan notifikasi update setelah memeriksa https://reg
 
 1. Selesaikan atau batalkan job aktif lalu hentikan instance.
 2. Jalankan perintah update npm dari instalasi Node yang sama dengan pemilik paket global.
-3. Buka kembali aplikasi dan periksa kesiapan solver di Alat → Runtimes.
+3. Buka kembali aplikasi dan periksa kesiapan solver di Alat.
 4. Jika aplikasi gagal dibuka, jalankan phynite-lab doctor untuk Research atau phynite-lab doctor --local untuk profil offline. Periksa log di folder data yang dipilih. Instalasi ulang mempertahankan kedua profil.
 
 ```text
@@ -301,7 +301,7 @@ phynite-lab --version
 
 ## Compute npm lokal dan worker hosted
 
-Aplikasi npm menjalankan DFT, MD, dan analisis melalui runtime native. Hubungkan komputer ini ke akun Phynite Lab Anda untuk membuka Research atau jalankan phynite-lab --local untuk bekerja offline. Pasang solver di Alat dan atur batas sumber daya di Pengaturan → Komputasi. Pintasan Pengaturan → Alat membuka katalog yang sama di workspace. Worker hosted memiliki alur penyiapan tersendiri.
+Aplikasi npm menjalankan DFT, MD, dan analisis melalui runtime native. Hubungkan komputer ini ke akun Phynite Lab Anda untuk membuka Research atau jalankan phynite-lab --local untuk bekerja offline. Pasang solver di Alat dan atur batas sumber daya di Pengaturan → Komputasi. Worker hosted memiliki alur penyiapan tersendiri.
 
 <a id="docs-local-compute-1"></a>
 
@@ -325,7 +325,7 @@ Gunakan Node.js 22.13 atau lebih baru. Paket menyertakan core native dan tidak m
 
 Untuk profil offline, gunakan phynite-lab --local di port 3000. Ikuti URL yang ditampilkan jika port bawaan terpakai. Profil ini menyimpan proyek lama dan instalasi solver terpisah dari Research.
 
-Periksa platform dan solver yang terpasang di Alat → Runtimes. Buka alat untuk melihat ukuran unduhan dan kebutuhan ruang disk. Unduhan awal memerlukan internet. Setelah runtime dan potensial terpasang, profil --local bisa berjalan offline.
+Periksa platform dan solver yang terpasang di Alat. Buka alat untuk melihat ukuran unduhan dan kebutuhan ruang disk. Unduhan awal memerlukan internet. Setelah runtime dan potensial terpasang, profil --local bisa berjalan offline.
 
 Unduhan memakai versi serta checksum terkunci, staging, dan aktivasi atomik. Pembaruan gagal mempertahankan runtime sebelumnya. Pilih file potensial sesuai lisensi, identitas eksak, checksum, dan pemetaan unsur.
 
@@ -358,13 +358,13 @@ phynite-lab stop
 ### Kalkulasi lokal pertama: alur aman paling singkat
 
 1. Jalankan aplikasi. Buka Alat → Quantum ESPRESSO untuk DFT, Alat → LAMMPS untuk dinamika molekuler, atau Alat → OVITO untuk analisis trajectory.
-2. Tinjau paket yang dipilih dan kebutuhan ruang disk. Tekan Pasang runtime dan tunggu verifikasi checksum serta aktivasi selesai.
-3. Periksa kesiapan solver di Alat → Runtimes. Periksa hasil probe isolasi di Alat → LAMMPS. LAMMPS manual tetap tidak tersedia bila probe gagal.
-4. Instal file pseudopotensial atau potential yang diperlukan unsur terpilih dan catat identitas serta checksum eksaknya.
+2. Tinjau paket yang dipilih dan kebutuhan ruang disk. Tekan Pasang dan tunggu verifikasi checksum serta aktivasi selesai.
+3. Periksa kesiapan solver di Alat. Periksa hasil probe isolasi di Alat → LAMMPS. LAMMPS manual tetap tidak tersedia bila probe gagal.
+4. Periksa pseudopotensial atau medan gaya yang dipilih untuk unsur Anda dan catat identitas serta checksum eksaknya.
 5. Pada tinjauan run pilih Komputer Anda, kirim kalkulasi referensi kecil, dan tunggu status akhir.
 6. Baca status antrean dan eksekusi, error solver pertama bila ada, penanda konvergensi, provenance, checksum, dan hasil numerik sebelum memperbesar kalkulasi.
 
-- [Periksa runtime](<https://phynitelab.com/workspace?view=modules&tab=runtimes>)
+- [Periksa alat](<https://phynitelab.com/workspace?view=modules>)
 - [Diagnosis kalkulasi](<#diagnostics>)
 
 <a id="docs-local-compute-5"></a>
@@ -1460,7 +1460,7 @@ Pilih Pengaturan di menu akun untuk membuka halaman Akun. Workspace --local yang
 
 ### Mengatur compute sesuai lokasi eksekusi
 
-Di aplikasi npm lokal, buka Pengaturan → Komputasi untuk mengatur batas CPU, RAM, dan job paralel bagi job baru serta mengelola profil kluster HPC. Pasang solver dari Alat dan periksa Alat → Runtimes sebelum menjalankan job. Komputasi lokal berjalan tanpa Docker atau worker cloud yang dipasangkan.
+Di aplikasi npm lokal, buka Pengaturan → Komputasi untuk mengatur batas CPU, RAM, dan job paralel bagi job baru serta mengelola profil kluster HPC. Pasang solver dari Alat dan periksa Alat sebelum menjalankan job. Komputasi lokal berjalan tanpa Docker atau worker cloud yang dipasangkan.
 
 Kelola API key di Material → Materials Project. Untuk komputasi jarak jauh, buka Komputasi → Phynite Cloud di workspace. Periksa ketersediaan, input job, dan biaya sebelum mengirim job.
 
@@ -2396,7 +2396,7 @@ Status Completed berarti proses dan persistence yang diwajibkan selesai; itu bel
 
 | Tahap | Makna | Tempat memeriksa |
 | --- | --- | --- |
-| Sebelum solver dimulai | Setup, runtime, potential, validasi input, isolasi, atau kesiapan worker menolak job. Tidak ada output solver. | Run review, Alat → Runtimes, Pengaturan → Komputasi, phynite-lab doctor, dan log data directory terpilih. |
+| Sebelum solver dimulai | Setup, runtime, potential, validasi input, isolasi, atau kesiapan worker menolak job. Tidak ada output solver. | Run review, Alat, Pengaturan → Komputasi, phynite-lab doctor, dan log data directory terpilih. |
 | Queued | Job menunggu dependency atau worker lokal yang tersedia. | Status job, record dependency, status worker, dan histori notifikasi. |
 | Setelah solver dimulai | Solver atau analisis mengembalikan error atau terinterupsi. | Execution log, error solver pertama yang bermakna, input tersimpan, provenance, dan artefak. |
 | Persistence/upload | Kalkulasi mungkin selesai tetapi penyimpanan atau transfer gagal. | Status hasil, checksum/provenance, inventaris storage, jaringan, dan status transfer Cloud. |
@@ -2488,7 +2488,7 @@ phynite-lab --no-open
 
 ### Runtime dan isolasi
 
-1. Buka Alat → Runtimes dan verifikasi runtime DFT atau MD/analysis yang diminta sudah terinstal, berjalan, dan diperiksa kemampuannya untuk workspace ini.
+1. Buka Alat dan verifikasi runtime DFT atau MD/analysis yang diminta sudah terinstal, berjalan, dan diperiksa kemampuannya untuk workspace ini.
 2. Jika probe sandbox tidak tersedia, ikuti perbaikan sistem operasi yang ditampilkan aplikasi. Jangan mematikan user namespace, melewati bubblewrap, atau mengganti ke runtime yang belum diverifikasi.
 3. Untuk DFT, verifikasi pustaka pseudopotential yang dipilih atau aset UPF eksak beserta checksum. Untuk MD, verifikasi pemetaan elemen, integritas potential, validasi runtime, dan sistem satuan yang dipilih.
 4. Jalankan job referensi kecil setelah Compute plan siap. Pertahankan percobaan gagal dan penyebab pertamanya bila masih gagal.

@@ -51,6 +51,12 @@ export function buildWorkflowComputePlan(graph: ProjectWorkflow, plan: WorkflowP
     cloudTransferReviewed: destination === 'cloud',
   });
   result.checks[0] = { ...result.checks[0], label: 'Saved workflow', detail: input.inputSaved ? 'The reviewed workflow revision is saved.' : 'Save the exact workflow before submitting.' };
+  const kinds = plan.order.map(id => graph.nodes.find(node => node.id === id)?.kind);
+  if (kinds.includes('tool') && kinds.every(kind => kind === 'tool' || kind === 'structure')) {
+    result.checks = result.checks.filter(check => check.id !== 'potentials');
+    result.checks.push({ id: 'tools', label: 'Tool definitions and inputs', status: plan.errors.length ? 'blocked' : 'ready',
+      detail: plan.errors.length ? 'Resolve the input errors before running.' : 'Manifest checksums, fields and port units match.' });
+  }
   for (const check of result.checks) if (local.length && ['runtime', 'solver', 'isolation'].includes(check.id)) {
     check.detail += ` Required on Your computer for: ${local.map(node => node.name).join(', ')}.`;
   }

@@ -96,14 +96,14 @@ English and Indonesian guides with translated captions.
 
 ## First calculation
 
-1. Open **Tools → Browse** or use the **Settings → Tools** shortcut.
-   Select **Quantum ESPRESSO** for DFT or
-   **LAMMPS** for MD. LAMMPS and **OVITO** share a runtime. Choose **Install**,
-   review the platform, download size and disk budget, then **Install runtime**.
-2. Verify solver readiness in **Tools → Runtimes**. For manual LAMMPS,
-   check **Tools → LAMMPS → Manual LAMMPS isolation**. For DFT, open
-   **Tools → Quantum ESPRESSO → DFT pseudopotentials** to install the selected
-   library or provide exact UPF inputs in your calculation.
+1. In **Tools**, select **Install** on **Quantum ESPRESSO** for DFT,
+   **LAMMPS** for molecular dynamics or **OVITO** for analysis. The progress
+   ring shows the download. Press its square to stop before verification. Phynite Lab selects a build
+   for your computer. LAMMPS and OVITO share their download.
+2. Quantum ESPRESSO includes SSSP PBE Precision and Efficiency. Choose the
+   library for your calculation or provide exact UPF files. For manual MD,
+   check **Tools → LAMMPS → Manual LAMMPS isolation** and verify your chosen
+   force field, element mapping and license.
 3. Review CPU, RAM and parallel jobs in **Settings → Compute**. This page also
    manages Slurm and OpenPBS profiles. Choose **Your computer** in the run
    review for a small local reference calculation.
@@ -150,12 +150,22 @@ In Research, choose a team workspace before creating a project. All current
 members can open it by name and move numbered nodes together. The team
 service stores the title, update time, node positions and connections so the
 canvas remains available when the creator is offline. Cursors and presence
-are temporary. Node labels, parameters, inputs, files and results stay on the
+are temporary. Node labels, parameters, inputs, files and raw results stay on the
 originating computer. Team projects require the Research canvas service.
 
-To share run metadata, open **Settings → Account → Live monitoring** in
-Research. Choose a destination and projects, then review and confirm the
-selection. Files, inputs, results and logs stay on your computer.
+New team runs automatically appear in Research Memory with their final
+state, a diagnostic category on failure and verified SCF energy per atom
+or final MD sample when available. Scientific Compare records eligible
+values and tolerance for the same team. Local and Personal projects and
+earlier jobs stay outside this history. Files, inputs and logs stay local.
+
+Use **Settings → Account → Live monitoring** to share ongoing progress,
+computer status or approved prompts. Stopping monitoring for a selected
+team project stops new summaries and leaves its published history intact.
+
+Open **Labbook → Literature** for a public keyword, DOI or arXiv search. Bookmark papers to screen them together, write the reasons for your choices and save a Labbook draft. Only included papers enter the CSL JSON export. The separate `phynite-lab literature --public --stdio` MCP server provides public lookups without a local project grant.
+
+See [local evidence](https://github.com/phynite-lab/phynite-lab/blob/main/docs/local-evidence.md) for scoped CLI, MCP and Python access, live run triage, Scientific Compare assessments, prompt grants and revocation. Recording needs both a reviewed Research destination and a connected submission hook or explicit MCP call.
 
 The tour and **Settings → AI agents** offer optional text guides for Codex,
 Claude Code and Antigravity. Each selected agent gets a `phynite-lab/SKILL.md`

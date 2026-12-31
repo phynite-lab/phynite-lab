@@ -8,6 +8,8 @@ import { useLocale } from '@/app/locale-provider';
 import { useSiteTheme } from '@/app/use-site-theme';
 import { followCanvas, layoutRevision, moveNode, projectLayout, reconcilePositions, topology, validPoint, type Join, type Layout, type Peer, type Point, type TeamProject } from '@/lib/live-layout';
 import type { ProjectWorkflow } from '@/lib/project-workflow';
+import { directoryItems, watchDirectories, type Directory, type DirectoryItem } from '@/lib/workspace-directory';
+import { ResearchMemory } from './ResearchMemory';
 import { useCanvasWorkspace } from './CanvasWorkspace';
 import '@xyflow/react/dist/style.css';
 import './live-canvas.css';
@@ -49,6 +51,7 @@ function useLiveBoard({ workspace, code, host }: Join, area: Area, source?: Sour
   const [offline, setOffline] = useState(0);
   const others = useMemo(() => peers.filter(peer => peer.id !== self), [peers, self]);
   const { screenToFlowPosition } = useReactFlow();
+  const { renewAccess } = useCanvasWorkspace();
   const socket = useRef<ReturnType<typeof followCanvas> | null>(null);
   const pointers = useRef(new Map<string, Pointer>());
   const pending = useRef(new Map<number, Point>());
@@ -69,6 +72,7 @@ function useLiveBoard({ workspace, code, host }: Join, area: Area, source?: Sour
       if (frame.type === 'ready') {
         id = frame.id;
         setSelf(id);
+        window.dispatchEvent(new CustomEvent('phynite:memory-connected', { detail: { workspace, code } }));
         if (host && current.current && base) {
           const local = current.current;
           initial = projectLayout(local.latest.current);
@@ -79,6 +83,8 @@ function useLiveBoard({ workspace, code, host }: Join, area: Area, source?: Sour
             }
           }).catch(fail);
         }
+      } else if (frame.type === 'memory') {
+        window.dispatchEvent(new Event('phynite:team-memory'));
       } else if (frame.type === 'peers') {
         for (const key of pointers.current.keys()) if (!frame.peers.some(peer => peer.id === key)) pointers.current.delete(key);
         setPeers(frame.peers);
@@ -126,6 +132,10 @@ function useLiveBoard({ workspace, code, host }: Join, area: Area, source?: Sour
         pending.current.clear();
         setLayout(undefined);
         setPeers([]);
+        if (host && frame.code === 4003) renewAccess(true);
+        if ([4001, 4003, 1008].includes(frame.code)) {
+          window.dispatchEvent(new CustomEvent('phynite:memory-revoked', { detail: { workspace, code } }));
+        }
         setOffline(frame.code);
       }
     });
@@ -155,7 +165,7 @@ function useLiveBoard({ workspace, code, host }: Join, area: Area, source?: Sour
       link.close();
       socket.current = null;
     };
-  }, [workspace, code, host, area, screenToFlowPosition]);
+  }, [workspace, code, host, area, screenToFlowPosition, renewAccess]);
 
   function send(index: number, { x,y }: Point) {
     lastPositions.current[index] = { x,y };
@@ -206,35 +216,30 @@ function SharedEditor({ source, area, workspace, code }: { source: Source; area:
   </>;
 }
 
-export function useTeamProjects(workspace: string, exclude: string[]) {
-  const { account, spaces } = useCanvasWorkspace();
-  const team = spaces.find(space => space.id === workspace);
-  const scope = account && team ? JSON.stringify([account, workspace]) : '';
-  const [snapshot, update] = useState<{ scope: string; items: TeamProject[]; offline: boolean }>();
-  const [selected, select] = useState<{ scope: string; code: string }>();
+export function useTeamProjects(workspace: string) {
+  const { account, spaces, projects: owned, ready, renewAccess } = useCanvasWorkspace();
+  const teams = useMemo(() => spaces.filter(space => workspace === 'all' || space.id === workspace), [spaces, workspace]);
+  const ids = JSON.stringify(teams.map(team => team.id));
+  const scope = account && ready && teams.length ? JSON.stringify([account, workspace, ids]) : '';
+  const [snapshot, update] = useState<{ scope: string; directory: Directory }>();
+  const [selected, select] = useState<{ scope: string; workspaceId: string; code: string }>();
   useEffect(() => {
     if (!scope) return;
-    const link = followCanvas({ workspace, code:'000000000000', host:false }, frame => {
-      if (frame.type === 'projects') {
-        update({ scope, items:frame.projects, offline:false });
-        select(item => item && frame.projects.some(p => p.code === item.code) ? item : undefined);
-      } else if (frame.type === 'closed') {
-        update({ scope, items:[], offline:true });
-        if (frame.code === 4003) select(undefined);
-      }
-    });
-    return () => link.close();
-  }, [scope, workspace]);
-  const matching = scope && snapshot?.scope === scope ? snapshot : undefined;
-  const projects = useMemo(() => matching?.items.filter(item => !exclude.includes(item.code)) ?? [], [matching, exclude]);
-  const selectedProject = selected?.scope === scope && projects.find(item => item.code === selected.code);
+    return watchDirectories(JSON.parse(ids), directory => {
+      update({ scope, directory });
+      select(item => item?.scope === scope && directory.get(item.workspaceId)?.some(p => p.code === item.code) ? item : undefined);
+    }, followCanvas, () => renewAccess(true));
+  }, [scope, ids, renewAccess]);
+  const directory = scope && snapshot?.scope === scope ? snapshot.directory : undefined;
+  const projects = useMemo(() => directory ? directoryItems(directory, teams, owned) : [], [directory, teams, owned]);
+  const active = selected?.scope === scope && projects.find(item => item.workspaceId === selected.workspaceId && item.code === selected.code);
   return {
     projects,
-    loading: !!scope && !matching,
-    offline: matching?.offline ?? false,
-    open: (item:TeamProject) => select({ scope, code:item.code }),
-    board: selectedProject && team && createPortal(<GuestCanvas key={scope + selectedProject.code}
-      workspace={workspace} team={team.name} project={selectedProject} back={() => select(undefined)}/>, document.body),
+    loading: !!scope && !directory?.size,
+    offline: teams.some(team => directory?.get(team.id) === null),
+    open: (item: DirectoryItem) => select({ scope, workspaceId: item.workspaceId, code: item.code }),
+    board: active && createPortal(<GuestCanvas key={scope + active.workspaceId + active.code}
+      workspace={active.workspaceId} team={active.workspaceName} project={active} back={() => select(undefined)}/>, document.body),
   };
 }
 
@@ -264,6 +269,7 @@ function GuestBoard({ workspace, team, project, back }: { workspace:string; team
     <header>
       <button type="button" className="v6-button" onClick={back}><ArrowLeft size={14}/>{t('Projects','Proyek')}</button>
       <strong>{team} · {project.name}</strong>{people}
+      <ResearchMemory workspace={workspace} code={project.code}/>
       {!!layout?.nodes.length && <button type="button" className="v6-button" aria-label={t('Fit layout', 'Paskan tata letak')}
         onClick={() => void flow.fitView({ padding:.2, maxZoom:1.2 })}><Maximize2 size={14}/></button>}
     </header>

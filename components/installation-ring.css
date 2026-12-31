@@ -1,0 +1,13 @@
+.tool-ring { position: relative; flex: none; display: inline-grid; place-items: center; width: 34px; height: 34px; color: var(--v6-focus); }
+.tool-ring svg circle { stroke-width: 2.25; }
+.tool-ring button { position: absolute; inset: 0; border-radius: 50%; background: transparent; color: inherit; border: 0; display: grid; place-items: center; cursor: pointer; }
+.tool-ring button::before { content: ''; width: 9px; height: 9px; background: currentColor; border-radius: 2px; }
+.tool-ring button:hover { color: var(--v6-ink); }
+.tool-ring button:active::before { scale: .85; }
+@media (pointer: coarse) { .tool-ring { width: 44px; height: 44px; } }
+@media (prefers-reduced-motion: no-preference) {
+  .tool-ring { animation: workspace-view-enter 120ms ease-out; }
+  .tool-ring svg[data-busy=false] circle { transition: stroke-dashoffset 380ms var(--workspace-motion-ease); }
+  .tool-ring svg[data-busy=true] { animation: tool-checking 950ms linear infinite; }
+}
+@keyframes tool-checking { to { transform: rotate(360deg); } }

@@ -1,0 +1,25 @@
+#workspace-hint {
+  position: fixed;
+  inset: auto;
+  z-index: 2147483647;
+  margin: 0;
+  width: max-content;
+  max-width: min(320px, 100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  padding: 5px 8px;
+  border: 1px solid var(--v6-line);
+  border-radius: 8px;
+  background: var(--v6-pop);
+  color: var(--v6-ink);
+  font: 400 calc(12px * var(--ui-text-scale, 1))/18px var(--font-ui);
+  overflow-wrap: anywhere;
+  box-shadow: 0 1px 3px #0000000d;
+  user-select: none;
+}
+#workspace-hint[hidden] { display: none; }
+#workspace-hint div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+#workspace-hint div + div { margin-top: 2px; }
+#workspace-hint kbd { color: var(--v6-muted); font: inherit; }
+@media (prefers-reduced-motion: no-preference) {
+  #workspace-hint:not([hidden]) { animation: workspace-view-enter 110ms ease-out; }
+}

@@ -13,7 +13,9 @@
 .research-materials [role=alert] { color: var(--v6-red); overflow-wrap: anywhere; }
 .research-materials p a { color: var(--v6-ink); text-decoration: underline; }
 .research-materials > header, .mat-detail > header, .mat-tabs, .mat-actions, .mat-target, .mat-hash, .mat-source summary { display: flex; align-items: center; gap: 8px; }
-.research-materials > header { padding: 5px 24px 5px 16px; flex: none; min-height: 36px; justify-content: space-between; border-bottom: 1px solid var(--v6-line); }
+.research-materials > header { padding: 5px 24px 5px 16px; flex: none; min-height: 36px; border-bottom: 1px solid var(--v6-line); }
+.research-materials > header h1 { margin-right: auto; }
+.research-materials .mat-library .p6-empty { min-height: min(75dvh, 100% - 44px); }
 .mat-split { min-height: 0; flex: 1; display: flex; }
 .mat-library { min-width: 0; width: 100%; overflow: auto; padding: 18px 20px 18px 24px; }
 .mat-split[data-preview=true] .mat-library { width: clamp(425px,38%,510px); border-right: 1px solid var(--v6-line); }

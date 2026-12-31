@@ -1,0 +1,485 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "name": "BoltzTraP2",
+    "version": "26.3.1",
+    "url": "https://files.pythonhosted.org/packages/c4/4a/c488bce34a8486645405c114a1884d9bbb6563f56ff7eed7eee099977ad6/boltztrap2-26.3.1.tar.gz",
+    "sha256": "5c41b9b03aced3199bd0d51a8fbcbd73e23661c849cdf022a377df317d16db1d",
+    "sizeBytes": 5013311,
+    "license": "GPL-3.0-or-later"
+  },
+  "targets": {
+    "darwin-arm64": {
+      "dftSha256": "0633f164bb625b0a692227252a7f6c540225cf3586d64b78be7579d4eaacb5cb",
+      "wheels": [
+        {
+          "name": "ase",
+          "version": "3.30.0",
+          "filename": "ase-3.30.0-py3-none-any.whl",
+          "tags": [
+            "py3",
+            "none",
+            "any"
+          ],
+          "sizeBytes": 3072113,
+          "sha256": "09b3d209e8da4304af1102e1b9a5a62a12fb973e6a4cc2f5b4dec553e37301b2",
+          "url": "https://files.pythonhosted.org/packages/a8/f1/ba6f50c7a3e2735094326f9f73fdf96c58b32974c670a3789724d74d61ba/ase-3.30.0-py3-none-any.whl",
+          "license": "LGPL-2.1-or-later"
+        },
+        {
+          "name": "netCDF4",
+          "version": "1.7.6",
+          "filename": "netcdf4-1.7.6-cp311-abi3-macosx_15_0_arm64.whl",
+          "tags": [
+            "cp311",
+            "abi3",
+            "macosx_15_0_arm64"
+          ],
+          "sizeBytes": 24401682,
+          "sha256": "a133da7841c3bef5be42e1a539f35b98de47bebfb33b449e15b62cfbca4a4b56",
+          "url": "https://files.pythonhosted.org/packages/5d/a0/a5afd7e526b53bb79ee445a0ec0745ce5923f1704098ff7055f436df15d7/netcdf4-1.7.6-cp311-abi3-macosx_15_0_arm64.whl",
+          "license": "MIT"
+        },
+        {
+          "name": "Cython",
+          "version": "3.3.2",
+          "filename": "cython-3.3.2-cp312-cp312-macosx_11_0_arm64.whl",
+          "tags": [
+            "cp312",
+            "cp312",
+            "macosx_11_0_arm64"
+          ],
+          "sizeBytes": 3143601,
+          "sha256": "087dd0dfd85a40f17f88befdd7a9448fcc7ed6689e70aae1ca003c7b87951138",
+          "url": "https://files.pythonhosted.org/packages/8f/cb/6bdda74eea6227d231b8239f51ecc10fdc5ee1c9c311392c2284fdc6837d/cython-3.3.2-cp312-cp312-macosx_11_0_arm64.whl",
+          "license": "Apache-2.0"
+        },
+        {
+          "name": "certifi",
+          "version": "2026.11.20",
+          "filename": "certifi-2026.11.20-py3-none-any.whl",
+          "tags": [
+            "py3",
+            "none",
+            "any"
+          ],
+          "sizeBytes": 127913,
+          "sha256": "7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f",
+          "url": "https://files.pythonhosted.org/packages/6d/39/5eec3296860b94ac20bb8ed807725b88f6adfab3f343df592afd975f5f86/certifi-2026.11.20-py3-none-any.whl",
+          "license": "MPL-2.0"
+        },
+        {
+          "name": "cftime",
+          "version": "1.6.7",
+          "filename": "cftime-1.6.7-cp311-abi3-macosx_11_0_arm64.whl",
+          "tags": [
+            "cp311",
+            "abi3",
+            "macosx_11_0_arm64"
+          ],
+          "sizeBytes": 573279,
+          "sha256": "d5177d2e407ece77fdee9b5837f84ca57ed59004f20f3ebf08377004a84c12db",
+          "url": "https://files.pythonhosted.org/packages/0c/2b/5e7872912160856f1ec0e67314bf6e6adff2686087d8cc4177966eababff/cftime-1.6.7-cp311-abi3-macosx_11_0_arm64.whl",
+          "license": "MIT"
+        }
+      ],
+      "buildWheels": [
+        {
+          "name": "setuptools-scm",
+          "version": "10.3.4",
+          "filename": "setuptools_scm-10.3.4-py3-none-any.whl",
+          "tags": [
+            "py3",
+            "none",
+            "any"
+          ],
+          "sizeBytes": 33366,
+          "sha256": "82f34c3e3084fc2b57d397200637cc13f2338004052d2fee47baa5f0e902464e",
+          "url": "https://files.pythonhosted.org/packages/da/f5/54538a1f17ea753c42b0928dc2e62986d463f8c393340b9a1e602f2d4dd9/setuptools_scm-10.3.4-py3-none-any.whl",
+          "license": "MIT"
+        },
+        {
+          "name": "vcs-versioning",
+          "version": "2.6.0",
+          "filename": "vcs_versioning-2.6.0-py3-none-any.whl",
+          "tags": [
+            "py3",
+            "none",
+            "any"
+          ],
+          "sizeBytes": 123154,
+          "sha256": "f8bebd1302ebc12e67ceb30fc7dd698ec969414b6fa43b30c3f14ac9b1e72c41",
+          "url": "https://files.pythonhosted.org/packages/73/1d/ad4064bf12f4503bf61e65d74c93c523672776d25ee0a06aaf42ae09ef3f/vcs_versioning-2.6.0-py3-none-any.whl",
+          "license": "MIT"
+        }
+      ],
+      "qualifiedWheel": {
+        "name": "BoltzTraP2",
+        "version": "26.3.1",
+        "filename": "boltztrap2-26.3.1-cp312-cp312-macosx_15_0_arm64.whl",
+        "tags": [
+          "cp312",
+          "cp312",
+          "macosx_15_0_arm64"
+        ],
+        "sizeBytes": 720216,
+        "sha256": "1fcf3ede9f6c15388e1dcacdf49bb02b03747a7b1059a3c130b22a2ed29183cb",
+        "license": "GPL-3.0-or-later"
+      }
+    },
+    "linux-x64": {
+      "dftSha256": "5cf69d7943654c6efa2d2afc8bbc51d746d965ed36c64155c2a3897da715b560",
+      "wheels": [
+        {
+          "name": "ase",
+          "version": "3.30.0",
+          "filename": "ase-3.30.0-py3-none-any.whl",
+          "tags": [
+            "py3",
+            "none",
+            "any"
+          ],
+          "sizeBytes": 3072113,
+          "sha256": "09b3d209e8da4304af1102e1b9a5a62a12fb973e6a4cc2f5b4dec553e37301b2",
+          "url": "https://files.pythonhosted.org/packages/a8/f1/ba6f50c7a3e2735094326f9f73fdf96c58b32974c670a3789724d74d61ba/ase-3.30.0-py3-none-any.whl",
+          "license": "LGPL-2.1-or-later"
+        },
+        {
+          "name": "netCDF4",
+          "version": "1.7.6",
+          "filename": "netcdf4-1.7.6-cp311-abi3-manylinux_2_28_x86_64.whl",
+          "tags": [
+            "cp311",
+            "abi3",
+            "manylinux_2_28_x86_64"
+          ],
+          "sizeBytes": 9867052,
+          "sha256": "c451cbce0930cfbc332fb50080eaf7315558d0eb86dec62d6b888d5163d0a60d",
+          "url": "https://files.pythonhosted.org/packages/62/ce/3dee4536276bedf119b7393d9e37d864e080718d2c5dffdfdff52a5030fe/netcdf4-1.7.6-cp311-abi3-manylinux_2_28_x86_64.whl",
+          "license": "MIT"
+        },
+        {
+          "name": "Cython",
+          "version": "3.3.2",
+          "filename": "cython-3.3.2-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+          "tags": [
+            "cp312",
+            "cp312",
+            "manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64"
+          ],
+          "sizeBytes": 3417551,
+          "sha256": "15aec2b43368e9781a80e7e52ff470ffda8d93e1f115a47467b14fe189af1536",
+          "url": "https://files.pythonhosted.org/packages/14/0f/9b00baabd190ace525da1bb80dd49b0b484d131f873be443ac9149a5ec47/cython-3.3.2-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+          "license": "Apache-2.0"
+        },
+        {
+          "name": "certifi",
+          "version": "2026.11.20",
+          "filename": "certifi-2026.11.20-py3-none-any.whl",
+          "tags": [
+            "py3",
+            "none",
+            "any"
+          ],
+          "sizeBytes": 127913,
+          "sha256": "7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f",
+          "url": "https://files.pythonhosted.org/packages/6d/39/5eec3296860b94ac20bb8ed807725b88f6adfab3f343df592afd975f5f86/certifi-2026.11.20-py3-none-any.whl",
+          "license": "MPL-2.0"
+        },
+        {
+          "name": "cftime",
+          "version": "1.6.7",
+          "filename": "cftime-1.6.7-cp311-abi3-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl",
+          "tags": [
+            "cp311",
+            "abi3",
+            "manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64"
+          ],
+          "sizeBytes": 1499060,
+          "sha256": "95f0aadc0528b937223b0ac11b2e0a56b5e9698250b19f7869b0faaec5bcd713",
+          "url": "https://files.pythonhosted.org/packages/5e/1b/412f813cce3cae0cbebbac7bbe4c8d5d1563df5fc0927a5a7d114a4b0a0b/cftime-1.6.7-cp311-abi3-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl",
+          "license": "MIT"
+        }
+      ],
+      "buildWheels": [
+        {
+          "name": "setuptools-scm",
+          "version": "10.3.4",
+          "filename": "setuptools_scm-10.3.4-py3-none-any.whl",
+          "tags": [
+            "py3",
+            "none",
+            "any"
+          ],
+          "sizeBytes": 33366,
+          "sha256": "82f34c3e3084fc2b57d397200637cc13f2338004052d2fee47baa5f0e902464e",
+          "url": "https://files.pythonhosted.org/packages/da/f5/54538a1f17ea753c42b0928dc2e62986d463f8c393340b9a1e602f2d4dd9/setuptools_scm-10.3.4-py3-none-any.whl",
+          "license": "MIT"
+        },
+        {
+          "name": "vcs-versioning",
+          "version": "2.6.0",
+          "filename": "vcs_versioning-2.6.0-py3-none-any.whl",
+          "tags": [
+            "py3",
+            "none",
+            "any"
+          ],
+          "sizeBytes": 123154,
+          "sha256": "f8bebd1302ebc12e67ceb30fc7dd698ec969414b6fa43b30c3f14ac9b1e72c41",
+          "url": "https://files.pythonhosted.org/packages/73/1d/ad4064bf12f4503bf61e65d74c93c523672776d25ee0a06aaf42ae09ef3f/vcs_versioning-2.6.0-py3-none-any.whl",
+          "license": "MIT"
+        }
+      ],
+      "qualifiedWheel": {
+        "name": "BoltzTraP2",
+        "version": "26.3.1",
+        "filename": "boltztrap2-26.3.1-cp312-cp312-linux_x86_64.whl",
+        "tags": [
+          "cp312",
+          "cp312",
+          "linux_x86_64"
+        ],
+        "sha256": "995268f4987b6989266cd28d948fe92528e40e87835961ae2381a9d3afe99dfa",
+        "sizeBytes": 754912,
+        "license": "GPL-3.0-or-later"
+      }
+    },
+    "darwin-x64": {
+      "dftSha256": "69eba92b16d59d4b9a0c12250b2aca2f1321e5ac60bf14bdbf5548e28606c310",
+      "wheels": [
+        {
+          "name": "ase",
+          "version": "3.30.0",
+          "filename": "ase-3.30.0-py3-none-any.whl",
+          "tags": [
+            "py3",
+            "none",
+            "any"
+          ],
+          "sizeBytes": 3072113,
+          "sha256": "09b3d209e8da4304af1102e1b9a5a62a12fb973e6a4cc2f5b4dec553e37301b2",
+          "url": "https://files.pythonhosted.org/packages/a8/f1/ba6f50c7a3e2735094326f9f73fdf96c58b32974c670a3789724d74d61ba/ase-3.30.0-py3-none-any.whl",
+          "license": "LGPL-2.1-or-later"
+        },
+        {
+          "name": "netCDF4",
+          "version": "1.7.6",
+          "filename": "netcdf4-1.7.6-cp311-abi3-macosx_15_0_x86_64.whl",
+          "tags": [
+            "cp311",
+            "abi3",
+            "macosx_15_0_x86_64"
+          ],
+          "sizeBytes": 25136267,
+          "sha256": "6235a4b9320aec475148bdf34e19f4266a8ac3ad36ae1ac360b43595eb8c8f7a",
+          "url": "https://files.pythonhosted.org/packages/c8/f7/7967cd0f2c7914690a7214f760c62d4c0228051e973a1eb0f001a22f14b7/netcdf4-1.7.6-cp311-abi3-macosx_15_0_x86_64.whl",
+          "license": "MIT"
+        },
+        {
+          "name": "Cython",
+          "version": "3.3.2",
+          "filename": "cython-3.3.2-py3-none-any.whl",
+          "tags": [
+            "py3",
+            "none",
+            "any"
+          ],
+          "sizeBytes": 1350368,
+          "sha256": "93ebae3f7d1cd0ce5e49cdc8df2e83c54596fe2f1971767738efb78f43e4032b",
+          "url": "https://files.pythonhosted.org/packages/27/c1/b51acd1bb1f807c6a8b7ac3b2f1cd9b65bdea8a54daa4423e4bd4060c66d/cython-3.3.2-py3-none-any.whl",
+          "license": "Apache-2.0"
+        },
+        {
+          "name": "certifi",
+          "version": "2026.11.20",
+          "filename": "certifi-2026.11.20-py3-none-any.whl",
+          "tags": [
+            "py3",
+            "none",
+            "any"
+          ],
+          "sizeBytes": 127913,
+          "sha256": "7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f",
+          "url": "https://files.pythonhosted.org/packages/6d/39/5eec3296860b94ac20bb8ed807725b88f6adfab3f343df592afd975f5f86/certifi-2026.11.20-py3-none-any.whl",
+          "license": "MPL-2.0"
+        },
+        {
+          "name": "cftime",
+          "version": "1.6.7",
+          "filename": "cftime-1.6.7-cp311-abi3-macosx_10_9_x86_64.whl",
+          "tags": [
+            "cp311",
+            "abi3",
+            "macosx_10_9_x86_64"
+          ],
+          "sizeBytes": 578537,
+          "sha256": "c79fd2f5303bcd9c4d04b1b381b63b025ed307c2b753515435cbdfa9ca82d70d",
+          "url": "https://files.pythonhosted.org/packages/1c/d4/b3d2538c24f67537fdebe7e281c0132eb1b6bb5f7f1f17c8a375cfe9e8cc/cftime-1.6.7-cp311-abi3-macosx_10_9_x86_64.whl",
+          "license": "MIT"
+        }
+      ],
+      "buildWheels": [
+        {
+          "name": "setuptools-scm",
+          "version": "10.3.4",
+          "filename": "setuptools_scm-10.3.4-py3-none-any.whl",
+          "tags": [
+            "py3",
+            "none",
+            "any"
+          ],
+          "sizeBytes": 33366,
+          "sha256": "82f34c3e3084fc2b57d397200637cc13f2338004052d2fee47baa5f0e902464e",
+          "url": "https://files.pythonhosted.org/packages/da/f5/54538a1f17ea753c42b0928dc2e62986d463f8c393340b9a1e602f2d4dd9/setuptools_scm-10.3.4-py3-none-any.whl",
+          "license": "MIT"
+        },
+        {
+          "name": "vcs-versioning",
+          "version": "2.6.0",
+          "filename": "vcs_versioning-2.6.0-py3-none-any.whl",
+          "tags": [
+            "py3",
+            "none",
+            "any"
+          ],
+          "sizeBytes": 123154,
+          "sha256": "f8bebd1302ebc12e67ceb30fc7dd698ec969414b6fa43b30c3f14ac9b1e72c41",
+          "url": "https://files.pythonhosted.org/packages/73/1d/ad4064bf12f4503bf61e65d74c93c523672776d25ee0a06aaf42ae09ef3f/vcs_versioning-2.6.0-py3-none-any.whl",
+          "license": "MIT"
+        }
+      ],
+      "qualifiedWheel": {
+        "name": "BoltzTraP2",
+        "version": "26.3.1",
+        "filename": "boltztrap2-26.3.1-cp312-cp312-macosx_15_0_x86_64.whl",
+        "tags": [
+          "cp312",
+          "cp312",
+          "macosx_15_0_x86_64"
+        ],
+        "sha256": "ad8b3b724c05bf52ad9fc605fb7d704ea3d29f08b574aa388898eda15941c729",
+        "sizeBytes": 729329,
+        "license": "GPL-3.0-or-later"
+      }
+    },
+    "linux-arm64": {
+      "dftSha256": "52b9e0fe6a734ea739c9a827ad88fea1e18d4e0d68c9750000b87ea50eb5889c",
+      "wheels": [
+        {
+          "name": "ase",
+          "version": "3.30.0",
+          "filename": "ase-3.30.0-py3-none-any.whl",
+          "tags": [
+            "py3",
+            "none",
+            "any"
+          ],
+          "sizeBytes": 3072113,
+          "sha256": "09b3d209e8da4304af1102e1b9a5a62a12fb973e6a4cc2f5b4dec553e37301b2",
+          "url": "https://files.pythonhosted.org/packages/a8/f1/ba6f50c7a3e2735094326f9f73fdf96c58b32974c670a3789724d74d61ba/ase-3.30.0-py3-none-any.whl",
+          "license": "LGPL-2.1-or-later"
+        },
+        {
+          "name": "netCDF4",
+          "version": "1.7.6",
+          "filename": "netcdf4-1.7.6-cp311-abi3-manylinux_2_28_aarch64.whl",
+          "tags": [
+            "cp311",
+            "abi3",
+            "manylinux_2_28_aarch64"
+          ],
+          "sizeBytes": 9968110,
+          "sha256": "6762fca4b3e2377f7a7fc81dc28f79ccecf5d477d07008abbdf48f4a840d310d",
+          "url": "https://files.pythonhosted.org/packages/2a/e5/3d7657e1c3fd220d9a229ad50b03cc695ba2644dd9a72faea8974519aaaa/netcdf4-1.7.6-cp311-abi3-manylinux_2_28_aarch64.whl",
+          "license": "MIT"
+        },
+        {
+          "name": "Cython",
+          "version": "3.3.2",
+          "filename": "cython-3.3.2-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl",
+          "tags": [
+            "cp312",
+            "cp312",
+            "manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64"
+          ],
+          "sizeBytes": 3261499,
+          "sha256": "0acfcf02010f56bb211e9b4e03c262ce85a2e15bbc041038b7f2958058b3752a",
+          "url": "https://files.pythonhosted.org/packages/9e/bb/ff6565dd967d9277a327231be25bd47d64942a2d25e5162d62d04954e794/cython-3.3.2-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl",
+          "license": "Apache-2.0"
+        },
+        {
+          "name": "certifi",
+          "version": "2026.11.20",
+          "filename": "certifi-2026.11.20-py3-none-any.whl",
+          "tags": [
+            "py3",
+            "none",
+            "any"
+          ],
+          "sizeBytes": 127913,
+          "sha256": "7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f",
+          "url": "https://files.pythonhosted.org/packages/6d/39/5eec3296860b94ac20bb8ed807725b88f6adfab3f343df592afd975f5f86/certifi-2026.11.20-py3-none-any.whl",
+          "license": "MPL-2.0"
+        },
+        {
+          "name": "cftime",
+          "version": "1.6.7",
+          "filename": "cftime-1.6.7-cp311-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl",
+          "tags": [
+            "cp311",
+            "abi3",
+            "manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64"
+          ],
+          "sizeBytes": 1442329,
+          "sha256": "3023fce1b6c896889d63ac695ed3f0a59d511cbba48e2a502febf7cd11586cc6",
+          "url": "https://files.pythonhosted.org/packages/94/4c/8ecbcbf9693381bb652dde90c129664c85b132bae8894f74a13d7eb42f52/cftime-1.6.7-cp311-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl",
+          "license": "MIT"
+        }
+      ],
+      "buildWheels": [
+        {
+          "name": "setuptools-scm",
+          "version": "10.3.4",
+          "filename": "setuptools_scm-10.3.4-py3-none-any.whl",
+          "tags": [
+            "py3",
+            "none",
+            "any"
+          ],
+          "sizeBytes": 33366,
+          "sha256": "82f34c3e3084fc2b57d397200637cc13f2338004052d2fee47baa5f0e902464e",
+          "url": "https://files.pythonhosted.org/packages/da/f5/54538a1f17ea753c42b0928dc2e62986d463f8c393340b9a1e602f2d4dd9/setuptools_scm-10.3.4-py3-none-any.whl",
+          "license": "MIT"
+        },
+        {
+          "name": "vcs-versioning",
+          "version": "2.6.0",
+          "filename": "vcs_versioning-2.6.0-py3-none-any.whl",
+          "tags": [
+            "py3",
+            "none",
+            "any"
+          ],
+          "sizeBytes": 123154,
+          "sha256": "f8bebd1302ebc12e67ceb30fc7dd698ec969414b6fa43b30c3f14ac9b1e72c41",
+          "url": "https://files.pythonhosted.org/packages/73/1d/ad4064bf12f4503bf61e65d74c93c523672776d25ee0a06aaf42ae09ef3f/vcs_versioning-2.6.0-py3-none-any.whl",
+          "license": "MIT"
+        }
+      ],
+      "qualifiedWheel": {
+        "name": "BoltzTraP2",
+        "version": "26.3.1",
+        "filename": "boltztrap2-26.3.1-cp312-cp312-linux_aarch64.whl",
+        "tags": [
+          "cp312",
+          "cp312",
+          "linux_aarch64"
+        ],
+        "sha256": "83d10f2290f45816cf6d24625e7b383f0357362ffee2b44620607c2523112518",
+        "sizeBytes": 741945,
+        "license": "GPL-3.0-or-later"
+      }
+    }
+  }
+}

@@ -1,13 +1,14 @@
 'use client';
 
-import { SidebarExpand } from './ResearchDestinations';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArchiveRestore, CircleCheck, CircleDashed, Clock3, Layers, MessageSquare, Plus, Search, Trash2, UserRound, UserRoundMinus, X } from 'lucide-react';
+import { BookOpenText, ArchiveRestore, CircleCheck, CircleDashed, Clock3, Layers, MessageSquare, Plus, Search, Trash2, UserRound, UserRoundMinus, X } from 'lucide-react';
 import Link from 'next/link';
 import { useLocale } from '@/app/locale-provider';
 import { useSession } from '@/app/use-session';
 import { localRequest } from '@/lib/local-api';
 import { projectColor } from '@/lib/project-list';
+import type { Screening } from '@/lib/literature-citation';
+import { Literature } from './Literature';
 import { useResearchShell } from './ResearchShellContext';
 import './research-labbook.css';
 
@@ -41,6 +42,10 @@ export function ResearchLabbook() {
   const [selected, setSelected] = useState('');
   const [draft, setDraft] = useState<State>('open');
   const [busy, setBusy] = useState(false);
+  const [literature,setLiterature] = useState(false);
+  const [citation, setCitation] = useState<{title:string;body:string;list?:boolean}>();
+  const [readingList, editReadingList] = useState<Screening[]>([]);
+  const [question, setQuestion] = useState('');
   const [editor, setEditor] = useState(0);
   const [confirm, setConfirm] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -80,10 +85,11 @@ export function ResearchLabbook() {
   const filtered = entries.filter(item => item.trashed === trash &&
     (filter === 'all' || Boolean(item.assigned) === (filter === 'mine')) && (!project || item.project === project) &&
     [item.title, item.body, kinds[item.category ?? 'question'], projectName(item), ...item.replies.map(reply => reply.body)].join(' ').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
-  function open(state: State, id = '') {
+  function open(state: State, id = '', paper?:{title:string;body:string;list?:boolean}) {
+    setCitation(paper);
     setEditor(n => n + 1); setSelected(id); setDraft(state); setConfirm(false); setError('');
     dialog.current?.showModal();
-    requestAnimationFrame(() => dialog.current?.querySelector<HTMLElement>('input,textarea')?.focus());
+    requestAnimationFrame(() => dialog.current?.querySelector<HTMLElement>(paper ? 'textarea' : 'input,textarea')?.focus());
   }
   async function mutate(payload: Change | Pick<Entry, 'title' | 'body' | 'project' | 'state' | 'category' | 'assigned'>) {
     if (busy) return;
@@ -97,6 +103,7 @@ export function ResearchLabbook() {
       changes.current?.postMessage('changed');
       const saved = result.entry;
       if (!change && saved) {
+        if (citation?.list) { editReadingList([]); setQuestion(''); }
         if (project && saved.project !== project) setProject('');
         if (filter !== 'all' && (filter === 'mine') !== Boolean(saved.assigned)) setFilter('all');
       }
@@ -120,7 +127,7 @@ export function ResearchLabbook() {
   }
   const retry = error && <div role="alert">{error} <button type="button" className="v6-button" onClick={() => void refresh()}>{t('Refresh','Muat ulang')}</button></div>;
   return <main className="v6-labbook">
-    <header><SidebarExpand /><h1>Labbook</h1>{trash && <span>{t('Trash', 'Sampah')}</span>}</header>
+    <header><h1>Labbook</h1>{trash && <span>{t('Trash', 'Sampah')}</span>}</header>
     <div className="book-tools">
       {filters.map(([id,label,Icon]) => <button key={id} className="v6-button" aria-pressed={!trash && filter === id}
         onClick={() => { setTrash(false); setFilter(id); }}><Icon />{label}</button>)}
@@ -129,8 +136,11 @@ export function ResearchLabbook() {
         {sources.map(item => <option key={item.key} value={item.remoteId}>{item.name}</option>)}
       </select>
       <label><Search size={14}/><input value={query} onChange={event => setQuery(event.target.value)} type="search" aria-label={t('Search Labbook','Cari Labbook')} placeholder={t('Search Labbook','Cari Labbook')}/></label>
+      {!trash && <button className="v6-button" type="button" onClick={() => setLiterature(true)}><BookOpenText />{t('Literature','Literatur')}</button>}
       <button className="v6-button" aria-pressed={trash} aria-label={t('Trash','Sampah')} onClick={() => { setTrash(!trash); setFilter('all'); setQuery(''); setProject(''); }}><Trash2/></button>
     </div>
+    {literature && <Literature rows={readingList} edit={editReadingList} title={question} setTitle={setQuestion} onClose={() => setLiterature(false)}
+      onAdd={paper => { setLiterature(false); setQuery(''); open('open','',paper); }} />}
     {retry}
     <div className="book-columns" aria-busy={!ready && !error}>
       {columns.map(state => {
@@ -149,15 +159,15 @@ export function ResearchLabbook() {
       })}
     </div>
     <dialog ref={dialog} aria-labelledby="book-title" onCancel={event => { if (busy) event.preventDefault(); }} onClose={() => setSelected('')}>
-      <header><h2 id="book-title">{current?.title || states[draft]}</h2><button type="button" aria-label={t('Close','Tutup')} disabled={busy} onClick={() => dialog.current?.close()}><X size={14}/></button></header>
+      <header><h2 id="book-title">{current?.title || (citation?.list ? t('Reading list','Daftar bacaan') : citation ? t('Cite paper','Kutip artikel') : states[draft])}</h2><button type="button" aria-label={t('Close','Tutup')} disabled={busy} onClick={() => dialog.current?.close()}><X size={14}/></button></header>
       <form key={editor} onSubmit={submit}>
         {!selected ? <>
-          <input name="title" aria-label={t('Title','Judul')} required maxLength={160} placeholder={t('Title','Judul')}/>
+          <input name="title" defaultValue={citation?.title} aria-label={t('Title','Judul')} required maxLength={160} placeholder={t('Title','Judul')}/>
           <select name="project" aria-label={t('Project','Proyek')} defaultValue={project}><option value="">Workspace</option>
             {sources.map(item => <option key={item.key} value={item.remoteId}>{item.name}</option>)}
           </select>
           <div className="book-assignment">
-            <select name="category" aria-label={t('Entry type','Jenis catatan')}>
+            <select name="category" defaultValue={citation ? 'observation' : 'question'} aria-label={t('Entry type','Jenis catatan')}>
               {categories.map(kind => <option key={kind} value={kind}>{kinds[kind]}</option>)}
             </select>
             <label><input name="assigned" type="checkbox" defaultChecked={filter === 'mine'}/>{t('Assign to me','Tugaskan ke saya')}</label>
@@ -185,7 +195,7 @@ export function ResearchLabbook() {
             {confirm ? t('Confirm permanent deletion','Konfirmasi hapus permanen') : t('Delete permanently','Hapus permanen')}
           </button>
         </div> : (!selected || current) && <>
-          <textarea name="body" required={!!selected} maxLength={selected ? 4000 : 16000} placeholder={selected ? t('Reply','Balas') : t('Notes','Catatan')} aria-label={selected ? t('Reply','Balas') : t('Notes','Catatan')}/>
+          <textarea name="body" defaultValue={citation?.body} required={!!selected} maxLength={selected ? 4000 : 16000} placeholder={selected ? t('Reply','Balas') : t('Notes','Catatan')} aria-label={selected ? t('Reply','Balas') : t('Notes','Catatan')}/>
           <button className="v6-button" type="submit" disabled={busy}>{selected ? t('Reply','Balas') : t('Create entry','Buat catatan')}</button>
         </>}
       </form>

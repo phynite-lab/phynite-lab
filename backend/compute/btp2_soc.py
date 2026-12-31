@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import os
 import sys
 import xml.etree.ElementTree as ET
 
@@ -63,7 +64,47 @@ def install_band_window_validation() -> None:
     BoltzTraP2.dft.DFTData.bandana = validated_bandana
 
 
+def install_sandbox_fft_adapter() -> None:
+    """The native sandbox restricts semaphores and shared memory files.
+
+    Keep BoltzTraP2's own fft_worker, numerical kernels and requested worker
+    count. Swap only its IPC primitives for in-process queues and threads.
+    The child CLI process exits after one calculation.
+    """
+    import queue
+    import threading
+    from types import SimpleNamespace
+    import BoltzTraP2.fite as fite
+
+    class Results(queue.SimpleQueue):
+        def get(self):
+            item = super().get()
+            if isinstance(item, BaseException):
+                raise item
+            return item
+
+    class Worker(threading.Thread):
+        def __init__(self, *, target, args):
+            def run_fft():
+                try:
+                    target(*args)
+                except BaseException as error:
+                    args[4].put(error)  # fft_worker sends all results to oqueue.
+            super().__init__(target=run_fft, daemon=True)
+
+    def allocate(typecode, length):
+        # Upstream views this as an array of C doubles via np.frombuffer.
+        # Threads share the buffer directly without a /dev/shm allocation.
+        if typecode != "d":
+            raise ValueError("Unsupported BoltzTraP2 FFT buffer type.")
+        return np.zeros(length, dtype=np.double)
+
+    fite.mp = SimpleNamespace(Queue=Results, Process=Worker, sharedctypes=SimpleNamespace(RawArray=allocate))
+
+
 def main() -> int:
+    if sys.platform in {"darwin", "linux"} and os.environ.get("PHYNITE_EXECUTION_MODE") == "local-native-sandbox":
+        install_sandbox_fft_adapter()
     install_noncollinear_espresso_adapter()
     install_band_window_validation()
     from BoltzTraP2.interface import btp2_main

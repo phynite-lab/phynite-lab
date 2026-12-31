@@ -28,8 +28,8 @@ export function activityRuns(projects: StudioProjectItem[], usage: Pick<AccountC
     const project = run.projectId ? byProject.get(run.projectId) : rows.get(run.id)?.project;
     const latest = project?.latestRun?.id === run.id ? project.latestRun : undefined;
     // Personal receipts may be dispatched to HPC. Only label the target if known.
-    const computer = latest?.compute ?? (run.computeTarget === 'shared' || run.computeTarget === 'cloud' ? 'cloud' : undefined);
-    const updated = [run.completedAt, run.startedAt, run.createdAt, latest?.updatedAt]
+    const computer = run.scheduler ? 'hpc' : latest?.compute ?? (run.computeTarget === 'shared' || run.computeTarget === 'cloud' ? 'cloud' : undefined);
+    const updated = [run.completedAt, run.startedAt, run.createdAt, run.schedulerStatus?.observedAt, latest?.updatedAt]
       .reduce<string>((max, value) => value && (!max || Date.parse(value) > Date.parse(max)) ? value : max, '');
     rows.set(run.id, { ...run, project, updated, computer });
   }

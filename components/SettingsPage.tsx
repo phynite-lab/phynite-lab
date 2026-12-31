@@ -1,6 +1,5 @@
 'use client';
 
-import { SidebarExpand } from './ResearchDestinations';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import type { PhyniteSession } from '@/app/auth-client';
@@ -16,7 +15,7 @@ export function SettingsPage({ session, title, description, children, actions, e
   return <main className={`lab-page studio-page settings-page ${className}`}><div className={`settings-frame${shell ? '' : ' settings-frame--standalone'}`}>
     {!shell && <aside className="settings-local-navigation"><SettingsNavigation /></aside>}
     <div className="settings-body"><StudioMobileHeader session={session} /><div className="settings-content settings-main">
-      {hideHeading ? <SidebarExpand /> : <header className="settings-page-heading"><div><p className="settings-eyebrow">{eyebrow ?? t('Settings', 'Pengaturan')}</p><SidebarExpand /><h1>{title}</h1>{description && <p>{description}</p>}</div>{actions}</header>}
+      {!hideHeading && <header className="settings-page-heading"><div><p className="settings-eyebrow">{eyebrow ?? t('Settings', 'Pengaturan')}</p><h1>{title}</h1>{description && <p>{description}</p>}</div>{actions}</header>}
       {children}
       {session.mode === 'local' && <p className="settings-source-link"><Link href="/source">{t('Source code and license', 'Kode sumber dan lisensi')} · AGPL v3</Link></p>}
     </div></div>

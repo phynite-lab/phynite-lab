@@ -206,20 +206,33 @@ async function verifyTour(page) {
   }
   await page.setViewportSize(initial);
   await tour.getByRole('button', { name: 'Continue without agents', exact: true }).click();
-  const steps = ['Start with a project', 'Check your structure', 'Choose your tools', 'Connect nodes on Canvas', 'Keep a Labbook'];
+  const steps = ['Choose a workspace', 'Choose your tools', 'Connect your first nodes', 'Trace a decision', 'Control what leaves this device'];
   for (const [index, name] of steps.entries()) {
     const step = page.getByRole('dialog', { name, exact: true });
     await expect(step.getByRole('heading')).toBeFocused();
+    await expect(step.locator('.pl-spot')).toBeVisible();
     await step.getByRole('button', { name: index === steps.length - 1 ? 'Finish' : 'Next', exact: true }).click();
   }
-  await expect(page.locator('.v6-tour')).toBeHidden();
+  await expect(page.locator('.v6-tour, .pl-tour')).toBeHidden();
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('button', { name: 'New project', exact: true })).toBeEnabled();
-  await expect(page.locator('.v6-tour')).toBeHidden();
+  await expect(page.locator('.v6-tour, .pl-tour')).toBeHidden();
   await page.getByRole('button', { name: 'Replay product tour' }).click();
-  await expect(tour).toBeVisible();
+  const replay = page.locator('.pl-tour');
+  await expect(replay).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(replay.getByRole('heading')).toHaveText(steps[1]);
   await page.keyboard.press('Escape');
-  await expect(tour).toBeHidden();
+  await replay.getByRole('button', { name: 'Later', exact:true }).click();
+  await expect(replay).toBeHidden();
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'Replay product tour' }).click();
+  await expect(replay.getByRole('heading')).toHaveText(steps[1]);
+  await page.keyboard.press('ArrowLeft');
+  await expect(replay.getByRole('heading')).toHaveText(steps[0]);
+  await page.keyboard.press('Escape');
+  await replay.getByRole('button', { name: 'Skip tour' }).click();
+  await expect(replay).toBeHidden();
 }
 
 async function verifyExternalSkills(page, origin) {
@@ -297,7 +310,14 @@ async function verifySkillLibrary(page, origin) {
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await page.getByRole('button', { name: 'Delete skill', exact: true }).click();
   await expect(page.getByRole('switch', { name: 'Audit units', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Tools', exact: true }).first()).toHaveAttribute('href', '/workspace?view=modules');
+  // Tools belong to the workspace. Settings no longer duplicates the destination.
+  const tools = page.getByRole('link', { name: 'Tools', exact: true });
+  await expect(tools).toHaveCount(0);
+  await page.getByRole('link', { name: 'Back to workspace', exact: true }).click();
+  await expect(tools).toHaveAttribute('href', '/workspace?view=modules');
+  await tools.click();
+  await expect(page).toHaveURL(origin + '/workspace?view=modules');
+  await expect(page.locator('.research-modules .rm-tabs [aria-pressed="true"]')).toBeVisible();
 }
 
 async function verifyComputeSettings(page, origin) {
@@ -360,7 +380,7 @@ async function verifyComputeSettings(page, origin) {
   // Old bookmarks should still reach the right workspace surface without
   // installing a runtime, saving a credential or submitting a cloud job.
   for (const [hash, destination, selector] of [
-    ['runtime', 'modules&tab=runtimes', '.research-modules .rm-tabs [aria-pressed="true"]'],
+    ['runtime', 'modules', '.research-modules .rm-tabs [aria-pressed="true"]'],
     ['pseudopotentials', 'modules&module=qe#pseudopotentials', '.research-modules #pseudopotentials[open]'],
     ['materials-project', 'materials&tab=materials-project', '#materials-project-api-key[type="password"]'],
     ['cloud-compute', 'compute&source=cloud', '#cloud-compute'],
@@ -440,7 +460,7 @@ try {
   assert.equal(bridge.models.length, 0);
   report.checkIds.push('local-ai-provider-connections', 'external-agent-skills', 'optional-cloud-no-auto-upload');
   report.checks.push('The local compatibility bridge reports all three providers disconnected and no active models after installing a guide.');
-  report.checks.push('Local workspace has no unauthenticated profile; its settings gear opens device preferences and login/register pages lead to optional cloud connection; public cloud configuration matches manifest; first-run tour, replay, dismissal and external agent choices verified in six viewport sizes. Selected guides were installed only in a disposable HOME. Personal skill creation, shared activation in all three agent directories, restart of the browser page, disabling, editing and deletion were verified. No embedded provider credentials; Compute settings match the native CPU, RAM and parallel-job budgets and expose HPC profiles without installers, key entry, cloud job submission or worker pairing. No provider or cloud login was attempted.');
+  report.checks.push('Local workspace has no unauthenticated profile; its sidebar Settings link opens device preferences and login/register pages lead to optional cloud connection; public cloud configuration matches manifest; first-run tour, replay, dismissal and external agent choices verified in six viewport sizes. Selected guides were installed only in a disposable HOME. Personal skill creation, shared activation in all three agent directories, restart of the browser page, disabling, editing and deletion were verified. No embedded provider credentials; Compute settings match the native CPU, RAM and parallel-job budgets and expose HPC profiles without installers, key entry, cloud job submission or worker pairing. No provider or cloud login was attempted.');
   let simulatedCloud = true;
   await page.route('**/api/auth/session', async route => {
     const upstream = await route.fetch();
@@ -476,7 +496,7 @@ try {
   }
   await page.unroute('**/api/auth/session');
   await page.unroute('**/api/local/cloud/logout');
-  report.checks.push('With explicitly simulated cloud identity only: actual local logout endpoint keeps workspace open, removes the profile menu, restores the settings gear and supports a second disconnect after reconnection.');
+  report.checks.push('With explicitly simulated cloud identity only: actual local logout endpoint keeps workspace open, removes the profile menu, restores the sidebar Settings link and supports a second disconnect after reconnection.');
   await visit(page, initial.origin, '/workspace');
   await page.screenshot({ path: join(output, 'desktop-workspace.png'), fullPage: true });
   await visit(page, initial.origin, '/account/compute');
@@ -565,14 +585,24 @@ try {
       await mobilePage.getByRole('button', { name: 'Skip tour' }).click();
       await expect(mobilePage.getByRole('navigation', { name: 'Monitoring' }).getByRole('link')).toHaveCount(3);
       await mobilePage.getByRole('button', { name: 'Filter and sort' }).click();
-      await expect(mobilePage.getByRole('menuitem', { name: 'New project', exact: true })).toBeEnabled();
+      await expect(mobilePage.getByRole('menuitemradio', { name: /^Updated\b/ })).toBeChecked();
+      await expect(mobilePage.getByRole('menuitem', { name: 'New project', exact: true })).toHaveCount(0);
       await mobilePage.keyboard.press('Escape');
       await expect(mobilePage.getByRole('button', { name: 'Filter and sort' })).toBeFocused();
+      const create = mobilePage.getByRole('button', { name: 'New project', exact: true });
+      await create.click();
+      const form = mobilePage.getByRole('dialog', { name: 'New project', exact: true });
+      await expect(form.getByRole('textbox', { name: 'Project name' })).toBeInViewport();
+      await mobilePage.keyboard.press('Escape');
+      await expect(form).toBeHidden();
+      await expect(create).toBeFocused();
     }
     assert.ok(await mobilePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${path} must fit a mobile viewport.`);
     await mobilePage.screenshot({ path: join(output, path === '/workspace' ? 'mobile-workspace.png' : 'mobile-local.png'), fullPage: true });
     if (path === '/workspace') {
       await expect(mobilePage.locator('.lab-account-toggle')).toHaveCount(0);
+      await expect(mobilePage.locator('.research-mobile-header .lab-local-connection-actions')).toHaveCount(0);
+      await mobilePage.getByRole('button', { name: 'Open navigation', exact: true }).click();
       const action = mobilePage.locator('.lab-local-connection-actions:visible').getByRole('link', { name: 'Settings', exact: true }).first();
       await expect(action).toBeVisible();
       assert.ok(await action.evaluate(element => {

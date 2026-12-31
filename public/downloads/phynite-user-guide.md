@@ -93,9 +93,9 @@ This example shows the --local profile. In Research, approve this computer at ph
 ### 3. Prepare this computer for science
 
 1. In Tools, open Quantum ESPRESSO for DFT, LAMMPS for molecular dynamics or OVITO for trajectory analysis. Review the package, platform and disk requirements before installing.
-2. Select Install runtime. Wait for verification and activation, then check Tools → Runtimes. The node picker only offers tasks supported by enabled, ready tools. Existing workflows keep their saved nodes.
+2. Select Install. Wait for verification and activation, then check Tools. The node picker only offers tasks supported by enabled, ready tools. Existing workflows keep their saved nodes.
 3. Check Manual LAMMPS isolation under Tools → LAMMPS. If the probe fails, follow the operating system diagnostic. Leave confinement enabled.
-4. For DFT, install the explicitly selected SSSP Precision or Efficiency library in Tools → Quantum ESPRESSO → DFT pseudopotentials, or provide the exact UPF files required by the input. For MD, select a compatible force field and verify element mapping, license, and model source.
+4. For DFT, Tools → Quantum ESPRESSO includes both SSSP Precision and Efficiency. Choose the library for your calculation, or provide the exact UPF files required by the input. For MD, select a compatible force field and verify element mapping, license, and model source.
 5. In Settings → Compute, set a modest CPU, RAM and parallel job budget for the first exercise. This is also where you manage HPC cluster profiles. Leave room for the operating system and temporary files. More cores do not guarantee faster execution.
 
 > Each profile and custom --data-dir has its own runtimes. Check the active directory before installing a solver. Reopen the right profile instead of copying native environments.
@@ -267,7 +267,7 @@ The local app may show an update notice after checking https://registry.npmjs.or
 
 1. Finish or cancel active jobs and stop the current instance.
 2. Run the npm update command from the same Node installation that owns the global package.
-3. Reopen the app and check solver readiness under Tools → Runtimes.
+3. Reopen the app and check solver readiness under Tools.
 4. If startup fails, run phynite-lab doctor for Research or phynite-lab doctor --local for offline work. Inspect the logs in the selected data directory. Reinstalling the package preserves both profiles.
 
 ```text
@@ -301,7 +301,7 @@ phynite-lab --version
 
 ## Local npm compute and hosted workers
 
-The npm app runs DFT, MD and analysis through native runtimes. Connect this computer to your Phynite Lab account for Research or run phynite-lab --local for offline work. Install solvers in Tools and set resource limits in Settings → Compute. The Settings → Tools shortcut opens the same workspace catalog. The hosted worker has a separate setup.
+The npm app runs DFT, MD and analysis through native runtimes. Connect this computer to your Phynite Lab account for Research or run phynite-lab --local for offline work. Install solvers in Tools and set resource limits in Settings → Compute. The hosted worker has a separate setup.
 
 <a id="docs-local-compute-1"></a>
 
@@ -325,7 +325,7 @@ Use Node.js 22.13 or newer. The package includes the native core and needs no so
 
 For the offline profile, use phynite-lab --local on port 3000. Follow the printed URL if the default port is busy. This profile keeps your original projects and solver installations separate from Research.
 
-Check the platform and installed solvers under Tools → Runtimes. Open a tool to review its disk and download requirements. Initial downloads need internet. Once the required runtimes and potentials are installed, --local can run offline.
+Check the platform and installed solvers under Tools. Open a tool to review its disk and download requirements. Initial downloads need internet. Once the required runtimes and potentials are installed, --local can run offline.
 
 Downloads use pinned versions and checksums, staging, and atomic activation. A failed update retains the previous runtime. Select potential files according to their license, exact identity, checksum, and element mapping.
 
@@ -358,13 +358,13 @@ phynite-lab stop
 ### First local calculation: the shortest safe path
 
 1. Start the app. Open Tools → Quantum ESPRESSO for DFT, Tools → LAMMPS for molecular dynamics or Tools → OVITO for trajectory analysis.
-2. Review the selected package and disk requirements. Choose Install runtime and wait for checksum verification and activation to finish.
-3. Check Tools → Runtimes for solver readiness. Check the isolation probe under Tools → LAMMPS. Manual LAMMPS stays unavailable when the probe fails.
-4. Install the pseudopotential or potential files required by the selected elements and record their exact identity and checksum.
+2. Review the selected package and disk requirements. Choose Install and wait for checksum verification and activation to finish.
+3. Check Tools for solver readiness. Check the isolation probe under Tools → LAMMPS. Manual LAMMPS stays unavailable when the probe fails.
+4. Verify the selected pseudopotentials or force field for your elements and record their exact identity and checksum.
 5. In the run review choose Your computer, submit a small reference calculation, and wait for a final state.
 6. Read the queue and execution status, the first solver error when one exists, the convergence markers, provenance, checksums, and numerical result before scaling up.
 
-- [Check runtimes](<https://phynitelab.com/workspace?view=modules&tab=runtimes>)
+- [Check tools](<https://phynitelab.com/workspace?view=modules>)
 - [Calculation diagnostics](<#diagnostics>)
 
 <a id="docs-local-compute-5"></a>
@@ -1451,7 +1451,7 @@ Choose Settings in the account menu to open Account. The separate --local worksp
 
 ### Configure compute where it runs
 
-In the local npm app, Settings → Compute sets CPU, RAM and parallel job limits for new jobs and manages HPC cluster profiles. Install solvers from Tools and check Tools → Runtimes before starting a job. Native local compute works without Docker or a paired cloud worker.
+In the local npm app, Settings → Compute sets CPU, RAM and parallel job limits for new jobs and manages HPC cluster profiles. Install solvers from Tools and check Tools before starting a job. Native local compute works without Docker or a paired cloud worker.
 
 Manage the API key under Materials → Materials Project. For remote compute, open Compute → Phynite Cloud in the workspace and review availability, job inputs and costs before submission.
 
@@ -2391,7 +2391,7 @@ A Completed status means the process and required persistence steps finished; it
 
 | Stage | What it means | Where to look |
 | --- | --- | --- |
-| Before solver start | Setup, runtime, potential, input validation, isolation, or worker readiness rejected the job. No solver output exists. | Run review, Tools → Runtimes, Settings → Compute, phynite-lab doctor, and the selected data directory logs. |
+| Before solver start | Setup, runtime, potential, input validation, isolation, or worker readiness rejected the job. No solver output exists. | Run review, Tools, Settings → Compute, phynite-lab doctor, and the selected data directory logs. |
 | Queued | The job is waiting for a dependency or available local worker. | Job status, dependency record, worker status, and notification history. |
 | After solver start | The solver or analysis process returned an error or was interrupted. | Execution log, first meaningful solver error, saved input, provenance, and retained artifacts. |
 | Persistence/upload | The calculation may have finished but saving or transfer failed. | Result state, checksum/provenance, storage inventory, network, and Cloud transfer status. |
@@ -2473,7 +2473,7 @@ phynite-lab --no-open
 
 ### Runtime and isolation
 
-1. Open Tools → Runtimes and verify that the requested DFT or MD/analysis runtime is installed, started, and capability-checked for this workspace.
+1. Open Tools and verify that the requested DFT or MD/analysis runtime is installed, started, and capability-checked for this workspace.
 2. If a sandbox probe is unavailable, follow the operating-system remediation shown by the app. Do not disable user namespaces, bypass bubblewrap, or switch to an unverified runtime.
 3. For DFT, verify the selected pseudopotential library or exact UPF assets and their checksums. For MD, verify mapped elements, potential integrity, runtime validation, and the selected unit system.
 4. Run a small reference job once the Compute plan is ready. Keep the failed attempt and its first cause if it still fails.

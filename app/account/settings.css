@@ -34,7 +34,7 @@
 .settings-page .settings-section-heading h2 { font-size: var(--text-body); line-height: 1.5; font-weight: 550; }
 .settings-page .settings-section-heading p { max-width: 620px; margin: 5px 0 0; color: var(--muted-ink); font-size: var(--text-caption); line-height: 1.65; }
 .settings-group { min-width: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
-.settings-group-content, .settings-fields, .settings-storage-summary { min-width: 0; padding: 24px; }
+.settings-group-content, .settings-fields { min-width: 0; padding: 24px; }
 /* Provider accounts are independent cards. Remove the generic section shell so
    Codex and Antigravity do not look like rows inside one shared card. */
 .settings-section--ai-providers > .settings-group { display: grid; gap: 14px; border: 0; border-radius: 0; background: transparent; }
@@ -93,32 +93,12 @@
 .settings-api-key-feedback { color: var(--ink); }
 .settings-api-key-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .local-ai-context-note-usage { margin-bottom: 20px; padding: 0 0 14px; border-width: 0 0 1px; border-radius: 0; background: transparent; }
-.settings-section-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; color: var(--muted-ink); font-size: var(--text-caption); }
-.settings-storage-total { margin: 0 0 22px !important; font-variant-numeric: tabular-nums; }
-.settings-storage-total strong { font-size: 28px; font-weight: 500; letter-spacing: -.03em; }
-.settings-storage-total > span { color: var(--muted-ink); font-size: var(--text-body); }
-.settings-storage-bar { display: flex; height: 12px; margin-bottom: 20px; overflow: hidden; border-radius: 4px; background: var(--surface-subtle); }
-.settings-storage-bar[data-unknown="true"] { background: repeating-linear-gradient(135deg, var(--surface-subtle) 0 4px, var(--line) 4px 6px); }
-.settings-storage-bar > span { flex: none; }
-.settings-storage-legend { display: grid; gap: 14px; list-style: none; padding: 0; margin: 0; }
-.settings-storage-legend li { display: flex; align-items: center; gap: 10px; font-size: var(--text-caption); }
-.settings-storage-legend li > i { width: 9px; height: 9px; flex: none; border-radius: 2px; }
-.settings-storage-legend strong { margin-left: auto; font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.settings-storage-color-0 { background: #6787a7; } .settings-storage-color-1 { background: #738c7e; } .settings-storage-color-2 { background: #a88c6c; } .settings-storage-color-3 { background: #8f7d9e; } .settings-storage-color-4 { background: #728f94; } .settings-storage-color-5 { background: #999; } .settings-storage-reserved { background: var(--muted-ink); }
-.settings-ledger { display: grid; margin: 0; padding: 0 24px 10px; }
-.settings-ledger > div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 20px; padding-block: 16px; border-top: 1px solid var(--line); font-size: var(--text-caption); }
-.settings-ledger dt { color: var(--muted-ink); }
-.settings-ledger dd { margin: 0; font-variant-numeric: tabular-nums; }
 .settings-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
 .settings-metrics > div { min-width: 0; display: grid; align-content: start; gap: 12px; padding: 20px; }
 .settings-metrics > div:nth-child(odd) { border-right: 1px solid var(--line); padding-left: 0; }
 .settings-metrics > div:nth-child(n+3) { border-top: 1px solid var(--line); }
 .settings-metrics dt { font-size: var(--text-caption); color: var(--muted-ink); }
 .settings-metrics dd { margin: 0; font-size: 28px; font-weight: 500; letter-spacing: -.035em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.settings-runs-scroll { max-width: 100%; border-radius: 14px; }
-.settings-runs-table { min-width: 780px; }
-.settings-runs-table tbody th { font-weight: 400; text-align: left; }
-.settings-runs-table :is(th,td) small { display: block; margin-top: 5px; color: var(--muted-ink); font-size: var(--text-caption); }
 .settings-page .account-pagination { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 16px 20px; font-size: var(--text-caption); }
 .settings-page .account-pagination > div { display: flex; gap: 8px; }
 .settings-profile-identity { display: flex; align-items: center; gap: 24px; padding-bottom: 36px; margin-bottom: 32px; border-bottom: 1px solid var(--line); }
@@ -164,9 +144,8 @@
 }
 @container settings (max-width: 440px) {
   .settings-photo-row, .settings-profile-identity { align-items: flex-start; flex-direction: column; gap: 18px; }
-  .settings-group-content, .settings-fields, .settings-storage-summary, .settings-photo-row { padding: 18px; }
+  .settings-group-content, .settings-fields, .settings-photo-row { padding: 18px; }
   .settings-row { padding: 20px 18px; }
-  .settings-ledger { padding-inline: 18px; }
   .settings-recent-runs { padding-inline: 18px; }
   .settings-recent-runs > li { flex-direction: column; align-items: stretch; gap: 12px; }
   .settings-recent-runs > li > div:last-child { text-align: left; }
@@ -416,7 +395,7 @@
 .research-v6 .settings-page :is(.appearance-visual-style > h2,.appearance-advanced > summary) { margin:0 0 8px; }
 .research-v6 .settings-page .settings-row { padding:8px 16px; gap:12px; min-height:50px; border-color:var(--settings-rule); }
 .research-v6 .settings-page .settings-row-copy :is(h3,p) { margin:0; line-height:1.5; overflow-wrap:anywhere; }
-.research-v6 .settings-page :is(.settings-group-content,.settings-storage-summary,.local-settings-form) { padding:16px; }
+.research-v6 .settings-page :is(.settings-group-content,.local-settings-form) { padding:16px; }
 .research-v6 .settings-page--identity .settings-group-content { padding:8px 16px; min-height:50px; gap:12px; }
 .research-v6 .settings-page :is(.lab-actions,.settings-save-actions > div) { gap:8px; flex-wrap:wrap; }
 .research-v6 .settings-page .settings-source-link { margin-top:24px; }
@@ -486,16 +465,14 @@
   .settings-page button[role=switch] > span::after { background:ButtonText; }
 }
 
-.research-v6 .settings-page :is(.settings-ledger,.keyboard-preferences-list) { padding-inline:16px; }
-.research-v6 .settings-page :is(.settings-ledger > div,.keyboard-preference) { padding-block:12px; border-color:var(--settings-rule); }
+.research-v6 .settings-page .keyboard-preferences-list { padding-inline:16px; }
+.research-v6 .settings-page .keyboard-preference { padding-block:12px; border-color:var(--settings-rule); }
 .research-v6 .settings-page .keyboard-preference small { margin-top:2px; line-height:1.5; }
 .research-v6 .settings-page .keyboard-preference .lab-button { min-width:74px; }
 .research-v6 .settings-page .keyboard-preferences-list ~ .lab-caption { margin:0; padding:12px 16px; border-top:1px solid var(--settings-rule); }
 .research-v6 .settings-page .settings-metrics > div { padding-block:12px; gap:6px; border-color:var(--settings-rule); }
-.research-v6 .settings-page :is(.settings-storage-total strong,.settings-metrics dd) { font-size:calc(20px * var(--ui-text-scale,1)); }
-.research-v6 .settings-page .settings-storage-legend { gap:10px; }
+.research-v6 .settings-page .settings-metrics dd { font-size:calc(20px * var(--ui-text-scale,1)); }
 .research-v6 .settings-page .lab-empty { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; min-height:60px; padding:16px; gap:8px; border:0; }
-.research-v6 .settings-page .settings-runs-table { min-width:640px; }
 .research-v6 .settings-page .local-settings-form label { min-width:0; }
 .research-v6 .settings-page .local-settings-form input[type=file] { max-width:100%; padding:0; background:none; border:0; border-radius:4px; color:var(--v6-muted); }
 .research-v6 .settings-page .local-settings-form input::file-selector-button,
@@ -509,7 +486,6 @@
 }
 .research-v6 .settings-page .local-settings-form input[type=file]:focus-visible { outline:2px solid var(--v6-focus); outline-offset:2px; }
 .research-v6 .settings-page #keyboard-shortcuts .settings-section-heading h2 { display:none; }
-.research-v6 .settings-page .settings-runs-table :is(th,td) { padding:10px 12px; border-color:var(--settings-rule); }
 @media (max-width:960px), (pointer:coarse) {
   .research-v6 .settings-page { --settings-control:44px; --settings-action:44px; }
   .research-v6 .settings-page .settings-main { padding:16px; }

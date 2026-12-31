@@ -1,5 +1,7 @@
 'use client';
-import { ProjectSearch, ResearchDestinations, SidebarHeading } from './ResearchDestinations';
+
+import { MobileWorkspaceName, ProjectSearch, ResearchDestinations, SidebarExpand, SidebarHeading } from './ResearchDestinations';
+import { useGuidedTour } from './GuidedTour';
 import { ResearchWelcome, ResearchTour } from './ResearchWelcome';
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
@@ -104,7 +106,9 @@ function ResearchApplicationShell({ children }: { children: ReactNode }) {
   const [workspaceHeaderHost, setWorkspaceHeaderHost] = useState<HTMLDivElement | null>(null);
   const [slotSections, setSlotSections] = useState<Record<string, NavigationSection>>({});
   const [preview, setPreview] = useState<NavigationSection | null>(null);
-  const [tour, setTour] = useState(false);
+  const tour = useGuidedTour('phynite:tour:v6:' + (session!.cloud?.accountId ?? owner), path === '/workspace', true);
+  const guiding = tour.index !== null && tour.index >= 0;
+  const showTourRail = guiding && (tour.index !== 2 || !currentLocation.startsWith('/workspace') || Boolean(search));
   const expandButton = () => document.querySelector<HTMLButtonElement>('.research-v6 .v6-expand');
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mobileLayout, setMobileLayout] = useState(false);
@@ -198,7 +202,12 @@ function ResearchApplicationShell({ children }: { children: ReactNode }) {
       setMobileLayout(media.matches); setMobileOpen(false); setPreview(null);
       requestAnimationFrame(() => {
         if (resourceFocused) document.querySelector<HTMLElement>('.workspace-resources-meter')?.focus({ preventScroll: true });
-        else if (accountFocused) document.querySelector<HTMLElement>(media.matches ? '.lab-account-menu--mobile .lab-account-toggle, .lab-local-connection-actions[data-account-variant="mobile"] a' : '.lab-account-menu--sidebar .lab-account-toggle, .lab-local-connection-actions[data-account-variant="sidebar"] a')?.focus({ preventScroll: true });
+        else if (accountFocused) {
+          const target = media.matches
+            ? document.querySelector<HTMLElement>('.lab-account-menu--mobile .lab-account-toggle') ?? mobileTrigger.current
+            : expandButton() ?? navigation.current?.querySelector<HTMLElement>('.lab-account-toggle, .lab-local-connection-actions a');
+          target?.focus({ preventScroll: true });
+        }
         else if (navigationFocused) (media.matches ? document.querySelector<HTMLElement>('.workflow-history-controls button[aria-controls="research-navigation"]') ?? mobileTrigger.current : expandButton() ?? navigation.current?.querySelector<HTMLElement>('a,button'))?.focus({ preventScroll: true });
       });
     };
@@ -233,7 +242,7 @@ function ResearchApplicationShell({ children }: { children: ReactNode }) {
   }, [section, setPreview]);
   const settingsSidebar = section === 'account' || section === 'billing';
   const docked = prefs.preferences.sidebarDocked;
-  const sidebarOpen = mobileLayout ? mobileOpen : docked || Boolean(preview);
+  const sidebarOpen = showTourRail || (mobileLayout ? mobileOpen : docked || Boolean(preview));
   const toggleSidebar = useCallback((trigger?: HTMLElement) => {
     if (closeTimer.current) { clearTimeout(closeTimer.current); closeTimer.current = null; }
     setPreview(null);
@@ -346,27 +355,28 @@ function ResearchApplicationShell({ children }: { children: ReactNode }) {
     setWidth(next);
     try { localStorage.setItem('phynite:research-sidebar-width', String(next)); } catch { /* session only */ }
   };
-  const replayTour = () => { setMobileOpen(false); setPreview(null); setTour(true); };
-  const searchButton = (canBrowse || workflowSidebar) && <button type="button" ref={searchTrigger} data-sidebar-search
+  const replayTour = () => { setMobileOpen(false); setPreview(null); tour.start(); };
+  const searchButton = (canBrowse || workflowSidebar) && <button type="button" ref={searchTrigger} data-sidebar-search data-hint={t('Search', 'Cari')}
     aria-label={workflowSidebar ? sidebarSearch?.label ?? t('Search nodes','Cari node') : t('Search projects','Cari proyek')}
     aria-expanded={searchOpen} aria-controls={workflowSidebar ? sidebarSearch?.controls ?? 'workflow-project-search' : 'research-project-search'}
     onClick={() => { if (searchOpen) setQuery(''); setSearchOpen(!searchOpen); }}><Search size={14}/></button>;
   return <ResearchShellContext.Provider value={value}><WorkspaceCloudSyncContext.Provider value={{ owner, state: cloud }}>
-    <div className="research-app-shell research-v6" data-project-header={projectWorkspace} data-research-theme={theme} data-docked={docked} data-settings={settingsSidebar} data-preview={Boolean(preview)} data-mobile-open={mobileOpen} style={{ '--research-sidebar-width': `${width}px` } as CSSProperties}>
+    <div className="research-app-shell research-v6" data-project-header={projectWorkspace} data-section={section} data-research-theme={theme} data-docked={docked} data-settings={settingsSidebar} data-preview={Boolean(preview) || showTourRail && !docked} data-mobile-open={mobileOpen || showTourRail} style={{ '--research-sidebar-width': `${width}px` } as CSSProperties}>
       {session?.mode === 'local' && <><LocalNotificationObserver owner={owner} /><LocalUpdateNotice inert={mobileOpen} /></>}
       <div ref={setWorkspaceHeaderHost} className="research-workspace-header" hidden={!projectWorkspace} inert={mobileOpen} />
       <header className="research-mobile-header" inert={mobileOpen}>
         <button ref={mobileTrigger} type="button" aria-label={t('Open navigation', 'Buka navigasi')} aria-expanded={mobileOpen} aria-controls="research-navigation" onClick={() => { mobileOpener.current = mobileTrigger.current; setPreview(null); setMobileOpen(true); }}><Menu size={18} /></button>
-        <strong>{label(section)}</strong>
+        <strong>{mobileLayout && section === 'home' ? <MobileWorkspaceName /> : label(section)}</strong>
         {mobileLayout && !settingsSidebar && <div className="research-home-account-actions"><div ref={setWorkspaceResourcesHost} className="research-resources-host" /><AccountMenu session={session!} variant="mobile" /></div>}
       </header>
       {mobileLayout && path === '/workspace' && !mobileOpen &&
         <ResearchDestinations project={false} replay={replayTour} compact />}
+      {!mobileLayout && <SidebarExpand />}
       {!docked && !mobileLayout && <div className="v6-edge"
         onPointerEnter={event => { if (event.pointerType !== 'touch' && !event.buttons) openSidebar(); }}
         onPointerLeave={leave} onPointerDown={openSidebar} />}
       {mobileOpen && <button className="research-mobile-backdrop" aria-label={t('Close navigation', 'Tutup navigasi')} onClick={() => setMobileOpen(false)} />}
-      <div ref={navigation} id="research-navigation" className="research-navigation" inert={mobileLayout && !mobileOpen} role={mobileOpen ? 'dialog' : undefined} aria-modal={mobileOpen || undefined} aria-label={t('Research navigation', 'Navigasi riset')}>
+      <div ref={navigation} id="research-navigation" className="research-navigation" inert={mobileLayout && !mobileOpen && !showTourRail} role={mobileOpen ? 'dialog' : undefined} aria-modal={mobileOpen || undefined} aria-label={t('Research navigation', 'Navigasi riset')}>
         <aside className="research-context-sidebar" aria-label={`${label(section)} sidebar`} inert={!sidebarOpen} aria-hidden={!sidebarOpen}>
           {!settingsSidebar && <SidebarHeading project={projectWorkspace} search={searchButton} />}
           <div ref={setSidebarHeaderHost} className="research-sidebar-lab-header" />
@@ -380,7 +390,9 @@ function ResearchApplicationShell({ children }: { children: ReactNode }) {
             {!mobileLayout && <div ref={setWorkspaceResourcesHost} className="research-resources-host" />}
             <AccountMenu session={session!} variant="sidebar" onNavigate={closeMobileNavigation} />
           </footer>}
-          {!mobileLayout && <div role="separator" aria-label={t('Resize sidebar', 'Ubah lebar sidebar')} aria-controls="research-navigation" title={docked ? t('Click to collapse, drag to resize', 'Klik untuk menutup, seret untuk mengubah lebar') : t('Click to keep open, drag to resize', 'Klik agar tetap terbuka, seret untuk mengubah lebar')} aria-orientation="vertical" aria-valuemin={208} aria-valuemax={400} aria-valuenow={width} tabIndex={0} className="research-sidebar-resizer" onKeyDown={event => {
+          {!mobileLayout && <div role="separator" aria-label={t('Resize sidebar', 'Ubah lebar sidebar')} aria-controls="research-navigation" data-hint={t('Drag to resize', 'Seret untuk mengubah lebar')}
+            data-hint-action={docked ? t('Click to collapse', 'Klik untuk menutup') : t('Click to keep open', 'Klik agar tetap terbuka')}
+            aria-keyshortcuts="[" data-hint-side="right" aria-orientation="vertical" aria-valuemin={208} aria-valuemax={400} aria-valuenow={width} tabIndex={0} className="research-sidebar-resizer" onKeyDown={event => {
             const step = event.shiftKey ? 32 : 8;
             if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleSidebar(); if (docked) requestAnimationFrame(() => expandButton()?.focus()); return; }
             const next = ({ ArrowLeft: width - step, ArrowRight: width + step, Home: 208, End: 400 } as Record<string, number>)[event.key];
@@ -414,7 +426,7 @@ function ResearchApplicationShell({ children }: { children: ReactNode }) {
         </aside>
       </div>
       <div ref={content} className="research-app-content" inert={mobileOpen}>{navigationError && <div className="research-navigation-error" role="alert">{navigationError}<button onClick={() => setNavigationError('')} aria-label={t('Dismiss', 'Tutup')}><X size={16} /></button></div>}{children}</div>
-      {(tour || path === '/workspace') && <ResearchTour owner={session!.cloud?.accountId ?? owner} replay={tour} onDismiss={() => setTour(false)} />}
+      {tour.index !== null && <ResearchTour tour={tour} connected={!!session?.cloud?.authenticated} />}
     </div>
   </WorkspaceCloudSyncContext.Provider></ResearchShellContext.Provider>;
 }

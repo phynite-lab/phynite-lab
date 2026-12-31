@@ -1,6 +1,5 @@
 'use client';
 
-import { SidebarExpand } from './ResearchDestinations';
 import { BookOpen, ChevronRight, FlaskConical, Folder, History, MoreHorizontal, Workflow, X } from 'lucide-react';
 import { useId, useRef, type ReactNode } from 'react';
 import { useLocale } from '@/app/locale-provider';
@@ -25,16 +24,15 @@ export function WorkflowTabBar({ active, openTabs, nodes, projectName, color, st
     { id: 'context', label: t('Research context', 'Konteks riset'), Icon: History },
     { id: workflowNotesTab, label: 'Labbook', Icon: BookOpen },
     { id: workflowFilesTab, label: t('Files', 'Berkas'), Icon: Folder },
-    ...(study ? [{ id: workflowStudyTab, label: t('Study', 'Studi'), Icon: FlaskConical }] : []),
+    ...(study ? [{ id: workflowStudyTab, label: t('Studies', 'Studi'), Icon: FlaskConical }] : []),
   ];
   const tabs = openTabs.flatMap(id => nodes.filter(node => node.id === id));
   return <header className="canvas-header">
-    <SidebarExpand />
     <button className="canvas-project" disabled={disabled} title={projectName} onClick={() => onOpen('canvas')}>
       <i style={{ backgroundColor: color }} /><span>{projectName}</span><ChevronRight size={12} />
     </button>
     <nav aria-label={t('Project views', 'Tampilan project')} className="canvas-tabs">
-      {buttons.map(({ id, label, Icon }) => <button type="button" key={id} disabled={disabled}
+      {buttons.map(({ id, label, Icon }) => <button type="button" key={id} data-tour={id} disabled={disabled}
         className="v6-button" aria-pressed={id === 'context' ? context : !context && id === active}
         onClick={() => id === 'context' ? onContext() : onOpen(id)}>
         <Icon size={14} /><span className="canvas-tab-label">{label}</span>

@@ -71,8 +71,11 @@ test('local settings search links directly to external agents and preserves lega
   assert.deepEqual(searchSettingsSections('agents', 'hosted'), []);
 });
 
-test('skill library and scientific tools are separate local destinations', () => {
-  for (const [query, href] of [['custom guide', '/account/skills'], ['skill', '/account/skills'], ['tools', '/workspace?view=modules'], ['modul', '/workspace?view=modules'], ['ovito', '/workspace?view=modules']]) {
+test('settings list Skills and leave Tools in the workspace', () => {
+  for (const term of ['tools', 'modul', 'ovito', 'install quantum espresso']) {
+    assert.deepEqual(searchSettingsSections(term, 'local'), []);
+  }
+  for (const [query, href] of [['custom guide', '/account/skills'], ['skill', '/account/skills']]) {
     assert.deepEqual(searchSettingsSections(query, 'local').map(entry => entry.href), [href]);
     assert.deepEqual(searchSettingsSections(query, 'hosted'), []);
   }
@@ -88,7 +91,7 @@ test('local hardware settings contain no module installers or database credentia
   assert.equal(localSetupDestination('#materials-project'), '/workspace?view=materials&tab=materials-project');
   assert.equal(localSetupDestination('#pseudopotentials'), '/workspace?view=modules&module=qe#pseudopotentials');
   assert.equal(localSetupDestination('#mlip'), '/workspace?view=modules&module=qe#mlip');
-  assert.equal(localSetupDestination('#runtime'), '/workspace?view=modules&tab=runtimes');
+  assert.equal(localSetupDestination('#runtime'), '/workspace?view=modules');
   assert.equal(localSetupDestination('#cloud-compute'), '/workspace?view=compute&source=cloud');
   assert.equal(localSetupDestination('#hpc-clusters'), null);
 });

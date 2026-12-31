@@ -7,7 +7,6 @@ export const settingsSections = [
   { id: 'account', href: '/account/account', group: 'personal', en: 'Account', idn: 'Akun', keywords: 'account cloud login logout identity plan akun cloud masuk keluar identitas paket' },
   { id: 'ai-agents', href: '/account/ai-agents', group: 'connections', en: 'AI agents', idn: 'Agen AI', keywords: 'external codex claude antigravity eksternal' },
   { id: 'skills', href: '/account/skills', group: 'connections', en: 'Skills', idn: 'Skill', keywords: 'agent personal library create write instructions custom guide pribadi buat instruksi panduan' },
-  { id: 'tools', href: '/workspace?view=modules', group: 'connections', en: 'Tools', idn: 'Alat', keywords: 'modules modul solver runtimes install pasang quantum espresso lammps ovito boltztrap2' },
   { id: 'usage', href: '/account/usage', group: 'research', en: 'Usage', idn: 'Pemakaian', keywords: 'hours time runs receipts charge refund history jam waktu kalkulasi biaya riwayat' },
   { id: 'storage', href: '/account/storage', group: 'research', en: 'Storage', idn: 'Penyimpanan', keywords: 'files capacity quota trajectory figures data berkas kapasitas kuota' },
   { id: 'billing', href: '/billing', group: 'account', en: 'Billing', idn: 'Tagihan', keywords: 'quanta balance top up payments plans saldo pembayaran paket' },
@@ -15,7 +14,7 @@ export const settingsSections = [
 ] as const;
 
 export type SettingsSection = typeof settingsSections[number]['id'];
-export type AccountSection = Exclude<SettingsSection, 'billing' | 'tools'>;
+export type AccountSection = Exclude<SettingsSection, 'billing'>;
 export const settingsControls = [
   { section: 'profile', anchor: 'profile-photo', en: 'Profile photo', idn: 'Foto profil', keywords: 'avatar crop zoom rotate gambar foto' },
   { section: 'profile', anchor: 'research-identity', hostedOnly: true, en: 'Research identity', idn: 'Identitas riset', keywords: 'display name institution role area nama institusi bidang peran' },
@@ -30,7 +29,7 @@ export const settingsControls = [
   { section: 'compute', anchor: 'compute-defaults', hostedOnly: true, query: '?workload=md-analysis', en: 'MD analysis resources', idn: 'Resource analisis MD', keywords: 'ovito analysis cpu ram local analisis lokal' },
   { section: 'compute', anchor: 'your-computer', hostedOnly: true, en: 'Worker connection', idn: 'Koneksi worker', keywords: 'computer connect pair install komputer hubungkan pemasangan' },
   { section: 'compute', anchor: 'compute-defaults', localOnly: true, en: 'CPU, RAM & parallel jobs', idn: 'CPU, RAM & job paralel', keywords: 'computer capacity budget cores memory hardware memori inti komputer anggaran' },
-  { section: 'compute', anchor: 'hpc-clusters', en: 'HPC Clusters', idn: 'Kluster HPC', keywords: 'hpc supercomputer slurm pbs cluster remote ssh brin mahameru node queue partition scratch' },
+  { section: 'compute', anchor: 'hpc-clusters', en: 'Remote hosts', idn: 'Host jarak jauh', keywords: 'hpc clusters supercomputer slurm pbs cluster remote ssh brin mahameru node queue partition scratch' },
   { section: 'ai-agents', anchor: 'external-skills', localOnly: true, en: 'External coding agents', idn: 'Agen pemrograman eksternal', keywords: 'ai skills codex antigravity claude code install external pasang' },
   { section: 'account', anchor: 'account-billing', localOnly: true, en: 'Billing', idn: 'Tagihan', keywords: 'payment quanta storage balance saldo pembayaran penyimpanan' },
   { section: 'account', anchor: 'monitoring', localOnly: true, en: 'Live monitoring', idn: 'Pemantauan langsung', keywords: 'projects workspace proyek' },
@@ -65,7 +64,7 @@ const localSections = settingsSections.filter(section => section.id !== 'profile
 
 export function searchSettingsSections(query: string, mode: 'local' | 'hosted' = 'hosted') {
   const terms = query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
-  const sections = mode === 'local' ? localSections : settingsSections.filter(section => !['ai-agents', 'skills', 'tools'].includes(section.id));
+  const sections = mode === 'local' ? localSections : settingsSections.filter(section => !['ai-agents', 'skills'].includes(section.id));
   return sections.filter(section => terms.every(term => `${section.en} ${section.idn} ${section.keywords}`.toLocaleLowerCase().includes(term)));
 }
 
@@ -88,7 +87,7 @@ export function localSetupDestination(hash: string) {
     case '#pseudopotentials':
     case '#mlip': return '/workspace?view=modules&module=qe' + hash;
     case '#runtime':
-    case '#your-computer': return '/workspace?view=modules&tab=runtimes';
+    case '#your-computer': return '/workspace?view=modules';
     case '#cloud-compute': return '/workspace?view=compute&source=cloud';
     default: return null;
   }

@@ -1,5 +1,6 @@
 """Owned local scientific dispatcher; hosted routes and execution live separately."""
 from __future__ import annotations
+from backend.local_worker.scheduler_state import recorded as scheduler_record
 from backend.local_api.domain.scf_telemetry import normalize_scf_convergence
 from backend.local_api.domain.compute_preferences import personal_resources
 from backend.local_api.domain.worker_resources import normalize_compute_phase, normalize_effective_resources
@@ -1184,7 +1185,8 @@ class PhyniteApi:
         if context_match and method == 'GET':
             from backend.local_api.domain.research_ledger import research_context
             project_id = context_match.group(1)
-            return response(200, {'context': research_context(self.services, user_id, project_id)})
+            params = event.get('queryStringParameters') or {}
+            return response(200, {'context': research_context(self.services, user_id, project_id, before=params.get('before'))})
         events_match = PROJECT_RESEARCH_EVENTS_PATH.fullmatch(path)
         if events_match:
             from backend.local_api.domain.research_ledger import append_research_event, list_research_events
@@ -1604,8 +1606,19 @@ class PhyniteApi:
         lease_expires_at = int(time.time()) + 90
         cloud_stop = False
         funding = {}
+        stamp = utc_now()
+        observation = {}
+        if 'schedulerReading' in payload:
+            try:
+                observation['scheduler_status'] = scheduler_record(item, payload['schedulerReading'], stamp)
+            except ValueError:
+                raise ApiError(400, 'Invalid scheduler reading for this job.', 'INVALID_SCHEDULER_READING') from None
         try:
-            updated = self.services.heartbeat_local_calculation(item, worker_id, lease_expires_at, progress, stage, log_tail, utc_now(), **{'scf_convergence': scf_convergence} if scf_convergence else {}, **{'effective_resources': effective_resources} if effective_resources else {}, **{'compute_phase': compute_phase} if compute_phase else {})
+            updated = self.services.heartbeat_local_calculation(
+                item, worker_id, lease_expires_at, progress, stage, log_tail, stamp, **observation,
+                **{'scf_convergence': scf_convergence} if scf_convergence else {},
+                **{'effective_resources': effective_resources} if effective_resources else {},
+                **{'compute_phase': compute_phase} if compute_phase else {})
         except Exception as exc:
             raise ApiError(409, 'The local worker lease is no longer active.', 'WORKER_LEASE_LOST') from exc
         return response(200, {'status': updated.get('status'), 'cancelRequested': cloud_stop or updated.get('status') == 'CANCEL_REQUESTED', 'leaseExpiresAtEpoch': lease_expires_at, **funding})
@@ -2887,6 +2900,11 @@ class PhyniteApi:
             pseudo_error = execution_pseudopotential_error(self.services.data_dir, {'qeInput': qe_input, 'inputFiles': input_files, 'pseudopotentials': pseudopotentials})
             if pseudo_error:
                 raise ApiError(422, pseudo_error, 'PSEUDOPOTENTIALS_REQUIRED')
+            if calculation_type == 'Thermoelectric properties' and affinity is None:
+                from backend.local_api.transport_runtime import preflight
+                issue = preflight(self.services)
+                if issue:
+                    raise ApiError(422, issue, 'TRANSPORT_REQUIRED')
         dependency_ids = payload.get('dependsOnCalculationIds') or []
         if calculation_type == 'Nudged elastic band' and dependency_ids:
             raise ApiError(400, 'NEB uses fixed endpoint snapshots; save completed relaxed structures first.', 'INVALID_NEB_DEPENDENCY')

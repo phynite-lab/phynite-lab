@@ -1809,7 +1809,11 @@ def _run_job(
             "md-simulation": "md_local/runner.py",
         }.get(job_kind, "compute/local_runner.py")
         try:
-            python = scientific_python("dft" if job_kind == "qe" else "md" if job_kind == "md-simulation" else "analysis")
+            component = "dft" if job_kind == "qe" else "md" if job_kind == "md-simulation" else "analysis"
+            if (component == "dft" and (job.get("input") or {}).get("calculationType") == "Thermoelectric properties"
+                    and os.environ.get("PHYNITE_RUNTIME_PYTHON_TRANSPORT") and not os.environ.get("PHYNITE_HPC_SCHEDULER")):
+                component = "transport"
+            python = scientific_python(component)
             if not python:
                 module = {"qe": "qe", "md-simulation": "lammps", "md-analysis": "ovito"}.get(job_kind)
                 setup = "/workspace?view=modules" + (f"&module={module}" if module else "")
@@ -2072,7 +2076,8 @@ def main(argv: list[str] | None = None) -> int:
             profile = fetch_profile_snapshot(client, args.hpc_cluster_id, args.hpc_profile_sha256)
             connection = HpcSshConnection(
                 host=profile["connection"]["host"], username=profile["connection"]["username"], port=int(profile["connection"].get("port", 22)),
-                private_key_path=profile["connection"].get("privateKeyPath") if profile["connection"].get("authKind") == "key" else None,
+                private_key_path=(profile["connection"].get("identityFile") or profile["connection"].get("privateKeyPath")) if profile["connection"].get("authKind") == "key" else None,
+                bastion_identity_file=profile["connection"].get("bastionIdentityFile"),
                 bastion_host=profile["connection"].get("bastionHost"), bastion_port=int(profile["connection"].get("bastionPort", 22)), bastion_user=profile["connection"].get("bastionUser"),
             )
             remote = HpcRemoteWorker(client, worker_id(args.work_dir), args.hpc_cluster_id, args.hpc_profile_sha256,

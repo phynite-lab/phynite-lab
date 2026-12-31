@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { InstallationRing } from './InstallationRing';
 import { useLocale } from '@/app/locale-provider';
 import { localRequest } from '@/lib/local-api';
 import { browserEnvironment, startBrowserPoll } from '@/lib/browser-poll';
@@ -41,11 +42,12 @@ export function MlipSetup({ disabled = false }: { disabled?: boolean }) {
   }
   return <div className="compute-pseudopotentials">
     <p>{t('MACE-MP-0b3 medium estimates energies and forces on CPU with float64 precision. It cannot predict band gaps or replace DFT validation.', 'MACE-MP-0b3 medium memperkirakan energi dan gaya pada CPU dengan presisi float64. Model ini tidak memprediksi band gap atau menggantikan validasi DFT.')}</p>
-    <p>{t('Separate setup requires the DFT Python runtime and at least 4 GiB free. Phynite Lab keeps the packages, model checksum and license, and checks forces, periodicity, relaxation and cancellation before activation.', 'Pemasangan terpisah memerlukan runtime Python DFT dan ruang kosong minimal 4 GiB. Phynite Lab menyimpan paket, checksum model, dan lisensi serta menguji gaya, periodisitas, relaksasi, dan pembatalan sebelum aktivasi.')}</p>
+    <p>{t('MACE requires Quantum ESPRESSO from Tools and at least 4 GiB free. Phynite Lab keeps the packages, model checksum and license, and checks forces, periodicity, relaxation and cancellation before activation.', 'MACE memerlukan Quantum ESPRESSO dari Alat dan ruang kosong minimal 4 GiB. Phynite Lab menyimpan paket, checksum model, dan lisensi serta menguji gaya, periodisitas, relaksasi, dan pembatalan sebelum aktivasi.')}</p>
     {loadError ? <p role="alert">{loadError}</p> : <p role="status">{state?.ready ? t('Qualified on this computer', 'Terkualifikasi di komputer ini')
       : installing ? t('Installing and qualifying…', 'Memasang dan menguji…')
       : state ? state.reason || t('MACE has not been qualified on this computer.', 'MACE belum diuji di komputer ini.')
       : t('Reading setup status…', 'Membaca status setup…')}</p>}
+    {installing && <InstallationRing />}
     {state && !state.ready && !installing && <>
       <p>{(state.freeBytes / 1024 ** 3).toLocaleString(intlLocale, { maximumFractionDigits: 1 })} GiB {t('free', 'tersedia')}{!state.supportedPlatform && ' — ' + t('Platform lock unavailable', 'Lock platform belum tersedia')}</p>
       {eligible && <>

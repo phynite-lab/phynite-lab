@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import re
 import threading
+from concurrent.futures import CancelledError
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from backend.local_worker.install_pseudopotentials import ARCHIVES, LICENSE_SHA256, digest, install_library, library_status, metadata
 
@@ -15,7 +16,7 @@ SSSP_SETUP = 'Tools → Quantum ESPRESSO → DFT pseudopotentials (/workspace?vi
 class PseudopotentialManager:
     def __init__(self, data_dir: Path):
         self.root = Path(data_dir) / 'pseudopotentials'
-        self._mutex = threading.Lock()
+        self.installation_lock = threading.Lock()
         self._progress: dict[str, Any] = {'state': 'idle', 'library': None, 'downloadedBytes': 0}
         self._cache: dict[str, tuple[list, dict]] = {}
 
@@ -48,20 +49,43 @@ class PseudopotentialManager:
     def begin(self, library: str) -> bool:
         if library not in ARCHIVES:
             raise ValueError('Choose the precision or efficiency SSSP PBE library')
-        if not self._mutex.acquire(blocking=False):
+        if not self.installation_lock.acquire(blocking=False):
             return False
-        self._progress = {'state': 'downloading', 'library': library, 'downloadedBytes': 0, 'totalBytes': ARCHIVES[library][1]}
+        self._progress = {'state': 'checking', 'library': library, 'downloadedBytes': 0}
         def install():
             try:
-                install_library(self.root, library, progress=lambda update: self._set_progress(library, update))
-                self._set_progress(library, {'state': 'complete', 'downloadedBytes': ARCHIVES[library][1]})
-            except Exception as exc:
-                self._set_progress(library, {'state': 'failed', 'error': str(exc)[:1500]})
+                self.install_reserved(library)
+            except Exception:
+                pass  # The failure is retained in status for the next read.
             finally:
-                self._cache.clear()
-                self._mutex.release()
-        threading.Thread(target=install, daemon=True).start()
+                self.installation_lock.release()
+        try:
+            threading.Thread(target=install, daemon=True).start()
+        except Exception:
+            self.installation_lock.release()
+            raise
         return True
+
+    def install_reserved(self, library: str, progress: Callable[[dict], None] | None = None) -> None:
+        """The caller holds the desktop installation lock across all requested downloads."""
+        self._progress = {'state': 'checking', 'library': library, 'downloadedBytes': 0}
+
+        def report(update):
+            self._set_progress(library, update)
+            if progress:
+                progress(update)
+
+        try:
+            install_library(self.root, library, progress=report)
+            if not self.status()['libraries'][library]['installed']:
+                raise RuntimeError(f'SSSP PBE {library.title()} did not pass verification.')
+            self._set_progress(library, {'state': 'complete'})
+        except CancelledError:
+            self._set_progress(library, {'state': 'cancelled'})
+            raise
+        except Exception as exc:
+            self._set_progress(library, {'state': 'failed', 'error': str(exc)[:1500]})
+            raise
 
     def _set_progress(self, library: str, update: dict) -> None:
         self._progress = {**self._progress, **update, 'library': library}
@@ -116,5 +140,5 @@ def execution_pseudopotential_error(data_dir: Path, execution: dict) -> str | No
         if not ready or path.parent.is_symlink() or path.is_symlink() or not path.is_file():
             return f'Install the selected SSSP PBE {family.title()} pseudopotentials in {SSSP_SETUP}, or upload the exact UPF files. The selected physical model is unchanged.'
         if digest(path) != record['md5']:
-            return f'The selected SSSP PBE {family.title()} pseudopotential for {label} failed checksum verification. Reinstall this library in {SSSP_SETUP}.'
+            return f'The selected SSSP PBE {family.title()} pseudopotential for {label} failed checksum verification. Retry installation in {SSSP_SETUP}.'
     return None

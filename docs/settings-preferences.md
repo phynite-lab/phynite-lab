@@ -103,9 +103,8 @@ profile for QE, save it and choose **Test Probe**. Check the connection, schedul
 a submission. See [HPC clusters](hpc-clusters.md) for prerequisites and recovery.
 
 For solver downloads, open **Tools → Browse** in the workspace.
-**Settings → Tools** opens the same catalog.
-Open **Quantum ESPRESSO** for DFT or **LAMMPS** for the shared LAMMPS and
-OVITO runtime. Check platform and readiness in **Tools → Runtimes**.
+Choose **Install** for Quantum ESPRESSO, LAMMPS or OVITO.
+The tool shows progress and readiness for this computer.
 Downloads use pinned manifests and checksums with staging before activation.
 An interrupted or invalid update must preserve a working runtime. Potential
 libraries retain their own licenses and input requirements.
@@ -201,10 +200,13 @@ To share run metadata, open **Account → Live monitoring**, select projects
 and a destination, then review and confirm. After signing out, review the
 selection again to resume reporting. Cloud compute is unavailable in Research.
 
-The legacy **Share new prompts** setting lets you review previous project
-chat permissions. Clear it and confirm the updated selection to remove
-shared prompts when Research acknowledges the update. External CLI prompts
-are never collected by Phynite Lab.
+**Share new prompts** enables recording for the projects you review.
+After confirmation, expand **Connect a prompt source** and copy the project ID.
+Give one trusted external agent a [prompt grant](local-evidence.md#record-new-prompts)
+and connect its submission hook or MCP tool. Signing in and installing a guide
+alone do not record anything. Members can read new submissions in the project's
+Sessions view. Disable sharing and confirm to clear shared prompts when Research
+acknowledges the update. Previously read messages cannot be recalled.
 
 In profiles that support Cloud Sync, enable it per project after reviewing the
 upload scope and size. **Compute → Phynite Cloud** in the workspace requires
@@ -248,7 +250,7 @@ work after `/local` or `/account/compute`.
 
 | Setup hash | Destination |
 | --- | --- |
-| `#runtime`, `#your-computer` | Tools → Runtimes |
+| `#runtime`, `#your-computer` | Tools |
 | `#pseudopotentials`, `#mlip` | Tools → Quantum ESPRESSO |
 | `#materials-project` | Materials → Materials Project |
 | `#cloud-compute` | Compute → Phynite Cloud |

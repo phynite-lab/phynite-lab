@@ -1,3 +1,4 @@
+import { arxivPattern, citationIdentity, doiPattern } from './literature-citation.ts';
 import { AiError } from './ai-provider.ts';
 
 export type AiPaper = { title: string; authors: string[]; year: number | null; url: string; doi?: string; abstract?: string; citationCount?: number; evidence: 'metadata' | 'abstract'; source: 'Crossref' | 'arXiv' | 'OpenAlex'; retrievedAt: string };
@@ -36,18 +37,20 @@ export function parseArxiv(text: string, retrievedAt: string, limit = 5): AiPape
   const field = (entry: string, name: string) => plain(entry.match(new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${name}>`))?.[1] ?? '');
   return [...text.matchAll(/<entry(?:\s[^>]*)?>([\s\S]*?)<\/entry>/g)].slice(0, limit).flatMap(([, entry]) => {
     const id = field(entry, 'id').replace(/^http:/, 'https:');
-    if (!/^https:\/\/arxiv\.org\/abs\/[\w./-]+$/.test(id)) return [];
-    const title = field(entry, 'title'), abstract = field(entry, 'summary').slice(0, 12000);
+    if (!id.startsWith('https://arxiv.org/abs/') || !arxivPattern.test(id.slice('https://arxiv.org/abs/'.length))) return [];
+    const title = field(entry, 'title').slice(0, 2000), abstract = field(entry, 'summary').slice(0, 12000);
     const year = Number(field(entry, 'published').slice(0, 4)) || null;
+    if (!title) return [];
     const doi = field(entry, 'arxiv:doi');
-    return [{ title, ...(doi && /^10\.\d{4,9}\/[^\s<>]+$/.test(doi) ? { doi } : {}), authors: [...entry.matchAll(/<author>([\s\S]*?)<\/author>/g)].map(([, value]) => field(value, 'name')), year, url: id, abstract, evidence: abstract ? 'abstract' as const : 'metadata' as const, source: 'arXiv' as const, retrievedAt }];
+    return [{ title, ...(doi && doiPattern.test(doi) ? { doi } : {}), authors: [...entry.matchAll(/<author>([\s\S]*?)<\/author>/g)].map(([, value]) => field(value, 'name')), year, url: id, abstract, evidence: abstract ? 'abstract' as const : 'metadata' as const, source: 'arXiv' as const, retrievedAt }];
   });
 }
 export async function searchAiPapers(query: string, signal: AbortSignal, fetcher: typeof fetch = fetch, selection: AiPaperSearchOptions = {}): Promise<{ papers: AiPaper[]; warnings: string[] }> {
   if (!publicQuery(query)) throw new AiError(400, 'AI_SEARCH_INVALID', 'Use research keywords, without credentials or private links.');
   const limit = selection.limit ?? 10, yearFrom = selection.yearFrom ?? 1800, yearTo = selection.yearTo ?? new Date().getUTCFullYear() + 1, sort = selection.sort ?? 'relevance';
   if (!Number.isInteger(limit) || limit < 1 || limit > 15 || !Number.isInteger(yearFrom) || !Number.isInteger(yearTo) || yearFrom < 1800 || yearTo > 2100 || yearFrom > yearTo || !['relevance', 'recent', 'citations'].includes(sort)) throw new AiError(400, 'AI_SEARCH_INVALID', 'Choose 1–15 papers, an ordered year range and a supported sort.');
-  const key = query.trim().toLowerCase() + JSON.stringify({ limit, yearFrom, yearTo, sort }), cached = cache.get(key);
+  // Chemical formulas and symbols can be case sensitive (Co versus CO).
+  const key = JSON.stringify([query.trim(), limit, yearFrom, yearTo, sort]), cached = cache.get(key);
   if (cached && Date.now() - cached.at < 300000) return cached.result;
   const retrievedAt = new Date().toISOString();
   const headers = { Accept: 'application/json, application/atom+xml', 'User-Agent': 'PhyniteLab/1.0 (research literature lookup)' };
@@ -58,51 +61,53 @@ export async function searchAiPapers(query: string, signal: AbortSignal, fetcher
     (async () => {
       const url = new URL('https://api.crossref.org/works'); url.search = new URLSearchParams({ 'query.bibliographic': query.trim(), rows: String(limit), ...(selection.yearFrom || selection.yearTo ? { filter: `from-pub-date:${yearFrom}-01-01,until-pub-date:${yearTo}-12-31` } : {}), ...(sort !== 'relevance' ? { sort: sort === 'recent' ? 'published' : 'is-referenced-by-count', order: 'desc' } : {}) }).toString();
       const data = JSON.parse(await boundedText(await retrieve(url, options, fetcher))) as { message?: { items?: Array<Record<string, unknown>> } };
-      return (data.message?.items ?? []).slice(0, limit).flatMap(item => {
-        const doi = String(item.DOI ?? '');
-        if (!/^10\.\d{4,9}\/[^\s]+$/.test(doi)) return [];
-        const title = Array.isArray(item.title) ? plain(String(item.title[0])) : '';
-        if (!title) return [];
-        const abstract = typeof item.abstract === 'string' ? plain(item.abstract).slice(0, 12000) : undefined;
-        const published = item.published as { 'date-parts'?: number[][] } | undefined;
-        const authors = Array.isArray(item.author) ? item.author.slice(0, 30).map(person => { const p = person as { given?: string; family?: string }; return [p.given, p.family].filter(Boolean).join(' '); }) : [];
-        return [{ title, authors, year: published?.['date-parts']?.[0]?.[0] ?? null, doi, citationCount: typeof item['is-referenced-by-count'] === 'number' ? item['is-referenced-by-count'] : undefined, url: `https://doi.org/${encodeURIComponent(doi)}`, abstract, evidence: abstract ? 'abstract' as const : 'metadata' as const, source: 'Crossref' as const, retrievedAt }];
-      });
+      return (data.message?.items ?? []).slice(0, limit).flatMap(item => crossrefPaper(item, retrievedAt) ?? []);
     })(),
     (async () => { const url = new URL('https://export.arxiv.org/api/query'); url.search = new URLSearchParams({ search_query: `all:"${query.replace(/["\\]/g, ' ')}"`, max_results: String(limit), sortBy: sort === 'recent' ? 'submittedDate' : 'relevance', sortOrder: 'descending' }).toString(); return parseArxiv(await boundedText(await retrieve(url, options, fetcher)), retrievedAt, limit); })(),
   ]);
   signal.throwIfAborted();
-  const papers = results.flatMap(result => result.status === 'fulfilled' ? result.value : []);
+  // Each provider has its own relevance rank. Interleave equal positions so
+  // the first provider cannot occupy every place before truncation.
+  const papers: AiPaper[] = [];
+  for (let rank = 0; rank < limit; rank++) for (const result of results) {
+    if (result.status === 'fulfilled' && result.value[rank]) papers.push(result.value[rank]);
+  }
   const warnings = results.flatMap((result, i) => result.status === 'rejected' ? [`${i === 0 ? 'Crossref' : 'arXiv'} is temporarily unavailable; those results were not verified.`] : []);
   if (!papers.length && warnings.length === 2) throw new AiError(503, 'AI_LITERATURE_UNAVAILABLE', 'Literature search is temporarily unavailable. No references were verified.');
-  const unique = papers.filter((paper, i) => papers.findIndex(p => p.doi && p.doi === paper.doi || p.title.toLowerCase() === paper.title.toLowerCase()) === i);
-  const filtered = unique.filter(paper => paper.year === null ? !selection.yearFrom && !selection.yearTo : paper.year >= yearFrom && paper.year <= yearTo);
+  // Titles need not be unique. Collapse identifiers only, retaining distinct
+  // preprint revisions and preferring an abstract over a metadata-only match.
+  const unique = new Map<string,AiPaper>();
+  for (const paper of papers) {
+    const id = citationIdentity(paper);
+    if (!unique.has(id) || (!unique.get(id)?.abstract && paper.abstract)) unique.set(id, paper);
+  }
+  const filtered = [...unique.values()].filter(paper => paper.year === null ? !selection.yearFrom && !selection.yearTo : paper.year >= yearFrom && paper.year <= yearTo);
   if (sort === 'recent') filtered.sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
   if (sort === 'citations') { filtered.sort((a, b) => (b.citationCount ?? -1) - (a.citationCount ?? -1)); warnings.push('Citation sorting uses returned citation counts; missing counts are unknown and arXiv supplies none.'); }
   const result = { papers: filtered.slice(0, limit), warnings };
   if (cache.size >= 64) cache.delete(cache.keys().next().value!);
-  cache.set(key, { at: Date.now(), result });
+  if (results.every(row => row.status === 'fulfilled')) cache.set(key, { at: Date.now(), result });
   return result;
 }
 
 
 export type AiPaperSearchOptions = { limit?: number; yearFrom?: number; yearTo?: number; sort?: 'relevance' | 'citations' | 'recent' };
 const publicQuery = (query: unknown): query is string => typeof query === 'string' && Boolean(query.trim()) && query.length <= 300 && !/https?:|sk-[\w-]{12,}|bearer\s|password|api[_-]?key|(?:aic|air|aia|aif|usr)_[a-z0-9]+|(?:project|dft|md):|[a-f0-9]{8}-[a-f0-9-]{27,}|\b(?:token|secret|credential)\s*[:=]/i.test(query);
-const doiPattern = /^10\.\d{4,9}\/[^\s<>?#]{1,240}$/;
-const arxivPattern = /^(?:\d{4}\.\d{4,5}|[a-z-]+(?:\.[A-Z]{2})?\/\d{7})(?:v\d{1,3})?$/;
-const baseArxiv = (id: string) => id.replace(/v\d+$/, '');
+export { arxivPattern, doiPattern };
+const sameArxiv = (actual:string, requested:string) =>
+  actual === requested || actual.replace(/v\d+$/, '') === requested;
 function crossrefPaper(item: Record<string, unknown>, retrievedAt: string): AiPaper | null {
-  const doi = String(item.DOI ?? '');
-  if (!doiPattern.test(doi) || !Array.isArray(item.title) || !item.title[0]) return null;
+  const doi = typeof item.DOI === 'string' ? item.DOI.trim() : '';
+  if (!doiPattern.test(doi) || !Array.isArray(item.title) || typeof item.title[0] !== 'string' || !plain(item.title[0])) return null;
   const published = item.published as { 'date-parts'?: number[][] } | undefined;
   const abstract = typeof item.abstract === 'string' ? plain(item.abstract).slice(0, 12000) : undefined;
-  return { doi, title: plain(String(item.title[0])), authors: Array.isArray(item.author) ? item.author.slice(0, 30).map(person => { const p = person as { given?: string; family?: string }; return [p.given, p.family].filter(Boolean).join(' '); }) : [], year: published?.['date-parts']?.[0]?.[0] ?? null, abstract, evidence: abstract ? 'abstract' : 'metadata', source: 'Crossref', url: `https://doi.org/${encodeURIComponent(doi)}`, retrievedAt };
+  return { doi, title: plain(String(item.title[0])), authors: Array.isArray(item.author) ? item.author.slice(0, 30).map(person => { const p = person as { given?: string; family?: string }; return [p.given, p.family].filter(Boolean).join(' '); }) : [], year: Number.isInteger(published?.['date-parts']?.[0]?.[0]) ? published!['date-parts']![0][0] : null, citationCount: typeof item['is-referenced-by-count'] === 'number' ? item['is-referenced-by-count'] : undefined, abstract, evidence: abstract ? 'abstract' : 'metadata', source: 'Crossref', url: `https://doi.org/${encodeURIComponent(doi)}`, retrievedAt };
 }
 function openalexPaper(item: Record<string, unknown>, retrievedAt: string): AiPaper | null {
   if (typeof item.title !== 'string' || !item.title.trim()) return null;
   const doi = typeof item.doi === 'string' ? item.doi.replace(/^https:\/\/doi\.org\//, '') : undefined;
   const id = String(item.id ?? '');
-  if (!(doi && doiPattern.test(doi)) && !/^https:\/\/openalex\.org\/W\d+$/.test(id)) return null;
+  if (!(doi && doiPattern.test(doi)) && !/^https:\/\/openalex\.org\/W\d{1,24}$/.test(id)) return null;
   return { title: plain(item.title), doi: doi && doiPattern.test(doi) ? doi : undefined, authors: Array.isArray(item.authorships) ? item.authorships.slice(0, 30).map(row => String((row as { author?: { display_name?: string } }).author?.display_name ?? '')).filter(Boolean) : [], year: typeof item.publication_year === 'number' ? item.publication_year : null, citationCount: typeof item.cited_by_count === 'number' ? item.cited_by_count : undefined, url: doi && doiPattern.test(doi) ? `https://doi.org/${encodeURIComponent(doi)}` : id, source: 'OpenAlex', evidence: 'metadata', retrievedAt };
 }
 /** Text parsing only: no DOM, script execution, resource loads or arbitrary OA destinations. */
@@ -129,7 +134,7 @@ export async function lookupAiPaper(input: { doi?: string; arxivId?: string; inc
     (async () => {
       if (doi) { const data = JSON.parse(await get(`https://api.crossref.org/works/${encodeURIComponent(doi)}`)); const row = crossrefPaper(data.message ?? {}, retrievedAt); return row?.doi?.toLowerCase() === doi.toLowerCase() ? row : null; }
       const rows = parseArxiv(await get(`https://export.arxiv.org/api/query?${new URLSearchParams({ id_list: arxivId! })}`), retrievedAt);
-      return rows.find(row => baseArxiv(row.url.replace('https://arxiv.org/abs/', '')) === baseArxiv(arxivId!)) ?? null;
+      return rows.find(row => sameArxiv(row.url.replace('https://arxiv.org/abs/', ''), arxivId!)) ?? null;
     })(),
     (async () => doi && (input.includeCitations || input.includeReferences || input.includeOaSections) ? JSON.parse(await get(`https://api.openalex.org/works/https://doi.org/${encodeURIComponent(doi)}`)) as Record<string, unknown> : null)(),
   ]);
@@ -143,31 +148,53 @@ export async function lookupAiPaper(input: { doi?: string; arxivId?: string; inc
     try { const row = JSON.parse(await get(`https://api.openalex.org/works/https://doi.org/${encodeURIComponent(paper.doi)}`)); if (String(row.doi).toLowerCase() === `https://doi.org/${paper.doi}`.toLowerCase()) graph = row; } catch { warnings.push('The arXiv paper’s verified DOI graph is unavailable.'); }
   }
   const references: AiPaper[] = [], citations: AiPaper[] = [];
-  const graphId = /^https:\/\/openalex\.org\/(W\d+)$/.exec(String(graph?.id ?? ''))?.[1];
+  const graphId = /^https:\/\/openalex\.org\/(W\d{1,24})$/.exec(String(graph?.id ?? ''))?.[1];
   if (input.includeReferences || input.includeCitations) {
     if (!graphId) warnings.push('No verified OpenAlex identity is available for the requested graph.');
     else {
       const jobs: Array<Promise<void>> = [];
-      const loadGraph = async (filter: string, target: AiPaper[]) => { const data = JSON.parse(await get(`https://api.openalex.org/works?${new URLSearchParams({ filter, per_page: '15', sort: 'cited_by_count:desc' })}`)); for (const item of (Array.isArray(data.results) ? data.results : []).slice(0, 15)) { const row = openalexPaper(item, retrievedAt); if (row) target.push(row); } };
-      if (input.includeCitations) jobs.push(loadGraph(`cites:${graphId}`, citations));
-      const ids = (Array.isArray(graph?.referenced_works) ? graph.referenced_works : []).map(id => /^https:\/\/openalex\.org\/(W\d+)$/.exec(String(id))?.[1]).filter(Boolean).slice(0, 15);
-      if (input.includeReferences && ids.length) jobs.push(loadGraph(`openalex_id:${ids.join('|')}`, references));
+      const ids = (Array.isArray(graph?.referenced_works) ? graph.referenced_works : [])
+        .flatMap(id => /^https:\/\/openalex\.org\/(W\d{1,24})$/.exec(String(id))?.[1] ?? []).slice(0, 15);
+      const loadGraph = async (filter: string, target: AiPaper[]) => {
+        const params = new URLSearchParams({ filter, per_page: '15', sort: 'cited_by_count:desc' });
+        const data = JSON.parse(await get('https://api.openalex.org/works?' + params));
+        const seen = new Set<string>();
+        for (const item of (Array.isArray(data.results) ? data.results : []).slice(0, 15)) {
+          const key = /^https:\/\/openalex\.org\/(W\d{1,24})$/.exec(String(item?.id))?.[1];
+          if (!key || key === graphId || (target === references && !ids.includes(key))) continue;
+          if (target === citations && Array.isArray(item.referenced_works) && !item.referenced_works.includes(graph?.id)) continue;
+          const row = openalexPaper(item, retrievedAt);
+          if (!row || (row.doi && row.doi.toLowerCase() === paper?.doi?.toLowerCase()) || seen.has(citationIdentity(row))) continue;
+          seen.add(citationIdentity(row));
+          target.push(row);
+        }
+      };
+      if (input.includeCitations) jobs.push(loadGraph('cites:' + graphId, citations));
+      if (input.includeReferences && ids.length) jobs.push(loadGraph('openalex_id:' + ids.join('|'), references));
       for (const result of await Promise.allSettled(jobs)) if (result.status === 'rejected') warnings.push('Part of the requested citation/reference graph is unavailable.');
     }
   }
   let oaSections: ReturnType<typeof parseOaSections> = [];
+  let excerptUrl: string | undefined;
   if (input.includeOaSections) {
     let verifiedArxiv = paper.source === 'arXiv' ? paper.url.replace('https://arxiv.org/abs/', '') : undefined;
     if (!verifiedArxiv && paper.doi && graph) {
       const locations = [graph.primary_location, ...(Array.isArray(graph.locations) ? graph.locations.slice(0, 30) : [])];
       const candidate = locations.flatMap(location => { const url = String((location as { landing_page_url?: string } | null)?.landing_page_url ?? ''); const id = /^https:\/\/arxiv\.org\/abs\/([\w./-]+)$/.exec(url)?.[1]; return id && arxivPattern.test(id) ? [id] : []; })[0];
       if (candidate) {
-        try { const rows = parseArxiv(await get(`https://export.arxiv.org/api/query?${new URLSearchParams({ id_list: candidate })}`), retrievedAt); const associated = rows.find(row => row.doi?.toLowerCase() === paper!.doi!.toLowerCase() && baseArxiv(row.url.replace('https://arxiv.org/abs/', '')) === baseArxiv(candidate)); if (associated) verifiedArxiv = associated.url.replace('https://arxiv.org/abs/', ''); } catch { warnings.push('The DOI/arXiv association could not be verified; full text was not read.'); }
+        try { const rows = parseArxiv(await get(`https://export.arxiv.org/api/query?${new URLSearchParams({ id_list: candidate })}`), retrievedAt); const associated = rows.find(row => row.doi?.toLowerCase() === paper!.doi!.toLowerCase() && sameArxiv(row.url.replace('https://arxiv.org/abs/', ''), candidate)); if (associated) verifiedArxiv = associated.url.replace('https://arxiv.org/abs/', ''); } catch { warnings.push('The DOI/arXiv association could not be verified; full text was not read.'); }
       }
     }
-    if (verifiedArxiv && arxivPattern.test(verifiedArxiv)) { try { oaSections = parseOaSections(await get(`https://arxiv.org/html/${verifiedArxiv}`)); } catch { warnings.push('arXiv HTML is unavailable; no full text was read.'); } }
+    if (verifiedArxiv && arxivPattern.test(verifiedArxiv)) {
+      const url = 'https://arxiv.org/html/' + verifiedArxiv;
+      try {
+        oaSections = parseOaSections(await get(url));
+        if (oaSections.length) excerptUrl = url;
+        else warnings.push('No readable sections were found in the arXiv HTML.');
+      } catch { warnings.push('arXiv HTML is unavailable. No excerpts were retrieved.'); }
+    }
     else warnings.push('Full text is restricted to verified arXiv HTML; no arbitrary OA host was fetched.');
   }
   signal.throwIfAborted();
-  return { paper, references, citations, oaSections, evidence: oaSections.length ? 'oa_full_text' : paper.evidence, retrievedAt, warnings, readingLimit: 'Graphs contain at most 15 records per direction. OA sections are bounded text excerpts, not figures, embedded mathematics, page layout or a claim of complete coverage.' };
+  return { paper, references, citations, oaSections, evidence: oaSections.length ? 'oa_full_text' : paper.evidence, retrievedAt, warnings, ...(excerptUrl ? { excerptUrl } : {}), readingLimit: 'Graphs contain at most 15 records per direction. OA sections are bounded text excerpts, not figures, embedded mathematics, page layout or a claim of complete coverage.' };
 }

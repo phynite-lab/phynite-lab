@@ -124,6 +124,9 @@ test('two canvas streams exchange only layout, moves and cursors and close on lo
   const guest = await join(false);
   assert.equal((await call('POST', { ...room, stream: host.stream })).status, 409);
   assert.equal(await guest.put(publish), 400);
+  assert.equal(await guest.put({ type: 'memory' }), 400);
+  peers[1].send(JSON.stringify({ type: 'memory' }));
+  assert.deepEqual(await guest.read(), { type: 'memory' });
   for (const invalid of [
     layout, { ...publish, revision: 'xyz' }, { ...publish, revision: 'F'.repeat(32) },
     { ...publish, name: '   ' }, { ...publish, name: 'a\nb' }, { ...publish, name: 'a'.repeat(121) },

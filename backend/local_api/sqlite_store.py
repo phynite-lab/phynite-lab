@@ -331,13 +331,49 @@ class SQLiteTable:
             returns = request.get("ReturnValues", "NONE")
             return {"Attributes": item if returns in {"ALL_NEW", "UPDATED_NEW"} else previous} if returns != "NONE" else {}
 
+    @staticmethod
+    def _query_candidates(connection: sqlite3.Connection, pk: str, sk: str, request: dict) -> Iterator[dict]:
+        """Narrow the hot reads. The normal expression evaluator still checks every candidate."""
+        expression = request.get("KeyConditionExpression")
+        values = request.get("ExpressionAttributeValues") or {}
+        if isinstance(expression, str) and not request.get("ExpressionAttributeNames"):
+            if (pk == "PK" and expression == "PK = :pk AND SK BETWEEN :lo AND :hi"
+                    and all(isinstance(values.get(k), str) for k in (":pk", ":lo", ":hi"))):
+                rows = connection.execute("SELECT value FROM records WHERE pk=? AND sk BETWEEN ? AND ?",
+                                          (values[":pk"], values[":lo"], values[":hi"]))
+                yield from (unpack(row[0]) for row in rows)
+                return
+            match = re.fullmatch(rf"{pk} = (:\w+)(?: AND begins_with\({sk}, (:\w+)\))?", expression)
+            if match and isinstance(partition := values.get(match[1]), str):
+                prefix = values.get(match[2]) if match[2] else ""
+                if pk == "PK" and isinstance(prefix, str):
+                    # Seek with the existing binary index. Stop at the first
+                    # different prefix, including for literal % and _ in filenames.
+                    rows = connection.execute("SELECT sk,value FROM records WHERE pk=? AND sk>=? ORDER BY sk",
+                                              (partition, prefix))
+                    for key, value in rows:
+                        if not key.startswith(prefix):
+                            break
+                        yield unpack(value)
+                    return
+                if pk != "PK" and re.fullmatch(r"[A-Za-z0-9_:#.-]+", partition):
+                    # Secondary keys live inside the JSON payload. A matching
+                    # ASCII id must occur literally or use a Unicode escape.
+                    # Include escaped legacy rows to avoid false negatives.
+                    rows = connection.execute("SELECT value FROM records WHERE instr(value, ?) OR value GLOB ?",
+                                              (json.dumps(partition), r"*\u00[2-7]*"))
+                    yield from (unpack(row[0]) for row in rows)
+                    return
+        for row in connection.execute("SELECT value FROM records ORDER BY pk,sk"):
+            yield unpack(row[0])
+
     def query(self, **request: Any) -> dict:
         index = request.get("IndexName")
         pk, sk = {None: ("PK", "SK"), "ProjectIndex": ("GSI1PK", "GSI1SK"), "BatchIndex": ("GSI2PK", "GSI2SK")}.get(index, (None, None))
         if pk is None:
             raise ValueError("Unknown local record index")
         with self.atomic() as connection:
-            items = [unpack(row[0]) for row in connection.execute("SELECT value FROM records ORDER BY pk,sk")]
+            items = list(self._query_candidates(connection, pk, sk, request))
         items = [item for item in items if pk in item and sk in item and matches(request.get("KeyConditionExpression"), item, request)]
         items.sort(key=lambda item: (item[pk], item[sk], item["PK"], item["SK"]), reverse=not request.get("ScanIndexForward", True))
         start = request.get("ExclusiveStartKey")

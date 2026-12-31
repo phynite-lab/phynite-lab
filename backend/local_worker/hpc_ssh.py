@@ -11,6 +11,7 @@ import os
 import re
 import shlex
 import subprocess
+import tempfile
 import threading
 import time
 import uuid
@@ -176,6 +177,7 @@ class HpcSshConnection:
         bastion_port: int = 22,
         bastion_user: str | None = None,
         control_dir: Path | None = None,
+        bastion_identity_file: str | None = None,
     ) -> None:
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,253}", host):
             raise HpcSshError(f"Invalid host: {host}")
@@ -202,20 +204,24 @@ class HpcSshConnection:
             raise HpcSshError(f"Invalid bastion port: {bastion_port}")
         if bastion_user is not None and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.@-]{0,63}", bastion_user):
             raise HpcSshError(f"Invalid bastion username: {bastion_user}")
+        if bastion_identity_file and not re.fullmatch(r"~/\.ssh/(?:[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}/){0,6}[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}", bastion_identity_file):
+            raise HpcSshError("Invalid jump host identity reference")
         self.bastion_host = bastion_host
         self.bastion_port = bastion_port
         self.bastion_user = bastion_user
 
-        if self.private_key_path:
-            if not self.private_key_path.is_file():
-                raise HpcSshError(f"Private key not found: {self.private_key_path}")
-            if self.private_key_path.stat().st_mode & 0o077:
+        for path in (self.private_key_path, Path(bastion_identity_file).expanduser() if bastion_identity_file else None):
+            if not path:
+                continue
+            if path.is_symlink() or not path.is_file() or any(parent.is_symlink() for parent in path.parents):
+                raise HpcSshError("Private key missing or reached through a symlink")
+            if path.stat().st_mode & 0o077 or path.stat().st_uid != os.getuid():
                 raise HpcSshError("Private key permissions must be owner-only")
 
         # Deterministic control socket path based on connection signature
-        signature = f"{username}@{host}:{port}"
+        signature = f"isolated:{username}@{host}:{port}|identity:{self.private_key_path}"
         if bastion_host:
-            signature += f"|jump:{bastion_user or username}@{bastion_host}:{bastion_port}"
+            signature += f"|jump:{bastion_user or username}@{bastion_host}:{bastion_port}|identity:{bastion_identity_file}"
         socket_hash = hashlib.sha256(signature.encode()).hexdigest()[:16]
 
         self.control_dir = _prepare_control_dir(control_dir or _default_control_root())
@@ -229,6 +235,23 @@ class HpcSshConnection:
                 socket_path = self.control_dir / f"s-{socket_hash[:12]}.sock"
         if len(str(socket_path).encode("utf-8")) > _MAX_CONTROL_SOCKET_BYTES:
             raise HpcSshError(f"SSH control socket path exceeds Unix socket length limit: {socket_path}")
+        self.config_path = os.devnull
+        if self.bastion_host:
+            # OpenSSH forwards -F to ProxyJump, but not the destination's -o
+            # arguments. Use a private, generated config for both invocations.
+            # The path becomes part of OpenSSH's implicit jump shell command.
+            if not re.fullmatch(r"[A-Za-z0-9_./-]+", str(self.control_dir)):
+                raise HpcSshError("Unsafe SSH jump control directory")
+            self.config_path = str(socket_path.with_suffix(".conf"))
+            with tempfile.NamedTemporaryFile(mode="w", dir=self.control_dir, delete=False) as config:
+                config.write("Host *\n  BatchMode yes\n  StrictHostKeyChecking yes\n  ConnectTimeout 15\n"
+                             "  ForwardAgent no\n  UpdateHostKeys no\n  PreferredAuthentications publickey\n")
+                config.write(f"Host {self.bastion_host}\n")
+                if bastion_identity_file:
+                    config.write(f"  IdentityFile {bastion_identity_file}\n  IdentitiesOnly yes\n")
+                else:
+                    config.write("  IdentityFile none\n")
+            os.replace(config.name, self.config_path)
         self.socket_path = socket_path
         self.lock_path = self.socket_path.with_suffix(".lock")
         key = str(self.socket_path)
@@ -250,6 +273,9 @@ class HpcSshConnection:
 
     def _base_ssh_args(self, *, sftp: bool = False) -> list[str]:
         args = [
+            "-F", self.config_path,
+            "-o", "UpdateHostKeys=no",
+            "-o", "PreferredAuthentications=publickey",
             "-P" if sftp else "-p", str(self.port),
             "-o", "BatchMode=yes",
             "-o", "StrictHostKeyChecking=yes",
@@ -259,7 +285,9 @@ class HpcSshConnection:
             *(["-o", f"ControlPath={self.socket_path}"] if sftp else ["-S", str(self.socket_path)]),
         ]
         if self.private_key_path:
-            args.extend(["-i", str(self.private_key_path)])
+            args.extend(["-i", str(self.private_key_path), "-o", "IdentitiesOnly=yes"])
+        else:
+            args.extend(["-o", "IdentityFile=none"])
         if self.bastion_host:
             bastion_target = f"{self.bastion_user or self.username}@{self.bastion_host}:{self.bastion_port}"
             args.extend(["-o", f"ProxyJump={bastion_target}"])
@@ -269,7 +297,7 @@ class HpcSshConnection:
         """Check the ControlMaster without waiting indefinitely for mux I/O."""
         if not self.socket_path.exists() or self.socket_path.is_symlink():
             return False
-        cmd = ["ssh", "-O", "check", "-S", str(self.socket_path), self.target]
+        cmd = ["ssh", "-F", os.devnull, "-O", "check", "-S", str(self.socket_path), self.target]
         result = self._run_ssh_tool(cmd, timeout=timeout)
         return result.returncode == 0
 
@@ -321,7 +349,7 @@ class HpcSshConnection:
         if self.socket_path.is_symlink():
             raise HpcSshError("Refusing to remove a symlink at the SSH control socket path")
         if self.socket_path.exists():
-            self._run_ssh_tool(["ssh", "-O", "exit", "-S", str(self.socket_path), self.target], timeout=_remaining(deadline))
+            self._run_ssh_tool(["ssh", "-F", os.devnull, "-O", "exit", "-S", str(self.socket_path), self.target], timeout=_remaining(deadline))
             try:
                 self.socket_path.unlink(missing_ok=True)
             except OSError:
@@ -343,7 +371,11 @@ class HpcSshConnection:
             cmd = ["ssh", "-N", "-f", "-M", *self._base_ssh_args(), self.target]
             result = self._run_ssh_tool(cmd, timeout=_remaining(deadline))
             if result.returncode != 0:
-                raise HpcSshError(f"Failed to establish SSH ControlMaster connection to {self.target}: {result.stderr.strip()}")
+                if "host key" in result.stderr.lower() or "identification has changed" in result.stderr.lower():
+                    raise HpcSshError("SSH host key verification failed. Verify each host with your administrator first.")
+                if "permission denied" in result.stderr.lower():
+                    raise HpcSshError("SSH authentication failed. Check the user, agent or private key on each hop.")
+                raise HpcSshError("SSH connection failed. Check the hosts, ports, verified host keys and authentication.")
             for _ in range(20):
                 if self.socket_path.exists() and self.check_socket(timeout=_remaining(deadline)):
                     return
@@ -409,7 +441,7 @@ class HpcSshConnection:
         for name in safe_modules:
             failure = shlex.quote(marker + "_MODULE_ERROR=" + name)
             commands.append(f"if ! module load {shlex.quote(name)}; then printf '%s\\n' {failure}; exit 1; fi")
-        for label, command in (("slurm", "sbatch"), ("pbs", "qsub"), ("qe", "pw.x"), ("lammps", "lmp")):
+        for label, command in (("slurm", "sbatch"), ("pbs", "qsub"), ("qe", "pw.x"), ("lammps", "lmp"), ("srun", "srun")):
             commands.append(f"printf '%s=%s\\n' {label} \"$(command -v {command} 2>/dev/null || :)\"")
         commands.append('printf \'mpirun=%s\\n\' "$(command -v mpirun 2>/dev/null || :)"')
         commands.append('printf \'mpiexec=%s\\n\' "$(command -v mpiexec 2>/dev/null || :)"')
@@ -474,7 +506,7 @@ class HpcSshConnection:
             end,
             {
                 "slurm", "pbs", "qe", "lammps", "system", "scratch_dir", "home_dir",
-                "mpirun", "mpiexec", "srun_mpi", "qe_mpi",
+                "mpirun", "mpiexec", "srun", "srun_mpi", "qe_mpi",
                 "py_bin", "py_info", "py_suggested", "py_suggested_info",
             },
         )
@@ -494,8 +526,9 @@ class HpcSshConnection:
         }
 
         srun_plugins = [item.strip() for item in (records.get("srun_mpi") or "").split(",") if item.strip()]
-        if records.get("mpirun") or records.get("mpiexec") or srun_plugins or records.get("qe_mpi"):
+        if records.get("mpirun") or records.get("mpiexec") or records.get("srun") or srun_plugins or records.get("qe_mpi"):
             result["mpi"] = {
+                "srun": records.get("srun") or None,
                 "mpirun": records.get("mpirun") or None,
                 "mpiexec": records.get("mpiexec") or None,
                 "srunPlugins": srun_plugins,

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Activity, ArrowLeft, Check, ChevronDown, CircleHelp, Cpu, Database, FlaskConical, Folder, GraduationCap, Keyboard, Monitor, NotebookText, PanelLeft, RefreshCw, Search, UsersRound } from 'lucide-react';
+import { Activity, ArrowLeft, Check, ChevronDown, CircleHelp, Cpu, Database, FlaskConical, Folder, GraduationCap, Keyboard, Monitor, NotebookText, PanelLeft, Layers, Plus, Search, UsersRound } from 'lucide-react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useLocale } from '@/app/locale-provider';
@@ -11,6 +11,14 @@ import { useCanvasWorkspace, workspaceProjects } from './CanvasWorkspace';
 import { ProfileAvatar } from './AccountMenu';
 import { useResearchShell } from './ResearchShellContext';
 
+export function MobileWorkspaceName() {
+  const { t } = useLocale();
+  const { account, selected, spaces } = useCanvasWorkspace();
+  if (!account) return t('Local workspace', 'Workspace lokal');
+  if (selected === 'all') return t('All workspaces', 'Semua workspace');
+  return spaces.find(space => space.id === selected)?.name ?? t('Personal','Pribadi');
+}
+
 export function WorkspaceSwitch() {
   const { session } = useSession();
   const { settings, photo } = useAccountSettings(session);
@@ -19,17 +27,25 @@ export function WorkspaceSwitch() {
   const trigger = useRef<HTMLButtonElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const shell = useResearchShell();
-  const { spaces, selected, select, refresh, failed, account } = useCanvasWorkspace();
-  const [renewing, setRenewing] = useState(false);
-  const team = spaces.find(space => space.id === selected);
-  const research = session?.cloud?.research;
+  const { spaces, selected, select, renewAccess, account } = useCanvasWorkspace();
+  const [query, setQuery] = useState('');
+  const localLabel = t('Local workspace', 'Workspace lokal');
+  const choices = [
+    { id: 'all', name: t('All workspaces', 'Semua workspace') },
+    { id: 'personal', name: t('Personal workspace', 'Workspace pribadi') },
+    ...spaces,
+  ];
+  const current = choices.find(space => space.id === selected) ?? choices[1];
+  const shortName = current.id === 'personal' ? t('Personal','Pribadi') : current.name;
+  const matches = choices.filter(space => space.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  const icon = (id: string) => id === 'all' ? <Layers size={16} /> : id === 'personal'
+    ? <ProfileAvatar photo={photo} name={settings.displayName} /> : <UsersRound size={16} />;
   const choose = (workspace: string) => {
     select(workspace);
     setOpen(false);
     trigger.current?.focus();
     shell?.navigate('home', '/workspace');
   };
-  const label = research ? t('Personal', 'Pribadi') : t('Local workspace', 'Workspace lokal');
   useEffect(() => {
     if (!open) return;
     const outside = (event: PointerEvent) => {
@@ -41,27 +57,50 @@ export function WorkspaceSwitch() {
   return <div className="v6-switch" ref={root} onBlur={event => {
     if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
   }} onKeyDown={event => {
-    if (open && event.key === 'Escape') { event.stopPropagation(); setOpen(false); trigger.current?.focus(); }
+    if (!open) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+      trigger.current?.focus();
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    const options = [...event.currentTarget.querySelectorAll<HTMLElement>('.v6-switch-menu :is(button,a,input)')];
+    if (!options.length) return;
+    event.preventDefault();
+    const index = options.indexOf(event.target as HTMLElement);
+    options[(Math.max(0, index) + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length].focus();
   }}>
-    <button type="button" ref={trigger} aria-expanded={open} onClick={() => setOpen(!open)}>
-      {team ? <UsersRound size={15} /> : research ? <ProfileAvatar photo={photo} name={settings.displayName} /> : <Monitor size={14} />}
-      <span>{team?.name ?? label}</span><ChevronDown size={14} />
+    <button type="button" ref={trigger} aria-expanded={open} onClick={() => {
+      if (!open) { setQuery(''); renewAccess(); }
+      setOpen(!open);
+    }}>
+      {account ? icon(current.id) : <Monitor size={14} />}
+      <span>{account ? shortName : localLabel}</span><ChevronDown size={14} />
     </button>
     {open && <div className="v6-switch-menu">
       {account ? <>
-        {[{ id: 'personal', name: label }, ...spaces].map(space => <button key={space.id} type="button"
+        <label><Search size={15}/><input autoFocus type="search" autoComplete="off"
+          aria-label={t('Find a workspace', 'Cari workspace')} placeholder={t('Search workspaces…', 'Cari workspace…')}
+          value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => {
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing && matches.length) {
+              event.preventDefault(); event.stopPropagation(); choose(matches[0].id);
+            }
+          }}/></label>
+        {matches.map(space => <button key={space.id} type="button" title={space.name}
           aria-pressed={space.id === selected} onClick={() => choose(space.id)}>
-          {space.id === 'personal' ? <ProfileAvatar photo={photo} name={settings.displayName} /> : <UsersRound size={15} />}
-          <span>{space.name}</span>{space.id === selected && <Check size={14}/>}
+          {icon(space.id)}<span>{space.name}</span>{space.id === selected && <Check size={14}/>}
         </button>)}
-        <button type="button" aria-disabled={renewing} onClick={() => {
-          if (renewing) return;
-          setRenewing(true);
-          void refresh(true).finally(() => setRenewing(false));
-        }}><RefreshCw size={14}/><span>{renewing ? t('Refreshing…', 'Memperbarui…') : failed ? t('Retry access', 'Coba lagi') : t('Refresh access', 'Perbarui akses')}</span></button>
-      </> : <div>{label}<Check size={14}/></div>}
-      <Link href={research ? '/account#monitoring' : '/account#cloud'} onClick={() => setOpen(false)}>{research ? t('Manage monitoring', 'Kelola pemantauan') : t('Open Research workspace', 'Buka workspace Research')}</Link>
-      {research && <a href="https://research.phynitelab.com/" target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}>{t('Team workspaces', 'Workspace tim')}</a>}
+        {!matches.length && <p role="status">{t('No matching workspaces', 'Workspace tidak ditemukan')}</p>}
+        <hr/>
+        <a href="https://research.phynitelab.com/#personal/workspaces?detail=create" target="_blank" rel="noopener noreferrer"
+          onClick={() => { setOpen(false); window.addEventListener('focus', () => renewAccess(true), { once: true }); }}>
+          <Plus size={16}/>{t('New workspace', 'Workspace baru')}
+        </a>
+      </> : <>
+        <div>{localLabel}<Check size={14}/></div>
+        <Link href="/account#cloud" onClick={() => setOpen(false)}>{t('Open Research workspace', 'Buka workspace Research')}</Link>
+      </>}
     </div>}
   </div>;
 }
@@ -82,7 +121,7 @@ export function ResearchDestinations({ project, replay, compact = false }: { pro
   if (compact && !primary.some(([id]) => id === view)) return null;
   const links = (compact ? primary : destinations).filter(([id]) => !project || id === 'modules').map(([id, label, Icon]) => {
     const href = id === 'projects' ? '/workspace' : '/workspace?view=' + id;
-    return <Link key={id} href={href} aria-current={!project && view === id ? 'page' : undefined} onClick={event => {
+    return <Link key={id} href={href} data-tour={id} aria-current={!project && view === id ? 'page' : undefined} onClick={event => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault(); shell.navigate('home', href);
     }}>{!compact && <Icon size={14} />}{label}</Link>;
@@ -92,11 +131,11 @@ export function ResearchDestinations({ project, replay, compact = false }: { pro
   return <nav className="v6-destinations" aria-label={t('Workspace features', 'Fitur workspace')}>
     {project && <button onClick={() => command('phynite:open-project-runs')}><Activity size={14}/>{t('Runs','Eksekusi')}</button>}
     {links}
-    {project ? <button onClick={() => command('phynite:open-canvas-shortcuts')}><Keyboard size={14}/>{t('Keyboard shortcuts','Pintasan keyboard')}</button> :
     <div className="v6-help">
-      <a href="/guide" target="_blank" rel="noopener noreferrer"><CircleHelp size={14}/>{t('Help & guides','Bantuan & panduan')}</a>
-      <button title={t('Replay product tour','Ulangi tur aplikasi')} aria-label={t('Replay product tour','Ulangi tur aplikasi')} onClick={replay}><GraduationCap size={14}/></button>
-    </div>}
+      {project ? <button onClick={() => command('phynite:open-canvas-shortcuts')}><Keyboard size={14}/>{t('Keyboard shortcuts','Pintasan keyboard')}</button> :
+        <a href="/guide" target="_blank" rel="noopener noreferrer"><CircleHelp size={14}/>{t('Help & guides','Bantuan & panduan')}</a>}
+      <button title={t('Replay product tour','Ulangi tur aplikasi')} aria-label={t('Replay product tour','Ulangi tur aplikasi')} onClick={project ? () => command('phynite:open-canvas-tour') : replay}><GraduationCap size={14}/></button>
+    </div>
   </nav>;
 }
 
@@ -109,7 +148,11 @@ export function SidebarExpand() {
     aria-controls="research-navigation" aria-expanded={shell.sidebarOpen} onClick={event => {
       shell.toggleSidebar(event.currentTarget);
       if (event.detail === 0) requestAnimationFrame(() => document.querySelector<HTMLElement>('#research-navigation :is(a[href],button:not(:disabled))')?.focus());
-    }}><PanelLeft size={15} aria-hidden="true" /></button>;
+    }}>
+    <PanelLeft size={15} aria-hidden="true">
+      <rect className="v6-expand-pane" x="4" y="4" width="5" height="16" rx="1" fill="currentColor" stroke="none" />
+    </PanelLeft>
+  </button>;
 }
 
 export function SidebarHeading({ project, search }: { project: boolean; search?: React.ReactNode }) {

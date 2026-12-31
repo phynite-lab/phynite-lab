@@ -113,14 +113,14 @@ package runs without Docker, a global Python installation or a source checkout.
 
 ### Before your first calculation
 
-1. In **Tools → Browse**, open **Quantum ESPRESSO** for DFT or **LAMMPS**
-   for molecular dynamics. LAMMPS shares a runtime with **OVITO** for analysis.
-   Where available, choose **Install**, check the target and disk budget, then
-   **Install runtime**. Solver downloads are separate from npm installation.
-2. Check **Tools → Runtimes** for readiness. For manual LAMMPS, verify
-   **Tools → LAMMPS → Manual LAMMPS isolation**. Select potentials under their
-   own licenses. For DFT, install the chosen pseudopotential library or supply
-   the exact UPF files.
+1. In **Tools**, select **Install** on **Quantum ESPRESSO** for DFT,
+   **LAMMPS** for molecular dynamics or **OVITO** for analysis. The progress
+   ring shows the download. Press its square to stop before verification. Phynite Lab selects a build
+   for your computer. LAMMPS and OVITO share their download.
+2. Quantum ESPRESSO includes SSSP PBE Precision and Efficiency. Choose the
+   library for your calculation or provide exact UPF files. For manual MD,
+   check **Tools → LAMMPS → Manual LAMMPS isolation** and verify your chosen
+   force field, element mapping and license.
 3. Review CPU, RAM and parallel jobs under **Settings → Compute**. Create a
    small reference calculation, select **Your computer** in the run review
    and inspect the final state, numerical output, execution log, provenance
@@ -132,8 +132,8 @@ For the full setup and troubleshooting path, see
 <details>
 <summary>Pseudopotentials and failed runs</summary>
 
-For SSSP inputs, open **Tools → Quantum ESPRESSO → DFT pseudopotentials**
-and install **Precision** or **Efficiency**. Downloads use the pinned official Materials Cloud release,
+Quantum ESPRESSO installs both SSSP libraries with the solver.
+Downloads use the pinned official Materials Cloud release,
 retain its license notices and are checked before activation. Installing a
 library preserves your selected physical settings. You can also upload UPF files
 without installing a library.
@@ -208,10 +208,10 @@ In Research, choose a team workspace before creating a project. All current
 members can open it by name and move numbered nodes together. The team
 service stores the title, update time, node positions and connections so the
 canvas remains available when the creator is offline. Cursors and presence
-are temporary. Node labels, parameters, inputs, files and results stay on the
+are temporary. Node labels, parameters, inputs, files and raw results stay on the
 originating computer. Team projects require the Research canvas service.
 
-### Workspace in 0.1.38
+### Workspace in the source preview
 
 Open **Settings → Account** to manage your profile and connection. Choose
 **Edit** beside **Research details** to change the name shown on this computer.
@@ -219,7 +219,21 @@ Your Google name is the initial value. See the [release notes](docs/releases/0.1
 
 Open a project on Canvas, inspect saved structures in **Materials**, check
 runtime readiness in **Tools** and follow jobs in **Runs** and **Compute**.
-**Settings → Tools** opens the same catalog.
+Choose **All workspaces** to browse projects across teams. Create categories
+and set custom colors in **Projects**. Preferences stay in this browser.
+**Settings → Compute → Remote hosts** can import [SSH aliases](docs/hpc-clusters.md).
+Only an explicit connection test contacts the remote host.
+
+The source preview adds **Studies → Scientific Compare** for QE and MD,
+local verification of transferred study archives, [read-only CLI, Python and MCP
+access to live run history and exported comparisons](docs/local-evidence.md)
+and [configurable Canvas tools for measurements and conversions](docs/tools-sdk.md).
+Import a manifest from **Tools → Installed → ⋯**. The optional
+[BoltzTraP2 companion](docs/transport-runtime.md) passed native checks on
+Apple Silicon, Intel Macs, Linux x64 and Linux ARM64. Installation requires
+a preview build with the matching verified wheel. Intel verification covers
+the companion in a source checkout. The npm platform list remains unchanged.
+
 The workspace **Labbook** is a local board. The **Labbook** tab inside a
 project opens its versioned Notes editor. The [workspace guide](docs/workspace-experience.md)
 covers these controls and how to try them from this checkout. Check your
@@ -239,6 +253,15 @@ library until you enable them. Disable a skill before editing or deleting it.
 Phynite Lab leaves modified files alone. See [managing skills](docs/local-ai.md#skills)
 for an example.
 
+### Team results
+
+New runs in team projects appear in **Research Memory** for everyone in the
+same workspace. Verified QE energy per atom and the final MD sample appear
+automatically with the run. Scientific Compare adds the chosen tolerance
+and measurement, including the MD window mean. Local and Personal projects
+and earlier runs stay outside this history.
+See [what the team retains](docs/workspace-experience.md#research-memory).
+
 ### Optional Research monitoring
 
 1. Launch `phynite-lab` and [connect this computer](#get-started) if prompted.
@@ -252,10 +275,12 @@ for an example.
    verify the workspace, projects and permissions, then **Enable monitoring**.
    Members can see selected project names, current and future run types,
    timing, progress, status and the computer alias and connection.
-   Inputs, results, paths and logs stay local.
+   Inputs, raw results, paths and logs stay local.
 4. Keep the application running for updates. **Stop sharing** removes the shared
    view after the server acknowledges the change. Offline removal waits for
-   reconnection. Signing out pauses reporting and keeps the previous snapshot.
+   reconnection. This also stops new summaries for the selected team
+   projects. Published summaries stay in Research Memory. Signing out
+   pauses reporting and keeps the previous snapshot.
    Review selections again after reconnecting to resume.
 
 The profile is bound to the first Research identity you connect. For a different
@@ -275,11 +300,13 @@ allocation. SSH details, cluster names and scheduler job IDs stay local.
 Existing selections from 0.1.34 keep targets private. To change visibility,
 set the checkbox for that workspace and review and confirm again.
 
-**Share new prompts** remains available to manage earlier project chat grants.
-Current and future team members may still see previously shared prompts.
-To remove them while keeping run monitoring, clear the option and confirm
-the updated review. Removal takes effect once Research acknowledges the change.
-Phynite Lab does not collect prompts from external agents or their CLIs.
+To record new prompts, enable **Share new prompts**, confirm the selection
+and [connect a prompt source](docs/local-evidence.md#record-new-prompts).
+Only an authorized hook, CLI submission or MCP call can add a new message.
+Phynite Lab does not search external conversations. Current and future team
+members can read shared prompts under **Projects → Sessions**. To remove them
+while keeping run monitoring, clear the option and confirm the updated review.
+Removal takes effect once Research acknowledges the change.
 
 <details>
 <summary>Storage, backups and large Quantum ESPRESSO runs</summary>

@@ -62,6 +62,8 @@ class DesktopApplication:
         from backend.local_api.pseudopotentials import PseudopotentialManager
         self.pseudopotentials = PseudopotentialManager(self.data_dir)
         self.token = secrets.token_urlsafe(48)
+        from backend.local_api.evidence import EvidenceAccess
+        self.evidence = EvidenceAccess(self.services, self.connections, self.token)
         self.closed = threading.Event()
         from backend.local_api.mlip_runtime import MlipRuntime
         from backend.local_api.domain.ai_mlip import MlipJobs
@@ -79,6 +81,7 @@ class DesktopApplication:
         self.worker_started: dict[subprocess.Popen, float] = {}
         self.worker_failures = 0
         self.worker_retry_at = 0.0
+        self.hpc_probes: dict[str, tuple[float, dict]] = {}
         self.hpc_workers: dict[str, subprocess.Popen] = {}
         self.hpc_worker_signatures: dict[str, str] = {}
         self.worker_environment: str | None = None
@@ -97,7 +100,8 @@ class DesktopApplication:
             pass
         else:
             manifest = ROOT / "backend/local_api/runtime-manifest.json"
-            self.runtime = RuntimeManager(self.data_dir, manifest if manifest.is_file() else None)
+            self.runtime = RuntimeManager(self.data_dir, manifest if manifest.is_file() else None,
+                                          installation_lock=self.pseudopotentials.installation_lock)
             self.mlip.base = self.runtime
 
             self.services.discovery_runtime = self.runtime
@@ -119,7 +123,10 @@ class DesktopApplication:
     def hpc_request(self, method: str, path: str, raw: bytes, headers, query: dict) -> dict:
         """Serve owner-scoped HPC profiles and immutable worker snapshots."""
         import re
-        from backend.local_api.hpc_profiles import HpcProfileStore, detect_scratch_root, probe_profile, resolve_scratch_root, setup_cluster_venv
+        from backend.local_api.hpc_profiles import (
+            HpcProfileStore, detect_scratch_root, draft_probe_key, probe_profile,
+            setup_cluster_venv, validate_profile,
+        )
 
         store = HpcProfileStore(self.services)
         detect_scratch = path == "/__local/hpc/clusters/detect-scratch"
@@ -131,6 +138,31 @@ class DesktopApplication:
             return response(200, {"profile": store.worker_snapshot(headers, member[1], str(query["profileSha256"]))})
         if not self.authorized(headers):
             raise ApiError(401, "Open this workspace through the Phynite Lab launcher.", "LOCAL_SESSION_REQUIRED")
+
+        if path == "/__local/hpc/ssh-hosts" and method == "GET":
+            if query or raw:
+                raise ApiError(400, "SSH discovery accepts no parameters.", "INVALID_REQUEST")
+            from backend.local_api.hpc_ssh_config import discover_ssh_hosts
+            return response(200, discover_ssh_hosts())
+
+        def remember(key, result):
+            if len(self.hpc_probes) >= 128:
+                self.hpc_probes.pop(next(iter(self.hpc_probes)), None)
+            self.hpc_probes[key] = (time.monotonic() + 600, result)
+
+        def saved(profile):
+            cached = self.hpc_probes.pop(draft_probe_key(profile), None)
+            if cached and cached[0] > time.monotonic():
+                self.hpc_probes[profile["profileSha256"]] = cached
+            return {"cluster": profile}
+
+        if path == "/__local/hpc/probe" and method == "POST":
+            profile = validate_profile(json.loads(raw or b"{}"), self.services.owner, profile_id="draft", draft=True)
+            result = probe_profile(profile)
+            if not profile["storage"]["scratchRoot"] and result.get("scratchWritable"):
+                profile["storage"]["scratchRoot"] = result["suggestedScratchRoot"]
+            remember(draft_probe_key(profile), result)
+            return response(200, {"probe": result})
 
         if detect_scratch:
             if method != "POST":
@@ -145,24 +177,36 @@ class DesktopApplication:
         probe = re.fullmatch(r"/__local/hpc/clusters/([A-Za-z0-9][A-Za-z0-9_.@-]{0,95})/probe", path)
         setup_venv = re.fullmatch(r"/__local/hpc/clusters/([A-Za-z0-9][A-Za-z0-9_.@-]{0,95})/setup-venv", path)
         if collection and method == "GET":
-            return response(200, {"clusters": store.list()})
+            clusters = store.list()
+            probes = {}
+            for cluster in clusters:
+                checksum = cluster["profileSha256"]
+                cached = self.hpc_probes.get(checksum)
+                if cached and cached[0] > time.monotonic():
+                    probes[checksum] = cached[1]
+            return response(200, {"clusters": clusters, "probes": probes})
         if collection and method == "POST":
             payload = json.loads(raw or b"{}")
             if not isinstance(payload, dict):
                 raise ApiError(400, "Invalid HPC profile payload.", "INVALID_HPC_PROFILE")
-            profile = store.save(resolve_scratch_root(payload), "cl-" + secrets.token_hex(12))
-            return response(201, {"cluster": profile})
+            profile = store.save(payload, "cl-" + secrets.token_hex(12))
+            return response(201, saved(profile))
         if probe and method == "POST":
             profile = store.get(probe[1])
             if not profile:
                 raise ApiError(404, "HPC profile was not found.", "HPC_PROFILE_NOT_FOUND")
-            return response(200, {"probe": probe_profile(profile)})
+            result = probe_profile(profile)
+            remember(profile["profileSha256"], result)
+            return response(200, {"probe": result})
         if setup_venv and method == "POST":
             payload = json.loads(raw or b"{}") if raw else {}
             if not isinstance(payload, dict) or set(payload) - {'venvPath'}:
                 raise ApiError(400, 'Setup accepts only an optional absolute venvPath.', 'INVALID_HPC_PROFILE')
             custom_path = payload.get("venvPath")
-            return response(200, setup_cluster_venv(store, setup_venv[1], custom_venv_path=custom_path))
+            result = setup_cluster_venv(store, setup_venv[1], custom_venv_path=custom_path)
+            if result.get("cluster") and result.get("probe"):
+                remember(result["cluster"]["profileSha256"], result["probe"])
+            return response(200, result)
         if not member:
             raise ApiError(404, "HPC route was not found.", "NOT_FOUND")
         identifier = member[1]
@@ -178,7 +222,7 @@ class DesktopApplication:
             payload = json.loads(raw or b"{}")
             if not isinstance(payload, dict):
                 raise ApiError(400, "Invalid HPC profile payload.", "INVALID_HPC_PROFILE")
-            return response(200, {"cluster": store.save(resolve_scratch_root(payload, existing), identifier)})
+            return response(200, saved(store.save(payload, identifier)))
         if method == "DELETE":
             if not store.delete(identifier):
                 raise ApiError(404, "HPC profile was not found.", "HPC_PROFILE_NOT_FOUND")
@@ -317,6 +361,9 @@ class DesktopApplication:
             slot = next(index for index in range(maximum) if index not in used)
             command = [sys.executable, '--worker'] if getattr(sys, 'frozen', False) else [sys.executable, str(Path(__file__).resolve()), '--worker']
             env = {**os.environ, **environment, 'PHYNITE_APP_MODE': 'local', 'PHYNITE_DATA_DIR': str(self.data_dir), 'PHYNITE_API_URL': self.origin, 'PHYNITE_LOCAL_WORKER_TOKEN': self.services.worker_token}
+            # Only the verified local inventory may supply the optional interpreter.
+            if "PHYNITE_RUNTIME_PYTHON_TRANSPORT" not in environment:
+                env.pop("PHYNITE_RUNTIME_PYTHON_TRANSPORT", None)
             log = self.data_dir / 'logs'
             log.mkdir(mode=0o700, exist_ok=True)
             try:
@@ -385,6 +432,10 @@ class DesktopApplication:
         return hmac.compare_digest(headers.get("Authorization", ""), "Bearer " + self.token)
 
     def dispatch(self, method: str, path: str, raw: bytes, headers, query: dict) -> dict:
+        if path.startswith('/__local/evidence/'):
+            if self.closed.is_set():
+                raise ApiError(403, 'Local workspace is closing.', 'EVIDENCE_DENIED')
+            return response(200, self.evidence.request(method, path, raw, headers, query))
         if path == "/__local/health" and method == "GET":
             return response(200, {"ready": True, "environment": "local", "mode": "local"})
         import re
@@ -517,14 +568,35 @@ class DesktopApplication:
         if path == "/__local/runtime" and method == "GET":
             worker = self.services.get_item(self.services.owner, 'PERSONAL_WORKER', 'primary') or {}
             online = int(worker.get('lastSeenAtEpoch') or 0) > time.time() - 90
-            return response(200, {"mode": "local", "identity": {"workspaceId": self.services.owner}, "cloud": self.connections.cloud_status(), "capabilities": {"editor": True, "persistence": "sqlite-filesystem", "solver": worker.get('capabilities', []) if online else [], "solverManifest": worker.get('runtimeManifest') if online else None}, "runtime": self.runtime.status() if self.runtime else {"downloadAvailable": False, "installed": {}, "error": "Compute runtime is not included in this build."}, "pseudopotentials": self.pseudopotentials.status(), "resources": self.scheduler.settings() if self.scheduler else None})
+            return response(200, {"mode": "local", "identity": {"workspaceId": self.services.owner}, "cloud": self.connections.cloud_status(), "capabilities": {"editor": True, "persistence": "sqlite-filesystem", "solver": worker.get('capabilities', []) if online else [], "solverManifest": worker.get('runtimeManifest') if online else None}, "runtime": self.runtime.status() if self.runtime else {"downloadAvailable": False, "installed": {}, "error": "Local tool installation is unavailable in this build."}, "pseudopotentials": self.pseudopotentials.status(), "resources": self.scheduler.settings() if self.scheduler else None})
         if path in {'/__local/pseudopotentials/install', '/__local/runtime/pseudopotentials/install'} and method == 'POST':
             library = payload.get('library') if isinstance(payload, dict) else None
-            if library not in {'precision', 'efficiency'} or set(payload) != {'library'}:
+            if not isinstance(library, str) or library not in {'precision', 'efficiency'} or set(payload) != {'library'}:
                 raise ApiError(400, 'Choose the precision or efficiency SSSP PBE library.', 'INVALID_PSEUDOPOTENTIAL_LIBRARY')
             if not self.pseudopotentials.begin(library):
                 raise ApiError(409, 'A pseudopotential installation is already running.', 'PSEUDOPOTENTIAL_INSTALL_BUSY')
             return response(202, {'accepted': True, 'library': library})
+        if path == "/__local/runtime/tools/progress" and method == "GET":
+            return response(200, self.runtime.progress() if self.runtime else {"state": "idle"})
+        if path == "/__local/runtime/tools/cancel" and method == "POST":
+            job = payload.get("installationId") if isinstance(payload, dict) else None
+            if not isinstance(job, str) or not re.fullmatch(r"[a-f0-9]{32}", job) or set(payload) != {"installationId"} or query:
+                raise ApiError(400, "Choose the current download.", "INVALID_INSTALLATION")
+            if not self.runtime or not self.runtime.cancel_download(job):
+                raise ApiError(409, "This download is no longer active.", "DOWNLOAD_NOT_ACTIVE")
+            return response(202, {"accepted": True, "progress": self.runtime.progress()})
+        if path == "/__local/runtime/tools/install" and method == "POST":
+            if not self.runtime:
+                raise ApiError(503, "Local tool installation is unavailable in this build.", "RUNTIME_UNAVAILABLE")
+            from backend.local_api.runtime import TOOL_COMPONENTS
+            tool = payload.get("tool") if isinstance(payload, dict) else None
+            if not isinstance(tool, str) or tool not in TOOL_COMPONENTS or set(payload) != {"tool"} or query:
+                raise ApiError(400, "Choose Quantum ESPRESSO, BoltzTraP2, LAMMPS or OVITO.", "INVALID_TOOL")
+            worker = self.services.get_item(self.services.owner, "PERSONAL_WORKER", "primary") or {}
+            online = int(worker.get("lastSeenAtEpoch") or 0) > time.time() - 90
+            if not self.runtime.begin_tool(tool, self.pseudopotentials, worker.get("capabilities", []) if online else []):
+                raise ApiError(409, "Another installation is in progress.", "TOOL_INSTALL_BUSY")
+            return response(202, {"accepted": True, "tool": tool, "progress": self.runtime.progress()})
         if path == "/__local/runtime/install" and method == "POST":
             if not self.runtime:
                 raise ApiError(503, "The runtime installer is not included in this build.", "RUNTIME_UNAVAILABLE")
@@ -786,7 +858,12 @@ def handler_for(application: DesktopApplication):
                     return
                 if parsed.path == "/__local/artifacts":
                     self.artifact(query); return
-                raw = self.body(10 * 1024 ** 2) if self.command not in {"GET", "HEAD"} else b""
+                maximum = 10 * 1024 ** 2
+                if parsed.path.startswith('/__local/evidence/'):
+                    if parsed.query:
+                        raise ApiError(400, 'Evidence requests take no query parameters.', 'INVALID_REQUEST')
+                    maximum = 64 * 1024 if parsed.path == "/__local/evidence/prompt" else 1024
+                raw = self.body(maximum) if self.command not in {"GET", "HEAD"} else b""
                 result = application.dispatch(self.command, parsed.path, raw, self.headers, {key: values[-1] for key, values in query.items()})
                 self.send_result(result)
             except ApiError as error:

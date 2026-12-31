@@ -3241,7 +3241,7 @@ export function ProjectCrystalWorkspace({ cloudSync, ownerId, session: headerSes
                   return <div key={tool.id} className={cn(tool.dividerBefore && 'my-1 border-t border-[#262626]')}>
                     <button
                       type="button"
-                      aria-label={tool.label}
+                      aria-label={tool.label} data-hint-key={tool.shortcut} data-hint-side="right"
                       aria-pressed={active}
                       onClick={() => activateTool(tool.id)}
                       className={cn(
@@ -3251,10 +3251,6 @@ export function ProjectCrystalWorkspace({ cloudSync, ownerId, session: headerSes
                       )}
                     >
                       <Icon className="h-4 w-4" aria-hidden="true" />
-                      <span role="tooltip" className="pointer-events-none absolute left-11 z-50 hidden h-7 items-center whitespace-nowrap rounded-[5px] border border-[#2d2d2d] bg-[#1a1a1a] px-2.5 text-[11px] font-medium text-white shadow-lg group-hover:flex">
-                        {tool.label}
-                        {tool.shortcut && <kbd className="ml-1.5 font-mono text-[9px] text-[#929ba5]">{tool.shortcut}</kbd>}
-                      </span>
                     </button>
                   </div>;
                 })}
@@ -3265,7 +3261,7 @@ export function ProjectCrystalWorkspace({ cloudSync, ownerId, session: headerSes
                 {/* Cluster 3: Camera & Viewport */}
                 <button
                   type="button"
-                  aria-label="View angle"
+                  aria-label="View angle" data-hint-side="right"
                   aria-expanded={viewMenuOpen}
                   aria-pressed={viewMenuOpen}
                   onClick={() => setViewMenuOpen((current) => !current)}
@@ -3275,22 +3271,15 @@ export function ProjectCrystalWorkspace({ cloudSync, ownerId, session: headerSes
                   )}
                 >
                   <Axis3D className="h-4 w-4" aria-hidden="true" />
-                  <span role="tooltip" className="pointer-events-none absolute left-11 z-50 hidden h-7 items-center whitespace-nowrap rounded-[5px] border border-[#2d2d2d] bg-[#1a1a1a] px-2.5 text-[11px] font-medium text-white shadow-lg group-hover:flex">
-                    View angle
-                  </span>
                 </button>
 
                 <button
                   type="button"
-                  aria-label="Fit structure"
+                  aria-label="Fit structure" data-hint-side="right" data-hint-key="F"
                   onClick={fitStructure}
                   className="group relative grid h-9 w-9 place-items-center rounded-[6px] text-[#697480] transition-colors hover:bg-[#1a1a1a] hover:text-[#ededed]"
                 >
                   <Crosshair className="h-4 w-4" aria-hidden="true" />
-                  <span role="tooltip" className="pointer-events-none absolute left-11 z-50 hidden h-7 items-center whitespace-nowrap rounded-[5px] border border-[#2d2d2d] bg-[#1a1a1a] px-2.5 text-[11px] font-medium text-white shadow-lg group-hover:flex">
-                    Fit structure
-                    <kbd className="ml-1.5 font-mono text-[9px] text-[#929ba5]">F</kbd>
-                  </span>
                 </button>
               </div>
             )}

@@ -54,7 +54,7 @@ export function LocalNotificationObserver({ owner }: { owner: string }) {
       }
       if (results[1].status === 'fulfilled') {
         const progress = results[1].value.runtime?.progress, next = progress?.state;
-        if (runtimeState && runtimeState !== next && ['complete', 'failed'].includes(next ?? '')) notify('runtimeUpdates', { id: `runtime:${JSON.stringify(progress)}`, title: next === 'complete' ? t('Runtime installed', 'Runtime terpasang') : t('Runtime installation failed', 'Pemasangan runtime gagal'), body: progress?.error ?? progress?.component ?? 'Phynite Lab' });
+        if (runtimeState && runtimeState !== next && ['complete', 'failed'].includes(next ?? '')) notify('runtimeUpdates', { id: `runtime:${JSON.stringify(progress)}`, title: next === 'complete' ? t('Tool installed', 'Alat terpasang') : t('Tool installation failed', 'Pemasangan alat gagal'), body: progress?.error ?? (progress?.component === 'dft' ? 'Quantum ESPRESSO' : progress?.component === 'md' ? 'LAMMPS + OVITO' : 'Phynite Lab') });
         runtimeState = next;
       }
       pending = false;

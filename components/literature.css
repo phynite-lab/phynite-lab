@@ -1,0 +1,64 @@
+.v6-labbook dialog.lit-dialog { width:min(610px,calc(100% - 24px)); padding:0; overflow:auto; overscroll-behavior:contain; }
+.v6-labbook .lit-dialog > header { position:sticky; top:0; z-index:1; background:var(--v6-pop); padding:12px 16px 6px; }
+.v6-labbook .lit-dialog > header h2 { font:500 13px/20px var(--font-ui); }
+.v6-labbook .lit-dialog > header button:first-child { margin:0; }
+.v6-labbook .lit-dialog > form { padding:12px 16px 14px; gap:9px; }
+.lit-query,.lit-actions,.lit-scope details div { display:flex; align-items:center; gap:8px; }
+.lit-query button { min-height:30px; }
+.lit-dialog :is(p,ol,h3) { margin:0; }
+.lit-scope,.lit-reader > span,.lit-list span,.lit-results > p,.lit-reader section > p,.lit-loading { color:var(--v6-muted); font-size:11.5px; }
+.lit-scope { display:flex; flex-wrap:wrap; gap:6px; align-items:center; justify-content:space-between; }
+.lit-scope details[open] { width:100%; }
+.lit-scope details div { max-width:360px; margin-top:6px; }
+.lit-dialog summary { cursor:pointer; color:var(--v6-mid); }
+.lit-results:not(:empty),.lit-loading,.lit-dialog > [role=alert] { border-top:1px solid var(--v6-line); padding:14px 16px 16px; }
+.lit-dialog > [role=alert] { color:var(--v6-red); }
+.lit-results { overflow-wrap:anywhere; }
+.lit-results > p[role=status] { margin-bottom:8px; }
+.lit-list { padding:0; list-style:none; }
+.lit-list li { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:2px 12px; padding:10px 0; }
+.lit-list li+li { border-top:1px solid var(--v6-line); }
+.lit-list li > :first-child { text-align:left; color:inherit; font:500 12.5px/1.45 var(--font-ui); }
+.lit-list li > :first-child:hover,.lit-dialog a:hover,.lit-dialog summary:hover { color:var(--v6-focus); }
+.lit-list li > div { display:flex; align-items:center; gap:6px; grid-column:2; grid-row:1/3; }
+.lit-reader { display:grid; gap:7px; }
+.lit-reader h3 { font:550 16px/1.35 var(--font-ui); letter-spacing:-.015em; }
+.lit-reader p { color:var(--v6-mid); }
+.lit-reader a { width:fit-content; color:var(--v6-focus); }
+.lit-reader a svg { display:inline; }
+.lit-reader .lit-abstract { line-height:1.6; margin:6px 0; color:var(--v6-ink); }
+.lit-actions { flex-wrap:wrap; margin-top:9px; }
+.lit-reader section { border-top:1px solid var(--v6-line); padding-top:12px; margin-top:10px; }
+.lit-reader section summary { padding:8px 0; font-weight:500; }
+.lit-loading i { display:block; height:8px; width:86%; margin-top:11px; border-radius:3px; background:var(--v6-panel); }
+.lit-loading i:last-child { width:62%; }
+@media(prefers-reduced-motion:no-preference) {
+  .lit-loading i { animation:lit-pulse 1.2s ease-in-out infinite alternate; }
+  @keyframes lit-pulse { to { background:var(--v6-hover); } }
+}
+@media(max-width:600px) {
+  .lit-dialog :is(.v6-button, input, select, summary) { min-height:36px; }
+  .lit-dialog .lit-actions { gap:6px; }
+}
+.v6-labbook .lit-dialog > header .lit-review-button { display:inline-flex; align-items:center; gap:5px; width:auto; padding:0 7px; border-radius:7px; font-size:12px; white-space:nowrap; }
+.v6-labbook .lit-dialog > header .lit-review-button + button { margin-left:0; }
+.lit-mark[aria-pressed=true] { color:var(--v6-focus); }
+.lit-screen > p,.lit-screen li > span { color:var(--v6-muted); font-size:11.5px; }
+.lit-screen ol { padding:0; list-style:none; min-width:0; }
+.lit-screen li { display:grid; grid-template-columns:minmax(102px,auto) minmax(0,1fr) auto; gap:6px 8px; align-items:center; padding:12px 0; overflow-wrap:anywhere; }
+.lit-screen li+li { border-top:1px solid var(--v6-line); }
+.lit-screen li > :is(a,span) { grid-column:1/-1; }
+.lit-screen li a { width:fit-content; color:var(--v6-ink); font-weight:500; }
+.lit-screen li a svg { display:inline; }
+.lit-screen li > span { margin-top:-4px; }
+.lit-screen .lit-actions { margin:0; }
+@media(max-width:480px) {
+  .v6-labbook .lit-dialog > header { gap:5px; padding:6px 10px 0 14px; }
+  .lit-list li { grid-template-columns:minmax(0,1fr); gap:4px 6px; }
+  .lit-list li > div { grid-column:1/-1; grid-row:auto; margin-top:4px; }
+  .lit-screen li { grid-template-columns:minmax(0,1fr) auto; }
+  .lit-screen li > button { grid-column:2; grid-row:3; }
+  .lit-screen li > input { grid-column:1/-1; }
+  .lit-dialog :is(.lit-reader,.lit-scope details,.lit-scope details div,.lit-query,form) { min-width:0; }
+  .lit-reader { grid-template-columns:minmax(0,1fr); }
+}

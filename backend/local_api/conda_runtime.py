@@ -261,7 +261,13 @@ def _repair_linux_wheel_libraries(manager, release: Path, inventory: list[dict],
     return len(changed)
 
 
-def _verified_download(manager, record: dict, path: Path) -> None:
+def _verified_download(manager, record: dict, path: Path, advance=None) -> None:
+    """Build-time bootstrap callers have no interactive progress observer."""
+    if advance is None:
+        def advance(_delta: int) -> None:
+            pass
+    if advance:
+        advance(0)  # Observe cancellation before checking an existing cache entry.
     expected, digest = record["sizeBytes"], record["sha256"]
     if path.is_file() and not path.is_symlink() and path.stat().st_size == expected:
         sha = hashlib.sha256()
@@ -269,29 +275,31 @@ def _verified_download(manager, record: dict, path: Path) -> None:
             while block := source.read(1024 * 1024):
                 sha.update(block)
         if sha.hexdigest() == digest:
-            manager._progress["downloadedBytes"] += expected
+            advance(expected)
             return
     pending = path.with_name(path.name + ".part")
     for attempt in range(3):
         sha = hashlib.sha256()
         count = 0
         try:
+            advance(0)  # Also check before opening or retrying a connection.
             pending.unlink(missing_ok=True)
             with contextlib.closing(manager.downloader(record["url"])) as source, pending.open("xb") as output:
                 while block := source.read(1024 * 1024):
-                    count += len(block)
-                    if count > expected:
+                    if count + len(block) > expected:
                         raise RuntimeInstallError("A native runtime package exceeds its locked download size.")
                     output.write(block)
                     sha.update(block)
+                    count += len(block)
+                    advance(len(block))
                 output.flush()
                 os.fsync(output.fileno())
             if count != expected or sha.hexdigest() != digest:
                 raise RuntimeInstallError("A runtime package size or SHA-256 differs from the reviewed lock. Existing runtime was retained.")
             os.replace(pending, path)
-            manager._progress["downloadedBytes"] += count
             return
         except (OSError, RuntimeInstallError):
+            advance(-count)  # Discarded partial bytes do not count again on retry.
             if attempt == 2:
                 raise
         finally:
@@ -487,7 +495,8 @@ def install_locked_runtime(manager, component: str, target: str, entry: dict) ->
         state.write_text(json.dumps({"lockSha256": lock_digest, "component": component, "platform": target}))
     cache = release / ".downloads"
     cache.mkdir(exist_ok=True)
-    manager._progress = {"state": "downloading", "component": component, "downloadedBytes": 0, "totalBytes": total, "packages": len(packages) + len(wheels)}
+    manager._start_download(total, packages=len(packages) + len(wheels))
+
     try:
         filenames = [unquote(urlsplit(record["url"]).path.rsplit("/", 1)[1]) for record in records]
         if any(len(_relative(name).parts) != 1 for name in filenames):
@@ -496,9 +505,10 @@ def install_locked_runtime(manager, component: str, target: str, entry: dict) ->
         if len(destinations) != len(set(destinations)):
             raise RuntimeInstallError("The lock contains ambiguous package filenames.")
         with ThreadPoolExecutor(max_workers=6) as downloads:
-            futures = [downloads.submit(_verified_download, manager, record, path) for record, path in zip(records, destinations)]
+            futures = [downloads.submit(_verified_download, manager, record, path, manager._advance_download) for record, path in zip(records, destinations)]
             for future in futures:
                 future.result()
+        manager._advance_download(state="verifying")
         for record, path in zip(wheels, destinations[1 + len(packages):]):
             _validate_wheel_archive(record, path, maximum)
         binary = _extract_tool(destinations[0], release)
@@ -583,7 +593,6 @@ def install_locked_runtime(manager, component: str, target: str, entry: dict) ->
             os.fsync(descriptor)
         finally:
             os.close(descriptor)
-        manager._progress["state"] = "complete"
         return {"component": component, "installed": record}
     except Exception:
         # Keep diagnostics and reviewed bytes for an explicit recovery/retry.

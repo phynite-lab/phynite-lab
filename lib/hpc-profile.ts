@@ -23,6 +23,8 @@ export interface HpcConnectionConfig {
   username: string;
   authKind: HpcAuthKind;
   privateKeyPath?: string;
+  identityFile?: string;
+  bastionIdentityFile?: string;
   bastionHost?: string;
   bastionPort?: number;
   bastionUser?: string;
@@ -63,6 +65,53 @@ export interface HpcClusterProfile {
   updatedAt: string;
   /** Server-computed digest of the canonical profile snapshot. */
   profileSha256?: string;
+}
+
+export type HpcProbeResult = {
+  ok: boolean;
+  latencyMs: number;
+  system?: string;
+  error?: string;
+  schedulers: Record<string, boolean>;
+  solvers: Record<string, string | null>;
+  scratchWritable?: boolean;
+  suggestedScratchRoot?: string;
+  mpi?: {
+    srun?: string | null;
+    mpirun?: string | null;
+    mpiexec?: string | null;
+    srunPlugins?: string[];
+    qeMpi?: string | null;
+  };
+  python?: {
+    executable?: string | null;
+    version?: string | null;
+    versionOk?: boolean;
+    packagesOk?: boolean;
+    missingPackages?: string[];
+    suggestedExecutable?: string | null;
+    suggestedVersion?: string | null;
+  };
+  runtimeWarnings?: string[];
+  suggestedMpiLauncher?: string[];
+  suggestedPythonExecutable?: string;
+};
+
+/** Login-node capability only. This never certifies a scientific run. */
+export function hpcProbeHasQe(profile: Pick<HpcClusterProfile, 'scheduler' | 'runtime'>, probe?: HpcProbeResult | null): boolean {
+  if (!probe?.ok || !probe.solvers.qe || !probe.schedulers[profile.scheduler] || !probe.scratchWritable
+    || !probe.python?.packagesOk || probe.runtimeWarnings?.length) return false;
+  const command = profile.runtime.mpiLauncher[0];
+  const name = command?.split('/').pop();
+  if (name !== 'srun' && name !== 'mpiexec' && name !== 'mpirun') return false;
+  const detected = probe.mpi?.[name];
+  return !!detected && (command === name || command === detected);
+}
+
+const IDENTITY_REGEX = /^~\/\.ssh\/(?:[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}\/){0,6}[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}$/;
+function identityReference(value: unknown): string {
+  if (typeof value !== 'string' || !IDENTITY_REGEX.test(value)) throw new HpcProfileError('Invalid local SSH identity reference.');
+  return value;
 }
 
 const IDENTIFIER_REGEX = /^[A-Za-z0-9][A-Za-z0-9_.@-]{0,95}$/;
@@ -138,7 +187,8 @@ export function validateHpcConnection(raw: unknown): HpcConnectionConfig {
   if (!hpcAuthKinds.includes(authKind)) throw new HpcProfileError(`authKind must be one of: ${hpcAuthKinds.join(', ')}.`);
 
   let privateKeyPath: string | undefined;
-  if (authKind === 'key') {
+  const identityFile = authKind === 'key' && data.identityFile !== undefined ? identityReference(data.identityFile) : undefined;
+  if (authKind === 'key' && !identityFile) {
     privateKeyPath = assertAbsolutePath(data.privateKeyPath, 'privateKeyPath');
   }
 
@@ -168,6 +218,8 @@ export function validateHpcConnection(raw: unknown): HpcConnectionConfig {
     username,
     authKind,
     ...(privateKeyPath ? { privateKeyPath } : {}),
+    ...(identityFile ? { identityFile } : {}),
+    ...(bastionHost && data.bastionIdentityFile !== undefined ? { bastionIdentityFile: identityReference(data.bastionIdentityFile) } : {}),
     ...(bastionHost ? { bastionHost, bastionPort, ...(bastionUser ? { bastionUser } : {}) } : {}),
   };
 }

@@ -1,0 +1,20 @@
+{
+  "schema": "phynite-tool-v2",
+  "target": "local",
+  "publisher": "atlas",
+  "id": "atlas.energy-window",
+  "name": "Energy window",
+  "version": "1.0.0",
+  "description": "Convert an energy from eV to meV and check the difference from a reference.",
+  "logo": "sigma",
+  "minAppVersion": "0.1.38",
+  "capability": "convert-units",
+  "inputs": [{ "id": "energy", "type": "scalar", "unit": "eV" }],
+  "outputs": [{ "id": "result", "type": "scalar", "unit": "meV" }],
+  "fields": [
+    { "id": "compare", "label": "Compare to reference", "type": "toggle", "required": true, "default": true },
+    { "id": "reference", "label": "Reference", "type": "number", "binding": "reference", "default": 125, "visibleWhen": { "field": "compare", "equals": true }, "required": true },
+    { "id": "tolerance", "label": "Tolerance", "type": "number", "binding": "tolerance", "min": 0.001, "default": 0.5, "visibleWhen": { "field": "compare", "equals": true }, "required": true },
+    { "id": "display", "label": "Display unit", "type": "unit", "binding": "displayUnit", "options": ["meV", "eV"], "default": "meV", "required": true }
+  ]
+}

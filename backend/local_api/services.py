@@ -103,6 +103,27 @@ class LocalServices(MetadataServices):
                 return None
             return super().claim_local_calculation(item, worker_id, lease_expires_at, now_epoch, timestamp)
 
+    def _terminal_update(self, update, *args, **kwargs):
+        """Commit the terminal state and its optional local receipt together."""
+        listener = getattr(self, "on_job_finished", None)
+        if not listener:
+            return update(*args, **kwargs)
+        with self.table.atomic():
+            job = update(*args, **kwargs)
+            listener(job)
+            return job
+
+    def finish_local_calculation(self, item, worker_id, status, failure_reason, timestamp,
+                                 effective_resources=None, log_tail=None):
+        return self._terminal_update(super().finish_local_calculation, item, worker_id, status, failure_reason,
+                                     timestamp, effective_resources, log_tail)
+
+    def cancel_queued_local_calculation(self, item, timestamp):
+        return self._terminal_update(super().cancel_queued_local_calculation, item, timestamp)
+
+    def cancel_expired_local_calculation(self, item, now_epoch, timestamp):
+        return self._terminal_update(super().cancel_expired_local_calculation, item, now_epoch, timestamp)
+
     def local_session(self) -> dict:
         profile = self.get_item(self.owner, "PROFILE", "primary") or {}
         return {"mode": "local", "authenticated": False, "user": {"id": self.owner, "email": "", "name": profile.get("name") or "Local Researcher", "groups": [], "isDeveloper": False}, "cloud": {"authenticated": False}}

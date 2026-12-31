@@ -54,6 +54,7 @@ def main() -> None:
     root = Path(__file__).resolve().parents[1]
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=root / "build/local-core")
+    parser.add_argument("--with-transport", action="store_true", help="Include the matching, independently qualified transport wheel")
     parser.add_argument("--check-sources", action="store_true", help="Validate public source paths without building or requiring generated compiler data")
     args = parser.parse_args()
     try:
@@ -79,10 +80,18 @@ def main() -> None:
         parser.error("Install the pinned core build requirements in an isolated build environment first.")
     target = f"{operating_system}-{architecture}"
     output = args.output.resolve()
-    subprocess.run(build_command(root, output, target, manifest), cwd=root, check=True)
+    command = build_command(root, output, target, manifest)
+    if args.with_transport:
+        sys.path.insert(0, str(root))
+        from backend.local_api.transport_runtime import package
+        lock = json.loads((root / "backend/local_api/transport-manifest.json").read_text())
+        wheel = package(root, target, lock["targets"][target])
+        command[-1:-1] = ["--add-data", f"{wheel}:build/transport/{target}"]
+    subprocess.run(command, cwd=root, check=True)
     notices = output / target / "THIRD_PARTY_NOTICES.md"
     subprocess.run([sys.executable, str(root / "scripts/local-core-notices.py"), "--output", str(notices),
                     "--executable", str(output / target / "phynite-core"),
+                    *(["--transport-target", target] if args.with_transport else []),
                     "--pkg-toc", str(output / "work" / target / "phynite-core" / "PKG-00.toc")], cwd=root, check=True)
     print(f"Built {output / target / 'phynite-core'}. Dependency notices: {notices}. Review corresponding-source obligations before distribution.")
 

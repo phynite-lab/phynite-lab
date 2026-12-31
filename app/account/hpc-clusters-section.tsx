@@ -3,41 +3,48 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Server, Plus, Trash2, RefreshCw, CheckCircle2, XCircle, Pencil, Star, Terminal, X } from 'lucide-react';
 import { useLocale } from '../locale-provider';
-import type { HpcAuthKind, HpcClusterProfile, HpcScheduler } from '@/lib/hpc-profile';
+import { hpcProbeHasQe, type HpcAuthKind, type HpcClusterProfile, type HpcConnectionConfig, type HpcProbeResult as ProbeResult, type HpcScheduler } from '@/lib/hpc-profile';
 import { localRequest } from '@/lib/local-api';
 
-type ProbeResult = {
-  ok: boolean;
-  latencyMs: number;
-  system?: string;
-  error?: string;
-  schedulers: Record<string, boolean>;
-  solvers: Record<string, string | null>;
-  scratchWritable?: boolean;
-  suggestedScratchRoot?: string;
-  mpi?: {
-    mpirun?: string | null;
-    mpiexec?: string | null;
-    srunPlugins?: string[];
-    qeMpi?: string | null;
-  };
-  python?: {
-    executable?: string | null;
-    version?: string | null;
-    versionOk?: boolean;
-    packagesOk?: boolean;
-    missingPackages?: string[];
-    suggestedExecutable?: string | null;
-    suggestedVersion?: string | null;
-  };
-  runtimeWarnings?: string[];
-  suggestedMpiLauncher?: string[];
-  suggestedPythonExecutable?: string;
-};
+type SshHost = { alias: string; connection: HpcConnectionConfig };
+type SshDiscovery = { hosts: SshHost[]; partial: boolean };
+
+function ProbeDetails({ probe, scheduler, launcher }: { probe: ProbeResult; scheduler: HpcScheduler; launcher: string[] }) {
+  const { t } = useLocale();
+  if (!probe.ok) return (
+    <div className="hpc-probe-result hpc-probe-fail" role="alert">
+      <XCircle size={15} />
+      <span>{t('Connection test failed', 'Uji koneksi gagal')} · {probe.error}</span>
+    </div>
+  );
+  const missing = t('Missing', 'Tidak ditemukan');
+  const qe = hpcProbeHasQe({ scheduler, runtime: { environmentModules: [], mpiLauncher: launcher } }, probe);
+  const fields = [
+    ['Slurm / OpenPBS', [probe.schedulers.slurm && 'Slurm', probe.schedulers.pbs && 'OpenPBS'].filter(Boolean).join(', ')],
+    ['Quantum ESPRESSO', probe.solvers.qe],
+    [t('LAMMPS (detection only)', 'LAMMPS (hanya deteksi)'), probe.solvers.lammps],
+    ['MPI', [probe.mpi?.srun, probe.mpi?.mpirun, probe.mpi?.mpiexec].filter(Boolean).join(' · ')],
+    ['Python', probe.python?.version && [probe.python.version, probe.python.packagesOk ? t('Packages available', 'Paket tersedia') : t('Check packages', 'Periksa paket')].join(' · ')],
+    ['Scratch', probe.scratchWritable ? t('Writable', 'Bisa ditulisi') : t('Check path', 'Periksa path')],
+  ];
+  return <div className="hpc-cluster-card" role="status">
+    <div className="hpc-probe-result hpc-probe-ok"><CheckCircle2 size={15} />
+      <span>{t('SSH connected', 'SSH terhubung')} ({probe.latencyMs} ms) · {probe.system}</span>
+    </div>
+    <div className="hpc-cluster-details">
+      {fields.map(([title, value]) => <div key={title} className="hpc-detail-item"><span>{title}</span><code>{value || missing}</code></div>)}
+    </div>
+    {!probe.schedulers[scheduler] && <p className="lab-caption">{t('Selected scheduler missing. Check modules or choose another scheduler.', 'Scheduler yang dipilih tidak ditemukan. Periksa modul atau pilih scheduler lain.')}</p>}
+    <p className="lab-caption">{qe
+      ? t('QE prerequisites detected on the login node. Compute nodes remain untested.', 'Prasyarat QE ditemukan di node login. Node komputasi belum diuji.')
+      : t('QE prerequisites incomplete. Check the scheduler, launcher, solver, Python and scratch.', 'Prasyarat QE belum lengkap. Periksa scheduler, launcher, solver, Python, dan scratch.')}</p>
+  </div>;
+}
 
 export function HpcClustersSection({ localMode = false }: { localMode?: boolean }) {
   const { t } = useLocale();
   const [clusters, setClusters] = useState<HpcClusterProfile[]>([]);
+  const [discovery, setDiscovery] = useState<SshDiscovery | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showModal, setShowModal] = useState(false);
@@ -67,6 +74,10 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
   const [username, setUsername] = useState('');
   const [authKind, setAuthKind] = useState<HpcAuthKind>('key');
   const [privateKeyPath, setPrivateKeyPath] = useState('');
+  const [bastionHost, setBastionHost] = useState('');
+  const [bastionUser, setBastionUser] = useState('');
+  const [bastionPort, setBastionPort] = useState('22');
+  const [bastionIdentity, setBastionIdentity] = useState('');
   const [scratchRoot, setScratchRoot] = useState('');
   const [partition, setPartition] = useState('');
   const [nodes, setNodes] = useState('1');
@@ -78,9 +89,9 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
   const [launcherEdited, setLauncherEdited] = useState(false);
   const [pythonExecutable, setPythonExecutable] = useState('');
   const [saving, setSaving] = useState(false);
-  const [detectingScratch, setDetectingScratch] = useState(false);
-  const scratchRequest = useRef(0);
-  const [detectMessage, setDetectMessage] = useState('');
+  const [testingDraft, setTestingDraft] = useState(false);
+  const draftRequest = useRef(0);
+  const [draftResult, setDraftResult] = useState<ProbeResult | null>(null);
   const [formError, setFormError] = useState('');
 
   const fetchClusters = useCallback(async () => {
@@ -88,8 +99,9 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
     try {
       setLoading(true);
       setError('');
-      const data = await localRequest<{ clusters?: unknown }>('hpc/clusters');
-      setClusters(Array.isArray(data.clusters) ? data.clusters as HpcClusterProfile[] : []);
+      const data = await localRequest<{ clusters: HpcClusterProfile[]; probes?: Record<string, ProbeResult> }>('hpc/clusters');
+      setClusters(data.clusters);
+      setProbeResults(Object.fromEntries(data.clusters.map(c => [c.id, data.probes?.[c.profileSha256 ?? ''] ?? null])));
     } catch (err) {
       setError(err instanceof Error ? err.message : t('Failed to load clusters.', 'Gagal memuat kluster.'));
     } finally {
@@ -101,6 +113,20 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
     const timer = window.setTimeout(() => { void fetchClusters(); }, 0);
     return () => window.clearTimeout(timer);
   }, [fetchClusters]);
+
+  const discover = useCallback(async () => {
+    if (!localMode) return;
+    try {
+      setDiscovery(await localRequest<SshDiscovery>('hpc/ssh-hosts'));
+    } catch {
+      setDiscovery({ hosts: [], partial: true });
+    }
+  }, [localMode]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void discover(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [discover]);
 
   const handleTestProbe = async (id: string) => {
     setProbing(prev => ({ ...prev, [id]: true }));
@@ -168,37 +194,35 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
     }
   };
 
-  const buildConnectionPayload = (existing?: HpcClusterProfile) => ({
-    ...existing?.connection,
-    host,
-    port: Number(port) || 22,
-    username,
-    authKind,
-    ...(authKind === 'key' ? { privateKeyPath: privateKeyPath.trim() || undefined } : {}),
+  const buildConnectionPayload = (): HpcConnectionConfig => ({
+    host, port: Number(port), username, authKind,
+    ...(authKind === 'key'
+      ? privateKeyPath.trim().startsWith('~/.ssh/')
+        ? { identityFile: privateKeyPath.trim() }
+        : { privateKeyPath: privateKeyPath.trim() }
+      : {}),
+    ...(bastionHost.trim() ? {
+      bastionHost, bastionPort: Number(bastionPort), bastionUser: bastionUser.trim() || undefined,
+      bastionIdentityFile: bastionIdentity.trim() || undefined,
+    } : {}),
   });
 
-  const handleDetectScratch = async () => {
-    const requestId = ++scratchRequest.current;
-    const existing = editingId ? clusters.find(cluster => cluster.id === editingId) : undefined;
-    setDetectingScratch(true);
+  const handleDraftProbe = async () => {
+    const requestId = ++draftRequest.current;
+    setTestingDraft(true);
     setFormError('');
-    setDetectMessage('');
+    setDraftResult(null);
     try {
-      const data = await localRequest<{ scratchRoot?: string }>('hpc/clusters/detect-scratch', 'POST', {
-        connection: buildConnectionPayload(existing),
-      });
-      if (requestId !== scratchRequest.current) return;
-      if (!data.scratchRoot) {
-        throw new Error(t('Could not detect a writable scratch path.', 'Tidak dapat mendeteksi path scratch yang bisa ditulisi.'));
-      }
-      setScratchRoot(data.scratchRoot);
-      setDetectMessage(t(`Detected writable path: ${data.scratchRoot}`, `Terdeteksi path writable: ${data.scratchRoot}`));
+      const { probe } = await localRequest<{ probe: ProbeResult }>('hpc/probe', 'POST', buildProfileDraft());
+      if (requestId !== draftRequest.current) return;
+      setDraftResult(probe);
+      if (!scratchRoot.trim() && probe.scratchWritable && probe.suggestedScratchRoot) setScratchRoot(probe.suggestedScratchRoot);
     } catch (err) {
-      if (requestId === scratchRequest.current) {
-        setFormError(err instanceof Error ? err.message : t('Failed to auto-detect remote scratch root.', 'Gagal mendeteksi direktori scratch remote secara otomatis.'));
+      if (requestId === draftRequest.current) {
+        setFormError(err instanceof Error ? err.message : t('Connection test failed.', 'Uji koneksi gagal.'));
       }
     } finally {
-      if (requestId === scratchRequest.current) setDetectingScratch(false);
+      if (requestId === draftRequest.current) setTestingDraft(false);
     }
   };
 
@@ -235,12 +259,7 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
     }
   };
 
-  const handleSaveCluster = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    setFormError('');
-    setDetectMessage('');
-
+  const buildProfileDraft = () => {
     const rawModules = modulesText.split('\n').map(module => module.trim()).filter(Boolean);
     const existing = editingId ? clusters.find(cluster => cluster.id === editingId) : undefined;
     const launcherArgs = mpiLauncherText.trim()
@@ -248,11 +267,11 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
       : (scheduler === 'slurm' ? ['srun', '--mpi=pmix', '--ntasks={ranks}'] : ['mpiexec', '-n', '{ranks}']);
 
     const trimmedScratch = scratchRoot.trim();
-    const payload = {
+    return {
       name,
       scheduler,
       isDefault: editingId ? Boolean(clusters.find(cluster => cluster.id === editingId)?.isDefault) : clusters.length === 0,
-      connection: buildConnectionPayload(existing),
+      connection: buildConnectionPayload(),
       storage: {
         ...existing?.storage,
         scratchRoot: trimmedScratch,
@@ -272,7 +291,18 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
         queue: partition.trim() || undefined,
       },
     };
+  };
 
+  const handleSaveCluster = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (testingDraft || saving) return;
+    if (!scratchRoot.trim()) {
+      setFormError(t('Enter a scratch path or test the connection first.', 'Masukkan path scratch atau uji koneksi terlebih dahulu.'));
+      return;
+    }
+    setSaving(true);
+    setFormError('');
+    const payload = buildProfileDraft();
     try {
       await localRequest(editingId ? `hpc/clusters/${encodeURIComponent(editingId)}` : 'hpc/clusters', editingId ? 'PUT' : 'POST', payload);
       setShowModal(false);
@@ -286,8 +316,8 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
   };
 
   const resetForm = () => {
-    scratchRequest.current += 1;
-    setDetectingScratch(false);
+    draftRequest.current += 1;
+    setTestingDraft(false);
     setEditingId(null);
     setScheduler('slurm');
     setName('');
@@ -296,6 +326,10 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
     setUsername('');
     setAuthKind('key');
     setPrivateKeyPath('');
+    setBastionHost('');
+    setBastionUser('');
+    setBastionPort('22');
+    setBastionIdentity('');
     setScratchRoot('');
     setPartition('');
     setNodes('1');
@@ -306,19 +340,34 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
     setMpiLauncherText('srun --mpi=pmix --ntasks={ranks}');
     setLauncherEdited(false);
     setPythonExecutable('');
-    setDetectMessage('');
+    setDraftResult(null);
     setFormError('');
+  };
+
+  const fillConnection = (connection: HpcConnectionConfig) => {
+    setHost(connection.host);
+    setPort(String(connection.port));
+    setUsername(connection.username);
+    setAuthKind(connection.authKind);
+    setPrivateKeyPath(connection.identityFile ?? connection.privateKeyPath ?? '');
+    setBastionHost(connection.bastionHost ?? '');
+    setBastionUser(connection.bastionUser ?? '');
+    setBastionPort(String(connection.bastionPort ?? 22));
+    setBastionIdentity(connection.bastionIdentityFile ?? '');
+  };
+
+  const importHost = (item: SshHost) => {
+    resetForm();
+    setName(item.alias.slice(0, 100));
+    fillConnection(item.connection);
+    setShowModal(true);
   };
 
   const editCluster = (cluster: HpcClusterProfile) => {
     setEditingId(cluster.id);
     setName(cluster.name);
     setScheduler(cluster.scheduler);
-    setHost(cluster.connection.host);
-    setPort(String(cluster.connection.port));
-    setUsername(cluster.connection.username);
-    setAuthKind(cluster.connection.authKind);
-    setPrivateKeyPath(cluster.connection.privateKeyPath ?? '');
+    fillConnection(cluster.connection);
     setScratchRoot(cluster.storage.scratchRoot);
     setPartition(cluster.defaults.queue ?? '');
     setNodes(String(cluster.defaults.nodes));
@@ -329,7 +378,7 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
     setMpiLauncherText((cluster.runtime?.mpiLauncher ?? []).join(' '));
     setLauncherEdited(false);
     setPythonExecutable(cluster.runtime?.pythonExecutable ?? '');
-    setDetectMessage('');
+    setDraftResult(null);
     setFormError('');
     setShowModal(true);
   };
@@ -360,6 +409,31 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
         </button>}
       </div>
 
+      {localMode && <div className="hpc-cluster-card">
+        <div className="hpc-cluster-card-header">
+          <strong>{t('From SSH config', 'Dari konfigurasi SSH')}</strong>
+          <button type="button" className="lab-button" onClick={() => void discover()}>
+            <RefreshCw size={13} />{t('Refresh', 'Muat ulang')}
+          </button>
+        </div>
+        <p className="lab-caption">{t('Import opens a local draft. Review each host and verify its host key before testing.', 'Impor membuka draf lokal. Periksa setiap host dan verifikasi kuncinya sebelum menguji.')}</p>
+        {!discovery ? <p className="lab-caption">{t('Reading SSH aliases…', 'Membaca alias SSH…')}</p>
+          : !discovery.hosts.length && <p className="lab-caption">{t('No supported aliases in ~/.ssh/config. Use Add Cluster for manual setup.', 'Tidak ada alias yang didukung di ~/.ssh/config. Gunakan Tambah Kluster untuk pengaturan manual.')}</p>}
+        {discovery?.partial && <p className="lab-caption">{t('Some configuration was skipped. Only literal hosts, safe local includes and a single jump are supported.', 'Sebagian konfigurasi dilewati. Hanya host literal, berkas include lokal yang aman, dan satu perantara yang didukung.')}</p>}
+        <div className="hpc-cluster-list" style={{ maxHeight: 280, overflowY: 'auto' }}>
+          {discovery?.hosts.map(item => {
+            const c = item.connection;
+            return <div className="hpc-cluster-card-header" key={item.alias}>
+              <div className="hpc-detail-item">
+                <strong>{item.alias}</strong>
+                <code>{c.username}@{c.host}:{c.port}{c.bastionHost && ` via ${c.bastionUser}@${c.bastionHost}:${c.bastionPort}`}</code>
+              </div>
+              <button type="button" className="lab-button" onClick={() => importHost(item)} aria-label={t(`Import ${item.alias}`, `Impor ${item.alias}`)}>{t('Import', 'Impor')}</button>
+            </div>;
+          })}
+        </div>
+      </div>}
+
       {loading && <p className="lab-caption">{t('Loading clusters…', 'Memuat daftar kluster…')}</p>}
       {error && <p className="settings-notice" role="alert">{error}</p>}
 
@@ -381,16 +455,16 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
                   <button
                     type="button"
                     className="lab-button"
-                    disabled={isProbing}
+                    disabled={isProbing || settingUpVenv[c.id]}
                     onClick={() => void handleTestProbe(c.id)}
                   >
                     <RefreshCw size={13} className={isProbing ? 'animate-spin' : ''} />
-                    {isProbing ? t('Testing…', 'Menguji…') : t('Test Probe', 'Uji Probe')}
+                    {isProbing ? t('Testing…', 'Menguji…') : t('Test connection', 'Uji koneksi')}
                   </button>
                   <button
                     type="button"
                     className="lab-button"
-                    disabled={settingUpVenv[c.id]}
+                    disabled={isProbing || settingUpVenv[c.id]}
                     onClick={() => void handleAutoSetupVenv(c.id)}
                     title={hasVenv
                       ? t('Python virtualenv is configured. Click to reinstall or repair packages on cluster', 'Venv Python sudah terkonfigurasi. Klik untuk menginstall ulang atau memperbaiki paket di kluster')
@@ -412,6 +486,7 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
                   <button
                     type="button"
                     className="lab-button"
+                    disabled={isProbing || settingUpVenv[c.id]}
                     onClick={() => editCluster(c)}
                     aria-label={t('Edit cluster', 'Edit kluster')}
                   >
@@ -433,6 +508,7 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
                   <div className="hpc-detail-item">
                     <span className="hpc-detail-label">{t('Host', 'Host')}:</span>
                     <code>{c.connection.username}@{c.connection.host}:{c.connection.port}</code>
+                    {c.connection.bastionHost && <code>via {c.connection.bastionUser || c.connection.username}@{c.connection.bastionHost}:{c.connection.bastionPort}</code>}
                   </div>
                   <div className="hpc-detail-item">
                     <span className="hpc-detail-label">{t('Scratch', 'Scratch')}:</span>
@@ -480,27 +556,13 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
 
               {probe && (
                 <>
-                  <div className={`hpc-probe-result ${probe.ok ? 'hpc-probe-ok' : 'hpc-probe-fail'}`}>
-                    {probe.ok ? (
-                      <>
-                        <CheckCircle2 size={15} />
-                        <span>{t('Connected', 'Terhubung')} ({probe.latencyMs}ms) · {probe.system}</span>
-                        {probe.solvers?.qe && <small>· pw.x: {probe.solvers.qe}</small>}
-                        {probe.python?.version && <small>· python: {probe.python.version}</small>}
-                      </>
-                    ) : (
-                      <>
-                        <XCircle size={15} />
-                        <span>{t('Probe failed', 'Uji koneksi gagal')}: {probe.error}</span>
-                      </>
-                    )}
-                  </div>
+                  <ProbeDetails probe={probe} scheduler={c.scheduler} launcher={c.runtime.mpiLauncher} />
                   {probe.ok && probe.runtimeWarnings && probe.runtimeWarnings.length > 0 && (
                     <div className="hpc-probe-result hpc-probe-fail" role="alert" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
                       <span>{probe.runtimeWarnings.join(' ')}</span>
                       {(probe.suggestedMpiLauncher?.length || probe.suggestedPythonExecutable) && (
                         <button type="button" className="lab-button" onClick={() => void applyRecommendedRuntime(c, probe)}>
-                          {t('Apply recommended runtime', 'Terapkan pengaturan runtime')}
+                          {t('Apply and retest runtime', 'Terapkan dan uji ulang runtime')}
                         </button>
                       )}
                     </div>
@@ -520,7 +582,7 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
                           className="lab-button"
                           onClick={() => void applySuggestedScratch(c, probe.suggestedScratchRoot!)}
                         >
-                          {t('Use detected path', 'Gunakan path terdeteksi')}
+                          {t('Use path and retest', 'Gunakan path dan uji ulang')}
                         </button>
                       )}
                     </div>
@@ -561,12 +623,13 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
               <h3 id={modalTitle}>{editingId ? t('Edit HPC Cluster Profile', 'Edit Profil Kluster HPC') : t('Add HPC Cluster Profile', 'Tambah Profil Kluster HPC')}</h3>
               <button type="button" className="lab-button lab-button-quiet" disabled={saving} aria-label={t('Close HPC profile', 'Tutup profil HPC')} onClick={() => modal.current?.close()}><X size={16} aria-hidden="true" /></button>
             </header>
-            <form onSubmit={handleSaveCluster} className="hpc-modal-form">
+            <form onSubmit={handleSaveCluster} onChange={() => setDraftResult(null)} className="hpc-modal-form">
+              <fieldset disabled={testingDraft || saving} className="hpc-modal-form" style={{ padding: 0, border: 0, minWidth: 0, margin: 0 }}>
               {formError && <p className="settings-notice" role="alert">{formError}</p>}
               <div className="lab-field-grid">
                 <label>
                   <span>{t('Profile Name', 'Nama Profil')}</span>
-                  <input type="text" required placeholder="misal: BRIN Mahameru - DFT" value={name} onChange={e => setName(e.target.value)} />
+                  <input type="text" required maxLength={100} placeholder="misal: BRIN Mahameru - DFT" value={name} onChange={e => setName(e.target.value)} />
                 </label>
                 <label>
                   <span>{t('Scheduler Type', 'Tipe Scheduler')}</span>
@@ -587,60 +650,56 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
               <div className="lab-field-grid">
                 <label>
                   <span>{t('Login Host', 'Host Login Node')}</span>
-                  <input type="text" required disabled={detectingScratch || saving} placeholder="login2.hpc.brin.go.id" value={host} onChange={e => setHost(e.target.value)} />
+                  <input type="text" required disabled={testingDraft || saving} placeholder="login2.hpc.brin.go.id" value={host} onChange={e => setHost(e.target.value)} />
                 </label>
                 <label>
                   <span>{t('Port', 'Port')}</span>
-                  <input type="number" required disabled={detectingScratch || saving} value={port} onChange={e => setPort(e.target.value)} />
+                  <input type="number" min="1" max="65535" required disabled={testingDraft || saving} value={port} onChange={e => setPort(e.target.value)} />
                 </label>
               </div>
 
               <div className="lab-field-grid">
                 <label>
                   <span>{t('SSH Username', 'Username SSH')}</span>
-                  <input type="text" required disabled={detectingScratch || saving} placeholder="user" value={username} onChange={e => setUsername(e.target.value)} />
+                  <input type="text" required disabled={testingDraft || saving} placeholder="user" value={username} onChange={e => setUsername(e.target.value)} />
                 </label>
                 <label>
                   <span>{t('Authentication', 'Autentikasi')}</span>
-                  <select disabled={detectingScratch || saving} value={authKind} onChange={e => setAuthKind(e.target.value as HpcAuthKind)}>
+                  <select disabled={testingDraft || saving} value={authKind} onChange={e => setAuthKind(e.target.value as HpcAuthKind)}>
                     <option value="key">Private key</option>
                     <option value="agent">SSH agent</option>
                   </select>
                 </label>
                 <label>
                   <span>{t('Private Key Path (Local)', 'Path Kunci Privat (Lokal)')}</span>
-                  <input type="text" disabled={authKind !== 'key' || detectingScratch || saving} placeholder="/Users/name/.ssh/id_ed25519" value={privateKeyPath} onChange={e => setPrivateKeyPath(e.target.value)} />
+                  <input type="text" disabled={authKind !== 'key' || testingDraft || saving} placeholder="~/.ssh/id_ed25519" required={authKind === 'key'} value={privateKeyPath} onChange={e => setPrivateKeyPath(e.target.value)} />
                 </label>
               </div>
 
+              <details open={Boolean(bastionHost)}>
+                <summary className="lab-caption">{t('Jump host (optional)', 'Host perantara (opsional)')}</summary>
+                <div className="lab-field-grid">
+                  <label><span>{t('Jump host', 'Host perantara')}</span><input value={bastionHost} onChange={e => setBastionHost(e.target.value)} /></label>
+                  <label><span>{t('Jump port', 'Port perantara')}</span><input type="number" min="1" max="65535" value={bastionPort} onChange={e => setBastionPort(e.target.value)} /></label>
+                  <label><span>{t('Jump user', 'Pengguna perantara')}</span><input value={bastionUser} placeholder={username} onChange={e => setBastionUser(e.target.value)} /></label>
+                  <label><span>{t('Jump identity (optional)', 'Identitas perantara (opsional)')}</span><input value={bastionIdentity} placeholder="SSH agent" onChange={e => setBastionIdentity(e.target.value)} /></label>
+                </div>
+              </details>
               <div className="lab-field-grid">
                 <label style={{ gridColumn: '1 / -1' }}>
-                  <span>{t('Remote Scratch Root (optional)', 'Direktori Scratch Remote (opsional)')}</span>
-                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                    <input
-                      type="text"
-                      disabled={detectingScratch || saving}
-                      style={{ flex: 1 }}
-                      placeholder={t('Leave blank to auto-detect via SSH', 'Kosongkan untuk deteksi otomatis via SSH')}
-                      value={scratchRoot}
-                      onChange={e => { setScratchRoot(e.target.value); setDetectMessage(''); }}
-                    />
-                    <button
-                      type="button"
-                      className="lab-button"
-                      disabled={detectingScratch || saving || !host.trim() || !username.trim() || (authKind === 'key' && !privateKeyPath.trim())}
-                      onClick={() => void handleDetectScratch()}
-                    >
-                      {detectingScratch ? t('Detecting…', 'Mendeteksi…') : t('Auto-detect', 'Deteksi otomatis')}
-                    </button>
-                  </div>
-                  <small style={{ color: 'var(--muted, #666)', fontSize: '11px', marginTop: '2px' }}>
-                    {detectMessage || t(
-                      'Leave blank to detect $SCRATCH or $HOME/phynite-work automatically over SSH when saving.',
-                      'Kosongkan agar otomatis mendeteksi $SCRATCH atau $HOME/phynite-work lewat SSH saat disimpan.',
-                    )}
-                  </small>
+                  <span>{t('Remote Scratch Root', 'Direktori Scratch Remote')}</span>
+                  <input type="text" required placeholder={t('Enter a path or test to detect', 'Masukkan path atau uji untuk mendeteksi')} value={scratchRoot} onChange={e => setScratchRoot(e.target.value)} />
                 </label>
+                <div className="hpc-cluster-actions" style={{ gridColumn: '1 / -1' }}>
+                  <button type="button" className="lab-button" disabled={!name.trim() || !host.trim() || !username.trim() || (authKind === 'key' && !privateKeyPath.trim())} onClick={() => void handleDraftProbe()}>
+                    {testingDraft ? t('Testing…', 'Menguji…') : t('Test connection', 'Uji koneksi')}
+                  </button>
+                  <small>{t('Checks the login node over SSH. No jobs are submitted.', 'Memeriksa node login lewat SSH. Tidak mengirim tugas.')}</small>
+                </div>
+                {draftResult && <div style={{ gridColumn: '1 / -1' }}>
+                  <ProbeDetails probe={draftResult} scheduler={scheduler} launcher={buildProfileDraft().runtime.mpiLauncher} />
+                  {draftResult.runtimeWarnings?.map(warning => <p className="lab-caption" key={warning}>{warning}</p>)}
+                </div>}
                 <label style={{ gridColumn: '1 / -1' }}>
                   <span>{t('Default Partition/Queue', 'Partisi / Antrean Default')}</span>
                   <input type="text" placeholder="misal: cpu, normal" value={partition} onChange={e => setPartition(e.target.value)} />
@@ -745,13 +804,12 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
                 </label>
               </div>
 
+              </fieldset>
               <div className="lab-modal-footer">
                 <button type="button" className="lab-button" disabled={saving} onClick={() => modal.current?.close()}>{t('Cancel', 'Batal')}</button>
-                <button type="submit" className="lab-button lab-button-primary" disabled={saving || detectingScratch || Boolean(editingId && settingUpVenv[editingId])}>
+                <button type="submit" className="lab-button lab-button-primary" disabled={saving || testingDraft || Boolean(editingId && settingUpVenv[editingId])}>
                   {saving
-                    ? (!scratchRoot.trim()
-                        ? t('Detecting scratch & saving…', 'Mendeteksi scratch & menyimpan…')
-                        : t('Saving…', 'Menyimpan…'))
+                    ? t('Saving…', 'Menyimpan…')
                     : editingId
                       ? t('Update Cluster Profile', 'Perbarui Profil Kluster')
                       : t('Save Cluster Profile', 'Simpan Profil Kluster')}

@@ -27,6 +27,7 @@ from backend.local_api.domain.phynite_core import ApiError, FINAL_JOB_STATES, ow
 
 from backend.local_api.domain.compute_preferences import personal_limits, validate_personal_defaults
 
+from backend.local_worker.scheduler_state import local_receipt
 from backend.local_api.domain.storage_quota import storage_limit
 
 def nonnegative_amount(value: Any) -> float:
@@ -266,7 +267,7 @@ class AccountApi:
         compute["compute"]["quantaMeasuredRuns"] = quanta_measured_runs
         compute["compute"]["quantaUnmeasuredRuns"] = len(jobs) - quanta_measured_runs
         def public_run(job: dict[str, Any]) -> dict[str, Any]:
-            return {**{key: job.get(key) for key in ("id", "name", "projectId", "status", "computePhase", "calculationType", "computeTarget", "vcpus", "memoryMiB", "effectiveVcpus", "effectiveMemoryMiB", "createdAt", "startedAt", "completedAt", "cloudMode", "computeProfileId", "computeSeconds", "fundedComputeSeconds")},
+            return {**local_receipt(job), **{key: job.get(key) for key in ("id", "name", "projectId", "status", "computePhase", "calculationType", "computeTarget", "vcpus", "memoryMiB", "effectiveVcpus", "effectiveMemoryMiB", "createdAt", "startedAt", "completedAt", "cloudMode", "computeProfileId", "computeSeconds", "fundedComputeSeconds")},
                     **{key: job[key] for key in ("chargedQuanta", "refundedQuanta") if valid_quanta(job.get(key))},
                     "calculationType": job.get("calculationType") or ("LAMMPS simulation" if job.get("entityType") == "MD_SIMULATION" else "OVITO analysis" if job.get("entityType") == "MD_ANALYSIS" else "DFT calculation")}
         compute["recentRuns"] = [public_run(job) for job in sorted(jobs, key=lambda item: item.get("createdAt", ""), reverse=True)[:12]]

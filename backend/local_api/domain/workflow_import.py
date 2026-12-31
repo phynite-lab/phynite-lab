@@ -110,7 +110,7 @@ def import_workflow(api: ProjectWorkflowApi, owner: str, destination: str, paylo
         nodes = []
         for node in selected:
             cloned = copy.deepcopy(node)
-            cloned.update(id=mapping[node["id"]], position={"x": node["position"]["x"] + offset["x"], "y": node["position"]["y"] + offset["y"]}, configuration=remap(node["configuration"]))
+            cloned.update(id=mapping[node["id"]], position={"x": node["position"]["x"] + offset["x"], "y": node["position"]["y"] + offset["y"]}, configuration=cloned["configuration"] if node["kind"] == "tool" else remap(node["configuration"]))
             if cloned.get("groupId") in group_mapping:
                 cloned["groupId"] = group_mapping[cloned["groupId"]]
             else:

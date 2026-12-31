@@ -10,8 +10,7 @@ import { useResearchShell } from './ResearchShellContext';
 export function TeamProjectSearch() {
   const shell = useResearchShell()!;
   const workspace = useCanvasWorkspace();
-  const owned = workspace.projects.filter(item => item.workspace === workspace.selected).map(item => item.code);
-  const team = useTeamProjects(workspace.selected, owned);
+  const team = useTeamProjects(workspace.selected);
   const query = shell.projectQuery.trim().toLocaleLowerCase();
   const matches = [...workspaceProjects(shell.projects, workspace), ...team.projects]
     .filter(item => item.name.toLocaleLowerCase().includes(query))
@@ -19,7 +18,7 @@ export function TeamProjectSearch() {
     .slice(0, 6);
   return <>
     {matches.map(item => 'code' in item
-      ? <button key={item.code} title={item.name} type="button" onClick={() => team.open(item)}><UsersRound size={14} /><span>{item.name}</span></button>
+      ? <button key={item.workspaceId + item.code} title={item.workspaceName + ' · ' + item.name} type="button" onClick={() => team.open(item)}><UsersRound size={14} /><span>{item.name}</span></button>
       : <Link key={item.key} href={item.href} title={item.name}><span>{item.name}</span></Link>)}
     {team.board}
   </>;

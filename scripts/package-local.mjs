@@ -1,4 +1,5 @@
 /** Assemble launcher and native npm packages. Never publishes or downloads. */
+import { build } from 'esbuild';
 import { buildAiExecutor } from './build-ai-executor.mjs';
 import { createHash } from 'node:crypto';
 import { cp, mkdir, readFile, readdir, stat, writeFile, chmod, lstat, realpath, rm } from 'node:fs/promises';
@@ -87,6 +88,13 @@ const launcher = join(output, 'phynite-lab');
 await mkdir(launcher);
 const executorManifest = await buildAiExecutor(join(root, 'work', 'ai-executor.mjs'));
 for (const item of ['bin', 'lib', 'README.md']) await cp(join(template, item), join(launcher, item), { recursive: true });
+// Keep public literature independent of the desktop app and its credentials.
+const literature = await build({entryPoints:[join(template,'lib/literature.mjs')], bundle:true,
+  platform:'node', target:'node22', format:'esm', legalComments:'eof', metafile:true, write:false});
+if (Object.keys(literature.metafile.inputs).some(path => path.includes('node_modules/'))) {
+  throw new Error('Review new literature dependencies and include third-party notices before packaging.');
+}
+await writeFile(join(launcher,'lib/literature.mjs'),literature.outputFiles[0].contents);
 await cp(join(root, 'work', 'ai-executor.mjs'), join(launcher, 'lib', 'ai-executor.mjs'));
 await cp(join(root, 'work', 'ai-executor.mjs.json'), join(launcher, 'lib', 'ai-executor.mjs.json'));
 await writeFile(join(launcher, 'LICENSE'), license);

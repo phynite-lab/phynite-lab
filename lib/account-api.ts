@@ -1,3 +1,4 @@
+import { parseDispatch, type Dispatch } from './scheduler-reading.ts';
 import type { AccountSettings } from './account-settings';
 
 export type PlanId = 'free' | 'personal' | 'research' | 'enterprise';
@@ -34,7 +35,7 @@ export type AccountUsage = {
   activeRuns?: AccountUsageRun[];
 };
 
-export type AccountUsageRun = { id: string; name: string; projectId?: string; calculationType: string; status: string; computePhase?: string; cloudMode?: string; computeProfileId?: string; computeSeconds?: number; chargedQuanta?: number; refundedQuanta?: number; fundedComputeSeconds?: number; computeTarget?: string; vcpus?: number; memoryMiB?: number; effectiveVcpus?: number; effectiveMemoryMiB?: number; createdAt?: string; startedAt?: string; completedAt?: string };
+export type AccountUsageRun = Dispatch & { id: string; name: string; projectId?: string; calculationType: string; status: string; computePhase?: string; cloudMode?: string; computeProfileId?: string; computeSeconds?: number; chargedQuanta?: number; refundedQuanta?: number; fundedComputeSeconds?: number; computeTarget?: string; vcpus?: number; memoryMiB?: number; effectiveVcpus?: number; effectiveMemoryMiB?: number; createdAt?: string; startedAt?: string; completedAt?: string };
 
 export type AccountComputeUsage = Pick<AccountUsage, 'measuredAt' | 'compute' | 'recentRuns'> & { activeRuns?: AccountUsageRun[] };
 
@@ -128,6 +129,7 @@ export function parseAccountComputeUsage(value: unknown): AccountComputeUsage {
 
 function parseUsageRun(run: UnknownRecord, label: string): AccountUsageRun {
   return {
+        ...parseDispatch(run),
         id: text(run.id, 'Run identity'),
         name: text(run.name, 'Run name'),
         projectId: optionalText(run.projectId, 'Project identity'),

@@ -1,0 +1,60 @@
+/* Hallmark · scope: app · genre: modern-minimal · theme: Phynite Lab · signature: inline receipts · v2.0.0 */
+/* Preserve the tabular scan line and reveal scientific allocation details on request. */
+.settings-page--resources .settings-page-heading .lab-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.settings-page--resources .usage-stamp { margin:-8px 0 24px; color:var(--v6-muted); font-variant-numeric:tabular-nums; }
+.usage-stamp span { margin-left:12px; font-weight:500; }
+.settings-page--resources .settings-group:empty { display:none; }
+.settings-page--resources .archive-import { position:relative; overflow:hidden; cursor:pointer; flex:none; }
+.settings-page--resources .archive-import input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
+.settings-page--resources .archive-import:has(input:disabled) { background:var(--v6-panel); color:var(--v6-muted); cursor:wait; }
+.settings-page--resources .archive-import input:disabled { pointer-events:none; }
+.settings-page--resources .archive-import:has(input:focus-visible), .receipt-entry button:focus-visible {
+  outline:2px solid var(--v6-focus); outline-offset:2px;
+}
+.receipt-table {
+  border-collapse:collapse; width:100%; table-layout:fixed; text-align:left;
+  color:var(--v6-ink); font-size:var(--research-text-base,12px); font-variant-numeric:tabular-nums;
+}
+.receipt-table :is(th,td) { text-align:left; vertical-align:middle; padding:0 8px; font-weight:400; overflow-wrap:anywhere; }
+.receipt-table th:first-child { padding-left:16px; width:32%; }
+.receipt-table :is(th,td):last-child { text-align:right; padding-right:16px; }
+.receipt-table thead th { padding-block:8px; color:var(--v6-muted); font-size:calc(11.5px * var(--ui-text-scale,1)); }
+.receipt-entry { border-top:1px solid var(--settings-rule); }
+.receipt-entry:has(button:is(:hover,:focus-visible)) { background:var(--v6-hover); }
+.receipt-entry button {
+  position:relative; display:flex; align-items:center; gap:8px; min-height:38px; width:100%; padding:0;
+  font:inherit; text-align:left; background:none; color:inherit; border:0; border-radius:4px; cursor:pointer;
+}
+.receipt-entry button:active { color:var(--v6-focus); }
+.receipt-entry button svg { flex:none; color:var(--v6-muted); transform:rotate(-90deg); }
+.receipt-entry button[aria-expanded=true] svg { transform:none; }
+.receipt-entry button span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.receipt-entry td { color:var(--v6-mid); }
+.receipt-entry td::first-letter { text-transform:uppercase; }
+.receipt-entry + tr > td { padding:0 16px; text-align:left; }
+.receipt-detail { margin:0; padding:4px 0 16px 20px; display:grid; gap:8px 20px; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.receipt-detail > div { display:flex; flex-wrap:wrap; gap:4px 8px; justify-content:space-between; }
+.receipt-detail dt { color:var(--v6-muted); }
+.receipt-detail dd { margin:0; }
+@media (prefers-reduced-motion:no-preference) {
+  .receipt-entry button svg { transition:transform 120ms ease-out; }
+  .receipt-entry { transition:background-color 120ms ease-out; }
+  .receipt-detail { animation:workspace-view-enter var(--workspace-motion-menu) ease-out; }
+}
+@media (pointer:coarse), (max-width:960px) { .receipt-entry button { min-height:44px; } }
+@container settings (max-width:670px) {
+  /* A colspan still allocates phantom columns for hidden cells in a fixed table. */
+  .receipt-table, .receipt-table :is(thead,tbody), .receipt-entry + tr:not([hidden]), .receipt-entry + tr > td { display:block; }
+  .receipt-table thead tr, .receipt-entry {
+    display:grid; align-items:center; grid-template-columns:minmax(0,1fr) 23% 20% 22%;
+  }
+  .receipt-table th:first-child { width:auto; }
+  .receipt-date { display:none; }
+  .receipt-detail { grid-template-columns:minmax(0,1fr); padding-left:0; }
+}
+@container settings (max-width:510px) {
+  .receipt-time { display:none; }
+  .receipt-table thead tr, .receipt-entry { grid-template-columns:minmax(0,1fr) 29% 29%; }
+  .settings-page--resources .usage-stamp span { display:block; margin-left:0; }
+  .settings-page--resources .account-pagination { flex-wrap:wrap; }
+}

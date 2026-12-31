@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from backend.local_api.domain.api import PhyniteApi
 from backend.local_api.domain.phynite_core import ApiError, owner_partition
-from backend.local_api.domain.project_workflow import DEFAULT_QE_DRAFT, ProjectWorkflowApi, encoded, fingerprints
+from backend.local_api.domain.project_workflow import DEFAULT_QE_DRAFT, ProjectWorkflowApi, _study_reference, encoded, fingerprints
 from backend.local_api.services import LocalServices
 
 
@@ -65,7 +65,7 @@ class LocalWorkflowReadinessTests(unittest.TestCase):
             plan = self.call('POST', '/plan', payload)['plan']
             self.assertEqual(len(plan['errors']), 1)
             self.assertEqual(plan['errors'][0]['nodeId'], 'scf')
-            self.assertIn('Install the DFT', plan['errors'][0]['message'])
+            self.assertIn('Install Quantum ESPRESSO', plan['errors'][0]['message'])
             self.assertIn('/workspace?view=modules&module=qe', plan['errors'][0]['message'])
             self.assertEqual(plan['nodes'][-1]['error'], plan['errors'][0]['message'])
             with self.assertRaises(ApiError) as rejected:
@@ -74,6 +74,17 @@ class LocalWorkflowReadinessTests(unittest.TestCase):
             creation.assert_not_called()
         self.assertFalse(self.services.list_owner_items('user-1', 'PROJECT_RUN'))
         self.assertFalse(self.services.list_owner_items('user-1', 'WORKFLOW_ATTEMPT'))
+
+    def test_missing_transport_blocks_a_saved_transport_node_without_blocking_scf(self):
+        workflow = graph()
+        workflow['nodes'][2]['kind'] = 'btp2'
+        for item in workflow['nodes'][1:]:
+            item['configuration'] = {'execution': {'structureId': 'str_1'}}
+        self.call('PUT', payload={'workflow': workflow, 'baseRevision': 0})
+        plan = self.call('POST', '/plan', {'revision': 1, 'targets': ['bands']})['plan']
+        self.assertEqual([error['nodeId'] for error in plan['errors']], ['bands'])
+        self.assertIn('module=btp', plan['errors'][0]['message'])
+        self.assertFalse(self.services.list_owner_items('user-1', 'PROJECT_RUN'))
 
     def test_offline_computer_is_distinct_from_missing_runtime_and_is_owner_scoped(self):
         workflow = graph(); workflow['nodes'] = workflow['nodes'][:2]; workflow['edges'] = workflow['edges'][:1]
@@ -92,7 +103,7 @@ class LocalWorkflowReadinessTests(unittest.TestCase):
                     self.assertIn('/workspace?view=modules&module=qe', message)
                     self.assertIn('install it', message)
                 else:
-                    self.assertIn('/workspace?view=modules&tab=runtimes', message)
+                    self.assertIn('/workspace?view=modules&module=qe', message)
                     self.assertNotIn('install it', message)
 
     def test_runtime_readiness_checks_only_new_execution_not_retained_results_or_inputs(self):
@@ -214,6 +225,9 @@ class LocalWorkflowReadinessTests(unittest.TestCase):
 
         unhydrated_snapshot_wf = copy.deepcopy(minimal)
         unhydrated_snapshot_wf['nodes'][0]['configuration'] = {}
+        unhydrated_snapshot_wf['nodes'][1]['configuration']['parameterStudy'] = {
+            'version': 1, 'studyId': 'study_original', 'parameter': 'cutoff', 'caseIndex': 0, 'value': 60, 'question': 'private question',
+        }
         self.call('PUT', payload={'workflow': minimal, 'baseRevision': 0})
         snapshot = {
             'id': 'run_legacy',
@@ -257,8 +271,23 @@ class LocalWorkflowReadinessTests(unittest.TestCase):
         loaded_after = self.workflow.get_run('user-1', 'prj_1', 'run_legacy')['run']
         self.assertFalse(loaded_after['attempts'][0]['outdated'])
         self.assertFalse(loaded_after['attempts'][1]['outdated'])
+        self.assertEqual(loaded_after['attempts'][1]['executedNode'], {
+            'kind': 'scf', 'name': minimal['nodes'][1]['name'],
+            'study': {'id': 'study_original', 'parameter': 'cutoff', 'caseIndex': 0, 'value': 60},
+        })
         edited_hashes = fingerprints(edited)
         self.assertFalse(self.workflow.attempt_matches_fingerprint('user-1', 'prj_1', scf_attempt, edited_hashes['scf']))
+
+
+    def test_local_study_reference_does_not_include_draft_or_untyped_fields(self):
+        metadata = {'sourceNodeId': 'crystal', 'sourceSha256': 'a'*64, 'templateSha256': 'b'*64}
+        cell = {'vectors': [[5, 0., 0], [0, 5, 0], [0, 0, 5]], 'periodic': [True, True, True]}
+        study = {**metadata, 'referenceCell': cell, 'question': 'private', 'name': 'private'}
+        self.assertEqual(_study_reference(study), {**metadata, 'referenceCell': cell})
+        for extra in ({'note': 'private'}, {'periodic': [1, 1, 1]}, {'vectors': [[1, 0, 0]]},
+                      {'vectors': [[1, 2, float('nan')]]*3}, {'vectors': [['private', 1, 2]]*3}):
+            self.assertEqual(_study_reference({**study, 'referenceCell': {**cell, **extra}}), metadata)
+        self.assertFalse(_study_reference({**study, 'sourceSha256': 'wrong'}))
 
 
 if __name__ == "__main__":

@@ -6,6 +6,10 @@ its own Python interpreter, Python dependencies, solver executables and native
 libraries for one exact operating system and architecture. Installing the npm
 launcher must not require a global Python installation or Docker.
 
+For the separate BoltzTraP2 companion, see [native build and transport
+qualification](transport-runtime.md). Its build is opt-in and bound to the
+exact DFT package lock for the target.
+
 ## Install directly from a reviewed upstream package lock
 
 `backend/local_api/runtime-manifest.json` can include a `conda-lock` entry rather

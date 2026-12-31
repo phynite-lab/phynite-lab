@@ -551,7 +551,7 @@ class MetadataServices:
                 return None
             raise
 
-    def heartbeat_local_calculation(self, item: dict[str, Any], worker_id: str, lease_expires_at: int, progress: int, stage: str | None, log_tail: str | None, timestamp: str, scf_convergence: dict[str, Any] | None=None, effective_resources: dict[str, int] | None=None, compute_phase: str | None=None) -> dict[str, Any]:
+    def heartbeat_local_calculation(self, item: dict[str, Any], worker_id: str, lease_expires_at: int, progress: int, stage: str | None, log_tail: str | None, timestamp: str, scf_convergence: dict[str, Any] | None=None, effective_resources: dict[str, int] | None=None, compute_phase: str | None=None, scheduler_status: dict[str, Any] | None=None) -> dict[str, Any]:
         update_expression = 'SET #progress = :progress, #lease = :lease, #updated = :timestamp, GSI2SK = :lease_sort'
         names = {'#status': 'status', '#progress': 'progress', '#worker': 'localWorkerId', '#lease': 'leaseExpiresAtEpoch', '#updated': 'updatedAt', '#backend': 'computeBackend'}
         values: dict[str, Any] = {':running': 'RUNNING', ':cancel_requested': 'CANCEL_REQUESTED', ':progress': Decimal(progress), ':worker': worker_id, ':lease': Decimal(lease_expires_at), ':timestamp': timestamp, ':local': item.get('computeBackend', 'LOCAL_MAC'), ':lease_sort': f"LEASED#{lease_expires_at:012d}#{item['id']}"}
@@ -567,6 +567,10 @@ class MetadataServices:
             names['#phase'] = 'computePhase'
             values[':phase'] = compute_phase
             update_expression += ', #phase = :phase'
+        if scheduler_status is not None:
+            names['#scheduler_status'] = 'schedulerStatus'
+            values[':scheduler_status'] = scheduler_status
+            update_expression += ', #scheduler_status = :scheduler_status'
         if stage:
             names['#stage'] = 'statusMessage'
             values[':stage'] = stage

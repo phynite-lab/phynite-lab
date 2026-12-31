@@ -1,0 +1,19 @@
+{
+  "schema": "phynite-tool-v2",
+  "id": "example-lab.number-density",
+  "publisher": "example-lab",
+  "name": "Atomic number density",
+  "version": "2.0.0",
+  "description": "Calculate the number of atoms per cubic angstrom in an ordered cell.",
+  "logo": "atom",
+  "minAppVersion": "0.1.38",
+  "fields": [],
+  "target": "local",
+  "capability": "number-density",
+  "inputs": [
+    { "id": "cell", "type": "structure", "unit": "Å" }
+  ],
+  "outputs": [
+    { "id": "result", "type": "scalar", "unit": "atoms/Å³" }
+  ]
+}

@@ -14,12 +14,12 @@ from datetime import datetime, timezone
 from typing import Any
 from backend.local_api.domain.phynite_core import ApiError, json_safe, new_id, owner_partition, require_owner_item, require_project, response, storage_owner, utc_now
 WORKFLOW_PATH = re.compile('^/v1/projects/([A-Za-z0-9_-]+)/workflow(?:/(plan|runs|import)(?:/([A-Za-z0-9_-]+)(?:/(cancel))?)?)?$')
-PORTS = {'structure': (None, 'structure'), 'trajectory': (None, 'trajectory'), 'scf': ('structure', 'electronic'), 'relax': ('structure', 'structure'), 'bands': (('electronic', 'structure'), 'dataset'), 'dos': ('electronic', 'dataset'), 'phonon': ('electronic', 'dataset'), 'btp2': ('electronic', 'dataset'), 'md': ('structure', 'trajectory'), 'md-analysis': ('trajectory', 'dataset'), 'extract-frame': ('trajectory', 'structure'), 'figure': ('dataset', 'dataset'), 'legacy': (None, 'dataset')}
+PORTS = {'tool': (('structure', 'scalar'), 'scalar'), 'structure': (None, 'structure'), 'trajectory': (None, 'trajectory'), 'scf': ('structure', 'electronic'), 'relax': ('structure', 'structure'), 'bands': (('electronic', 'structure'), 'dataset'), 'dos': ('electronic', 'dataset'), 'phonon': ('electronic', 'dataset'), 'btp2': ('electronic', 'dataset'), 'md': ('structure', 'trajectory'), 'md-analysis': ('trajectory', 'dataset'), 'extract-frame': ('trajectory', 'structure'), 'figure': ('dataset', 'dataset'), 'legacy': (None, 'dataset')}
 JOB_KINDS = {'md': 'MD_SIMULATION', 'md-analysis': 'MD_ANALYSIS'}
 RUNTIME_MODULES = {
-    'qe': ('DFT', 'Quantum ESPRESSO', 'qe'),
-    'md-simulation': ('MD', 'LAMMPS', 'lammps'),
-    'md-analysis': ('MD analysis', 'OVITO', 'ovito'),
+    'qe': ('Quantum ESPRESSO', 'qe'),
+    'md-simulation': ('LAMMPS', 'lammps'),
+    'md-analysis': ('OVITO', 'ovito'),
 }
 DFT_TYPES = {'scf': 'Total energy', 'relax': 'Structural relaxation', 'bands': 'Band structure', 'dos': 'Density of states', 'phonon': 'Phonon dispersion', 'btp2': 'Thermoelectric properties'}
 SUCCESS = {'completed', 'ready', 'reused'}
@@ -100,6 +100,26 @@ def digest(value: Any) -> str:
 
 def identifier(value: Any) -> bool:
     return isinstance(value, str) and bool(re.fullmatch('[A-Za-z0-9_-]{1,200}', value))
+
+def _study_reference(study: dict[str, Any]) -> dict[str, Any]:
+    """Local immutable study evidence, never the full draft or its private notes."""
+    source_id = study.get('sourceNodeId')
+    if not identifier(source_id) or not all(isinstance(study.get(key), str) and
+        re.fullmatch('[a-f0-9]{64}', study[key]) for key in ('sourceSha256', 'templateSha256')):
+        return {}
+    result = {key: study[key] for key in ('sourceNodeId', 'sourceSha256', 'templateSha256')}
+    cell = study.get('referenceCell')
+    if not isinstance(cell, dict) or set(cell) != {'vectors', 'periodic'}:
+        return result
+    vectors, periodic = cell['vectors'], cell['periodic']
+    if (isinstance(periodic, list) and len(periodic) == 3 and all(type(enabled) is bool for enabled in periodic)
+            and isinstance(vectors, list) and len(vectors) == 3
+            and all(isinstance(row, list) and len(row) == 3 and
+                    all(type(x) in (int, float) and -2**53 < x < 2**53 and math.isfinite(x) for x in row)
+                    for row in vectors)):
+        result['referenceCell'] = cell
+    return result
+
 
 def order(graph: dict[str, Any], targets: list[str] | None=None) -> list[str]:
     nodes = {node['id'] for node in graph['nodes']}
@@ -192,6 +212,12 @@ def validate_graph(value: Any, project_id: str) -> dict[str, Any]:
         if node.get('groupId') and (not any((group['id'] == node['groupId'] and node['id'] in group['nodeIds'] for group in value['groups']))):
             fail('Node group does not exist.')
     order(value)
+    tool_nodes = [node for node in nodes.values() if node['kind'] == 'tool']
+    if tool_nodes:
+        from backend.local_api.domain.workflow_compiler import invoke
+        if any(node['resources'] or 'legacy' in node for node in tool_nodes):
+            fail('Tools only accept connected inputs and parameters.')
+        invoke('inspectToolGraph', [tool_nodes, value['edges'], False])
     return copy.deepcopy(value)
 
 def canonical_configuration(configuration: dict[str, Any], kind: str | None=None, inherits_scf: bool | None=None) -> dict[str, Any]:
@@ -484,7 +510,7 @@ class ProjectWorkflowApi:
         return self._run_snapshot_hashes[cache_key].get(node_id) == fingerprint
 
     def find_reusable(self, owner: str, project: str, node: dict[str, Any], fingerprint: str) -> dict[str, Any] | None:
-        if node['kind'] in {'structure', 'trajectory', 'figure', 'legacy'}:
+        if node['kind'] in {'structure', 'trajectory', 'figure', 'legacy', 'tool'}:
             return None
         if owner not in self._attempt_candidates:
             self._attempt_candidates[owner] = self.services.list_owner_items(owner, 'WORKFLOW_ATTEMPT')
@@ -573,9 +599,11 @@ class ProjectWorkflowApi:
         for node_id in execution_order:
             if any((source in deferred_nodes or nodes_by_id[source]['kind'] in {'extract-frame', 'relax'} for source in input_sources[node_id])):
                 deferred_nodes.add(node_id)
-        needs_compiler = any((node['id'] in execution_order and (node['kind'] in DFT_TYPES and node['configuration'].get('compilerVersion') == 1 or (node['kind'] == 'md' and isinstance(node['configuration'].get('components'), list))) for node in graph['nodes']))
+        needs_compiler = any((node['id'] in execution_order and (node['kind'] == 'tool' or node['kind'] in DFT_TYPES and node['configuration'].get('compilerVersion') == 1 or (node['kind'] == 'md' and isinstance(node['configuration'].get('components'), list))) for node in graph['nodes']))
         from backend.local_api.domain.workflow_compiler import invoke
         compiled = invoke('prepareNodes', [graph, execution_order]) if needs_compiler else {}
+        tools = [nodes_by_id[key] for key in execution_order if nodes_by_id[key]['kind'] == 'tool']
+        tool_issues = {item['id']: item.get('issue') for item in invoke('inspectToolGraph', [tools, graph['edges'], True])} if tools else {}
         planned: list[dict[str, Any]] = []
         errors: list[dict[str, str]] = []
         estimated_micros = 0
@@ -585,7 +613,9 @@ class ProjectWorkflowApi:
             node = next((node for node in graph['nodes'] if node['id'] == node_id))
             input_edges = [edge for edge in graph['edges'] if edge['target'] == node_id]
             error = None
-            if PORTS[node['kind']][0] and (not input_edges):
+            if node['kind'] == 'tool':
+                error = tool_issues[node_id]
+            elif PORTS[node['kind']][0] and (not input_edges):
                 error = 'Connect the required input.'
             deferred = False
             if node['kind'] in DFT_TYPES and node['configuration'].get('compilerVersion') == 1:
@@ -619,7 +649,7 @@ class ProjectWorkflowApi:
             legacy_result = self.retained_legacy_result(owner, project, node) if node['kind'] == 'legacy' else None
             if node['kind'] == 'legacy' and (not legacy_result):
                 error = 'Open the preserved legacy editor to run this configuration.'
-            if node['kind'] not in {'structure', 'trajectory', 'figure', 'legacy', 'extract-frame'} and (not node['configuration'].get('execution')) and (not deferred):
+            if node['kind'] not in {'structure', 'trajectory', 'figure', 'legacy', 'extract-frame', 'tool'} and (not node['configuration'].get('execution')) and (not deferred):
                 error = node['configuration'].get('configurationError') or 'Configure this module before running.'
             if node['kind'] == 'extract-frame' and (type(node['configuration'].get('frame')) is not int or node['configuration']['frame'] < 0 or node['configuration'].get('coordinateUnit') != 'angstrom' or (not isinstance(node['configuration'].get('periodic'), list)) or (len(node['configuration']['periodic']) != 3) or any((type(axis) is not bool for axis in node['configuration']['periodic']))):
                 error = 'Choose an explicit frame and confirm angstrom coordinates.'
@@ -653,19 +683,22 @@ class ProjectWorkflowApi:
                 raise ApiError(400, 'Submit online compute through the optional Cloud connection. This workflow runner executes on Your computer.', 'INVALID_COMPUTE_TARGET')
             capability = 'qe' if node['kind'] in DFT_TYPES else 'md-simulation' if node['kind'] == 'md' else 'md-analysis' if node['kind'] in {'md-analysis', 'extract-frame'} else None
             if action == 'run' and not error and capability:
-                runtime, title, module_id = RUNTIME_MODULES[capability]
+                title, module_id = RUNTIME_MODULES[capability]
                 setup = f'Tools → {title} (/workspace?view=modules&module={module_id})'
                 if not hpc_compute and (not worker.get('tokenHash') or int(worker.get('lastSeenAtEpoch') or 0) < now - 90):
                     error = 'Your computer is offline. Start or restart phynite-lab.'
                     if capability not in (worker.get('capabilities') or []):
-                        error += f' If the {runtime} runtime is missing, install it in {setup}.'
+                        error += f' If {title} is missing, install it in {setup}.'
                     else:
-                        error += ' Check readiness in Tools → Runtimes (/workspace?view=modules&tab=runtimes).'
+                        error += f' Check readiness in {setup}.'
                 elif not hpc_compute and capability not in (worker.get('capabilities') or []):
-                    error = f'Install the {runtime} runtime in {setup}, then wait for it to become ready.'
+                    error = f'Install {title} in {setup}, then wait for it to become ready.'
                 elif capability == 'qe' and getattr(self.services, 'local_workspace', False):
                     from backend.local_api.pseudopotentials import execution_pseudopotential_error
                     error = execution_pseudopotential_error(self.services.data_dir, node['configuration'].get('execution', {}))
+                    if not error and not hpc_compute and node['kind'] == 'btp2':
+                        from backend.local_api.transport_runtime import preflight
+                        error = preflight(self.services)
             if error:
                 errors.append({'nodeId': node_id, 'message': error})
             scf_source = next((edge['source'] for edge in input_edges if edge['port'] == 'electronic'), None)
@@ -710,6 +743,21 @@ class ProjectWorkflowApi:
     def attempt(self, owner: str, run_id: str, node_id: str) -> dict[str, Any] | None:
         return self.services.get_item(owner, 'WORKFLOW_ATTEMPT', f'{run_id}_{node_id}')
 
+    def update_attempt(self, owner: str, kind: str, attempt: dict, updates: dict) -> dict:
+        changed = {**updates, 'updatedAt': utc_now()}
+        listener = getattr(self.services, 'on_attempt_finished', None)
+        if not listener or updates['status'] not in {'completed', 'cancelled', 'failed'}:
+            return self.services.update_item(owner, 'WORKFLOW_ATTEMPT', attempt['id'], changed)
+        # The transition and its optional local outbox row commit together. No
+        # network or credential refresh is allowed in this transaction.
+        with self.services.table.atomic():
+            before = self.services.get_item(owner, 'WORKFLOW_ATTEMPT', attempt['id'])
+            if before and before['status'] in FINAL:
+                return before
+            result = self.services.update_item(owner, 'WORKFLOW_ATTEMPT', attempt['id'], changed)
+            listener(owner, kind, result)
+            return result
+
     def advance(self, owner: str, project: str, run_id: str) -> None:
         run = require_owner_item(self.services, owner, 'PROJECT_RUN', run_id, 'WORKFLOW_RUN_NOT_FOUND')
         if run.get('projectId') != project:
@@ -736,7 +784,7 @@ class ProjectWorkflowApi:
                     attempt = self.attempt(owner, run_id, node_id)
                 requested = set(self.services.get_item(owner, 'PROJECT_RUN', run_id).get('cancelRequests', []))
                 if node_id in requested:
-                    attempt = self.cancel_attempt(owner, run_id, attempt)
+                    attempt = self.cancel_attempt(owner, run_id, attempt, node['kind'])
                 if attempt['status'] in FINAL:
                     attempts[node_id] = attempt
                     continue
@@ -778,6 +826,16 @@ class ProjectWorkflowApi:
                             if node['kind'] == 'legacy' and (not legacy_result):
                                 fail('The retained result is no longer available.', 'WORKFLOW_REUSE_EXPIRED', 409)
                             updates = {'status': 'completed', **(legacy_result or {}), 'result': legacy_result or {'resources': node['resources']}}
+                        elif node['kind'] == 'tool':
+                            from backend.local_api.domain.workflow_compiler import invoke
+                            from backend.local_api.domain.workflow_structure import source_structure
+                            edge = next((item for item in graph['edges'] if item['target'] == node_id), None)
+                            scalar = inputs[0]['result']['scalar'] if edge and edge['port'] == 'scalar' else None
+                            geometry = source_structure(self, owner, project, inputs[0]) if edge and edge['port'] == 'structure' else None
+                            measurement = invoke('executeToolNode', [node['configuration'], scalar, geometry], snapshot['compiler'])
+                            measurement['inputFingerprint'] = inputs[0]['fingerprint'] if inputs else None
+                            measurement['compilerSha256'] = snapshot['compiler']['sha256']
+                            updates = {'status': 'completed', 'result': {'scalar': measurement}}
                         elif planned['action'] == 'prepare':
                             sources = self.figure_sources(owner, project, inputs)
                             updates = {'status': 'ready', 'result': {'sources': sources, 'figureRevision': digest(sources)}}
@@ -786,9 +844,9 @@ class ProjectWorkflowApi:
                     except ApiError as exc:
                         updates = {'status': 'failed', 'error': str(exc), 'errorCode': exc.code}
                 if updates:
-                    attempt = self.services.update_item(owner, 'WORKFLOW_ATTEMPT', attempt_id, {**updates, 'updatedAt': utc_now()})
+                    attempt = self.update_attempt(owner, node['kind'], attempt, updates)
                 if node_id in set(self.services.get_item(owner, 'PROJECT_RUN', run_id).get('cancelRequests', [])):
-                    attempt = self.cancel_attempt(owner, run_id, attempt)
+                    attempt = self.cancel_attempt(owner, run_id, attempt, node['kind'])
                 attempts[node_id] = attempt
             states = [item['status'] for item in attempts.values()]
             status = 'running' if len(attempts) != len(plan['nodes']) else 'cancelled' if states and all((state == 'cancelled' for state in states)) else 'completed' if all((state in SUCCESS for state in states)) else 'failed' if all((state in FINAL for state in states)) else 'running'
@@ -856,7 +914,7 @@ class ProjectWorkflowApi:
             self.services.update_item(owner, 'WORKFLOW_EXECUTION', execution_id, {'leaseUntil': 0})
             raise
 
-    def cancel_attempt(self, owner: str, run_id: str, attempt: dict[str, Any]) -> dict[str, Any]:
+    def cancel_attempt(self, owner: str, run_id: str, attempt: dict[str, Any], kind: str) -> dict[str, Any]:
         if attempt['status'] in FINAL:
             return attempt
         if attempt.get('jobId'):
@@ -868,7 +926,7 @@ class ProjectWorkflowApi:
                 except ApiError as exc:
                     if exc.status != 409:
                         raise
-        return self.services.update_item(owner, 'WORKFLOW_ATTEMPT', attempt['id'], {'status': 'cancelled', 'updatedAt': utc_now()})
+        return self.update_attempt(owner, kind, attempt, {'status': 'cancelled'})
 
     def submit(self, owner: str, project: str, run_id: str, node: dict[str, Any], inputs: list[dict[str, Any]], attempt_id: str) -> dict[str, Any]:
         payload = copy.deepcopy(node['configuration'].get('execution') or {})
@@ -934,7 +992,7 @@ class ProjectWorkflowApi:
         fail('This module has no execution handler.', 'WORKFLOW_MODULE_NOT_READY', 422)
         return {}
 
-    def get_run(self, owner: str, project: str, run_id: str) -> dict[str, Any]:
+    def get_run(self, owner: str, project: str, run_id: str, *, tool_hashes: dict[str, str] | None = None) -> dict[str, Any]:
         require_project(self.services, owner, project)
         item = require_owner_item(self.services, owner, 'PROJECT_RUN', run_id, 'WORKFLOW_RUN_NOT_FOUND')
         if item.get('projectId') != project:
@@ -942,10 +1000,38 @@ class ProjectWorkflowApi:
         snapshot = self.read_json(item['objectKey'], item['sha256'])
         attempts = []
         allowed = {'nodeId', 'fingerprint', 'status', 'jobId', 'jobKind', 'error', 'result', 'sourceAttemptId'}
+        # Resolve the study from the checksummed run snapshot. Today's canvas
+        # may have changed the node name, removed a case or reassigned its axis.
+        nodes = {node['id']: node for node in snapshot['workflow']['nodes']}
         for planned in snapshot['plan']['nodes']:
             attempt = self.attempt(owner, run_id, planned['nodeId'])
             if attempt:
-                attempts.append({key: value for key, value in attempt.items() if key in allowed} | {'outdated': False})
+                row = {key: value for key, value in attempt.items() if key in allowed} | {'outdated': False}
+                node = nodes.get(planned['nodeId'])
+                if node and node['kind'] == 'tool':
+                    # Use the same numeric canonicalization as preflight, including
+                    # scientific notation. Share the digest map across this request.
+                    if tool_hashes is None:
+                        tool_hashes = {}
+                    if not tool_hashes:
+                        tool_hashes.update(fingerprints(self.load(owner, project)['workflow']))
+                    row['outdated'] = tool_hashes.get(planned['nodeId']) != row.get('fingerprint')
+                if node and node['kind'] in ('scf', 'md'):
+                    row['executedNode'] = {'kind': node['kind'], 'name': node['name']}
+                    study = node['configuration'].get('parameterStudy')
+                    if (isinstance(study, dict) and study.get('version') == 1
+                            and identifier(study.get('studyId')) and len(study['studyId']) <= 128
+                            and study['studyId'][0].isalnum() and identifier(study.get('parameter'))):
+                        row['executedNode']['study'] = {'id': study['studyId'], 'parameter': study['parameter']}
+                        index = study.get('caseIndex')
+                        if type(index) is int and 0 <= index < 32:
+                            row['executedNode']['study']['caseIndex'] = index
+                        value = study.get('value')
+                        if type(value) in (int, float) and -2**53 < value < 2**53 and math.isfinite(value):
+                            row['executedNode']['study']['value'] = value
+                        if node['kind'] == 'scf':
+                            row['executedNode']['study'].update(_study_reference(study))
+                attempts.append(row)
         return {'run': {key: item[key] for key in ('id', 'projectId', 'workflowRevision', 'status', 'createdAt', 'targets')} | {'attempts': attempts}}
 
     def cancel(self, owner: str, project: str, run_id: str, payload: dict[str, Any]) -> dict[str, Any]:
@@ -987,7 +1073,8 @@ class ProjectWorkflowApi:
             return response(202, self.start(owner, project, payload))
         if action == 'runs' and (not run_id) and (method == 'GET'):
             runs = sorted((item for item in self.services.list_owner_items(owner, 'PROJECT_RUN') if item.get('projectId') == project), key=lambda item: item['createdAt'], reverse=True)
-            return response(200, {'runs': [self.get_run(owner, project, item['id'])['run'] for item in runs[:100]]})
+            tool_hashes: dict[str, str] = {}
+            return response(200, {'runs': [self.get_run(owner, project, item['id'], tool_hashes=tool_hashes)['run'] for item in runs[:100]]})
         if action == 'runs' and run_id and (method == 'GET') and (not cancel):
             self.advance(owner, project, run_id)
             return response(200, self.get_run(owner, project, run_id))

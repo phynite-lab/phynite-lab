@@ -79,8 +79,8 @@ Use Node.js >=22.13 and npm from your preferred user-managed Node installation.
 Install with `npm install -g phynite-lab`, then run `phynite-lab` in the normal
 desktop session. After approving this computer, open **Tools → Browse**. Choose
 **Quantum ESPRESSO** for DFT or **LAMMPS** for the shared LAMMPS and OVITO
-runtime. Where available, choose **Install**, review the target and disk budget,
-then **Install runtime**. Follow progress in **Tools → Runtimes**.
+installation. Choose **Install** once. The tool shows download progress and
+verifies the selected build and its dependencies.
 No solver, Docker, global Python or administrator command runs during npm
 installation. Do not omit npm optional dependencies.
 
@@ -120,9 +120,8 @@ belong to the selected data directory, just like its projects. Install the
 required DFT or MD/analysis runtime through **Tools** in the active profile.
 Copying a scientific environment across directories can break native library
 references to its installation location.
-DFT also requires its selected pseudopotential inputs. **Tools → Quantum
-ESPRESSO → DFT pseudopotentials** downloads the chosen SSSP Precision or
-Efficiency library from the official pinned archive and verifies its checksums
+Quantum ESPRESSO installs SSSP Precision and Efficiency with the compatible
+solver. The installer checks the official pinned archives and their checksums
 before activation. The files and their licenses remain in this data directory;
 they are not redistributed in the npm package. Explicitly uploaded UPF files do
 not require installing an SSSP library. Missing selected models block the run
@@ -223,7 +222,7 @@ and the Settings sidebar for device and account preferences.
 
 | Page | Local application |
 | --- | --- |
-| `/workspace?view=modules` | Tools catalog, also available through Settings → Tools. Solver downloads, runtime status, QE pseudopotentials, optional MACE setup and manual LAMMPS isolation |
+| `/workspace?view=modules` | Tools catalog, automatic installation, QE pseudopotentials, optional MACE setup and manual LAMMPS isolation |
 | `/workspace?view=materials&tab=materials-project` | Database access and search for Materials Project, the only online database in the workspace |
 | `/workspace?view=compute` | Local readiness, HPC profiles, jobs and optional Phynite Cloud input review |
 | `/account/appearance` | Device system/light/dark theme, accent, custom colors, density, interface/code text size, reduced motion, language |
@@ -279,7 +278,11 @@ again to get a new one. If prompted to finish account setup, do so at
 If your session expires, choose **Reconnect to Phynite Lab** and repeat the
 approval with the same account.
 
-To share run metadata, open **Settings → Account → Live monitoring**. Select a
+New runs in a team project automatically contribute final states and
+verified measurements to [Research Memory](workspace-experience.md#research-memory).
+Only members of that team can read them.
+
+To share live progress, open **Settings → Account → Live monitoring**. Select a
 destination and projects. Choose **Review monitoring**, check the scope and
 confirm with **Enable monitoring**. Project files, inputs, outputs and logs
 stay local. See [monitoring permissions](../README.md#optional-research-monitoring).
@@ -302,8 +305,8 @@ computer.
 
 Cloud Sync and cloud compute are separate from Research monitoring. The
 federated account service determines eligibility. Existing native sessions
-retain their original service permissions. Use **Refresh access** after a
-grant changes. Accounts without access can still open the dashboard.
+retain their original service permissions. Return to the app to refresh workspace membership.
+Accounts without access can still open the dashboard.
 
 Select one or more projects and choose **Review selection**. Check the
 destination account, maximum upload, remaining quota and excluded assets.

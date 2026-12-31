@@ -165,7 +165,7 @@ class HpcDesktopProtocolTests(unittest.TestCase):
             self.assertEqual(claimed['calculationId'], 'hpc-fixture')
             self.assertEqual(claimed['executionAffinity'], affinity)
 
-    def test_detect_scratch_endpoint_and_blank_scratch_autodetection_on_save(self):
+    def test_detect_scratch_is_explicit_and_save_never_connects(self):
         from backend.local_api.desktop_server import DesktopApplication
         from backend.local_api.domain.phynite_core import ApiError
         with tempfile.TemporaryDirectory() as directory:
@@ -199,9 +199,14 @@ class HpcDesktopProtocolTests(unittest.TestCase):
                         **profile(),
                         'storage': {'purgeWavefunctions': True},
                     }
-                    created = app.dispatch('POST', '/__local/hpc/clusters', json.dumps(blank_payload).encode(), headers, {})
+                    connection.reset_mock()
+                    with self.assertRaises(ApiError):
+                        app.dispatch('POST', '/__local/hpc/clusters', json.dumps(blank_payload).encode(), headers, {})
+                    created = app.dispatch('POST', '/__local/hpc/clusters', json.dumps(profile()).encode(), headers, {})
                     cluster = json.loads(created['body'])['cluster']
-                    self.assertEqual(cluster['storage']['scratchRoot'], '/mgpfs/home/researcher/phynite-work')
+                    with self.assertRaises(ApiError):
+                        app.dispatch('PUT', '/__local/hpc/clusters/' + cluster['id'], json.dumps(blank_payload).encode(), headers, {})
+                    connection.assert_not_called()
 
                     probe_result = probe_profile({**cluster, 'storage': {'scratchRoot': '/scratch', 'purgeWavefunctions': True}})
                     self.assertFalse(probe_result['scratchWritable'])

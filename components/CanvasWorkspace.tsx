@@ -26,7 +26,7 @@ function createStore(account: string) {
     listeners.forEach(listener => listener());
   };
   const select = (workspace: string) => {
-    if (workspace !== 'personal' && !state.spaces.some(space => space.id === workspace)) return;
+    if (workspace !== 'personal' && workspace !== 'all' && !state.spaces.some(space => space.id === workspace)) return;
     try { sessionStorage.setItem(key, workspace); } catch { /* Keep the choice in memory. */ }
     if (state.selected !== workspace) publish({ ...state, selected: workspace });
   };
@@ -34,8 +34,10 @@ function createStore(account: string) {
     if (!account || !listeners.size) return;
     const request = ++version;
     try {
-      const result = renew ? await localRequest<Connection>('cloud/google/access', 'POST', { accountId: account })
-        : await localRequest<Connection>('cloud');
+      // An offline refresh must not lock the owner out of local work.
+      if (renew) await localRequest('cloud/google/access', 'POST', { accountId: account }).catch(() => {});
+      if (request !== version) return;
+      const result = await localRequest<Connection>('cloud');
       if (request !== version) return;
       if (!result.authenticated || !result.research || result.accountId !== account) throw Error();
       const spaces = (result.user?.spaces ?? []).filter(team => team.id !== 'personal' && team.id !== 'all');
@@ -45,7 +47,7 @@ function createStore(account: string) {
       if (!state.ready) {
         try { selected = sessionStorage.getItem(key) || selected; } catch { /* Storage is optional. */ }
       }
-      if (selected !== 'personal' && !spaces.some(team => team.id === selected)) {
+      if (selected !== 'personal' && selected !== 'all' && !spaces.some(team => team.id === selected)) {
         selected = 'personal';
         try { sessionStorage.removeItem(key); } catch { /* Ignore inaccessible storage. */ }
       }
@@ -53,6 +55,16 @@ function createStore(account: string) {
     } catch {
       if (request === version) publish({ ...empty, failed: true });
     }
+  };
+  let renewedAt = 0;
+  const renewAccess = (force = false) => {
+    if (!account || !listeners.size || (!force && Date.now() - renewedAt < 30000)) return;
+    renewedAt = Date.now();
+    void refresh(true);
+  };
+  const onFocus = () => {
+    if (Date.now() - renewedAt < 30000) void refresh();
+    else renewAccess();
   };
   const revalidate = () => { void refresh(); };
   const invalidate = () => {
@@ -76,7 +88,7 @@ function createStore(account: string) {
           window.dispatchEvent(new Event('phynite:project-inventory-change'));
         };
       } catch { /* Revalidate on focus when channels are unavailable. */ }
-      window.addEventListener('focus', revalidate);
+      window.addEventListener('focus', onFocus);
       window.addEventListener(SESSION_EVENT, invalidate);
       window.addEventListener('phynite:project-inventory-change', changed);
       revalidate();
@@ -86,14 +98,14 @@ function createStore(account: string) {
       if (listeners.size || !account) return;
       channel?.close();
       channel = undefined;
-      window.removeEventListener('focus', revalidate);
+      window.removeEventListener('focus', onFocus);
       window.removeEventListener(SESSION_EVENT, invalidate);
       window.removeEventListener('phynite:project-inventory-change', changed);
       version++;
       state = empty;
     };
   };
-  return { subscribe, getSnapshot: () => state, select, refresh };
+  return { subscribe, getSnapshot: () => state, select, refresh, renewAccess };
 }
 
 export function useCanvasWorkspace() {
@@ -105,11 +117,12 @@ export function useCanvasWorkspace() {
     stores.set(account, store);
   }
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
-  return { account, ...snapshot, select: store.select, refresh: store.refresh };
+  return { account, ...snapshot, select: store.select, refresh: store.refresh, renewAccess: store.renewAccess };
 }
 
 export function workspaceProjects<T extends StudioProjectItem>(items: T[], { projects, selected, ready }: Snapshot): T[] {
   if (!ready) return [];
+  if (selected === 'all') return items;
   const byProject = new Map(projects.map(row => [row.id, row.workspace]));
   return items.filter(item => (item.remoteId ? byProject.get(item.remoteId) ?? 'personal' : 'personal') === selected);
 }

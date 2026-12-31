@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ArrowLeft, BookOpen, Bot, Bell, FlaskConical, CircleUserRound, Cpu, CreditCard, HardDrive, Search, ShieldCheck, Palette, UserRound, Gauge, Keyboard, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, Bot, Bell, CircleUserRound, Cpu, CreditCard, HardDrive, Search, ShieldCheck, Palette, UserRound, Gauge, Keyboard, X } from 'lucide-react';
 import { searchSettingsSections, searchSettingsControls } from '@/app/account-navigation';
 import { useLocale } from '@/app/locale-provider';
 import { useResearchShell } from './ResearchShellContext';
@@ -11,7 +11,7 @@ import { useSession } from '@/app/use-session';
 import { hasUserProfile } from '@/app/auth-client';
 import '@/app/account/settings.css';
 
-const icons = { skills: BookOpen, tools: FlaskConical, 'ai-agents': Bot, profile: UserRound, appearance: Palette, keyboard: Keyboard, notifications: Bell, compute: Cpu, account: CircleUserRound, usage: Gauge, storage: HardDrive, billing: CreditCard, privacy: ShieldCheck };
+const icons = { skills: BookOpen, 'ai-agents': Bot, profile: UserRound, appearance: Palette, keyboard: Keyboard, notifications: Bell, compute: Cpu, account: CircleUserRound, usage: Gauge, storage: HardDrive, billing: CreditCard, privacy: ShieldCheck };
 const groups = [{ id: 'personal', en: 'Your profile', idn: 'Profil Anda' }, { id: 'connections', en: 'Connections', idn: 'Koneksi' }, { id: 'research', en: 'Research', idn: 'Riset' }, { id: 'device', en: 'Preferences', idn: 'Preferensi' }, { id: 'account', en: 'Security & billing', idn: 'Keamanan & tagihan' }] as const;
 
 export function SettingsNavigation({ onNavigate, className = '' }: { onNavigate?: () => void; className?: string }) {

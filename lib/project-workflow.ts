@@ -1,7 +1,10 @@
+import type { StudyCell } from './study-cell.ts';
+import { readNodeTool } from './tool-node.ts';
+import { compatibleTools } from './tools-sdk.ts';
 /** Project-scoped scientific graph. Layout and editor state never identify a run. */
-export const workflowKinds = ['structure', 'trajectory', 'scf', 'relax', 'bands', 'dos', 'phonon', 'btp2', 'md', 'md-analysis', 'extract-frame', 'figure', 'legacy'] as const;
+export const workflowKinds = ['structure', 'trajectory', 'scf', 'relax', 'bands', 'dos', 'phonon', 'btp2', 'md', 'md-analysis', 'extract-frame', 'figure', 'tool', 'legacy'] as const;
 export type WorkflowKind = typeof workflowKinds[number];
-export type WorkflowPort = 'structure' | 'trajectory' | 'electronic' | 'dataset';
+export type WorkflowPort = 'structure' | 'trajectory' | 'electronic' | 'dataset' | 'scalar';
 export type WorkflowResource = { kind: 'structure' | 'trajectory' | 'potential'; id: string; sha256?: string; deviceOnly?: boolean };
 export type WorkflowNode = {
   id: string; kind: WorkflowKind; name: string; position: { x: number; y: number };
@@ -13,7 +16,13 @@ export type WorkflowGroup = { id: string; name: string; nodeIds: string[] };
 export type ProjectWorkflow = { version: 1; projectId: string; nodes: WorkflowNode[]; edges: WorkflowEdge[]; groups: WorkflowGroup[] };
 export type WorkflowEnvelope = { workflow: ProjectWorkflow; revision: number; migrated?: boolean };
 export type WorkflowAttemptStatus = 'pending' | 'queued' | 'running' | 'completed' | 'ready' | 'reused' | 'failed' | 'blocked' | 'cancelled';
-export type WorkflowAttempt = { nodeId: string; fingerprint: string; status: WorkflowAttemptStatus; jobId?: string; jobKind?: string; error?: string; outdated?: boolean; result?: Record<string, unknown>; sourceAttemptId?: string };
+export type ExecutedStudy = {
+  id: string; parameter: string; caseIndex?: number; value?: number;
+  sourceNodeId?: string; sourceSha256?: string; templateSha256?: string; referenceCell?: StudyCell;
+};
+export type WorkflowAttempt = {
+  executedNode?: { kind: 'scf' | 'md'; name: string; study?: ExecutedStudy };
+  nodeId: string; fingerprint: string; status: WorkflowAttemptStatus; jobId?: string; jobKind?: string; error?: string; outdated?: boolean; result?: Record<string, unknown>; sourceAttemptId?: string };
 export type ProjectRun = { id: string; projectId: string; workflowRevision: number; status: string; createdAt: string; targets: string[]; attempts: WorkflowAttempt[] };
 export type WorkflowHpcCompute = {
   target: 'hpc'; clusterId: string; computeTarget: 'personal';
@@ -35,6 +44,7 @@ export const workflowModules: Record<WorkflowKind, { en: string; id: string; inp
   'md-analysis': { en: 'MD analysis', id: 'Analisis MD', input: 'trajectory', output: 'dataset' },
   'extract-frame': { en: 'Extract MD frame', id: 'Ekstrak frame MD', input: 'trajectory', output: 'structure' },
   figure: { en: 'Figure', id: 'Figure', input: 'dataset', output: 'dataset', multiple: true },
+  tool: { en: 'Tool', id: 'Alat', inputs: ['structure', 'scalar'], output: 'scalar' },
   legacy: { en: 'Legacy configuration', id: 'Konfigurasi legacy', output: 'dataset' },
 };
 export function workflowAllowedInputs(kind: WorkflowKind): WorkflowPort[] {
@@ -62,6 +72,10 @@ export function parseProjectWorkflow(raw: unknown, projectId?: string): ProjectW
       || typeof node.name !== 'string' || !node.name.trim() || node.name.length > 200 || !record(node.position)
       || !['x', 'y'].every(axis => { const value = (node.position as Record<string, unknown>)[axis]; return typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= 1e7; })
       || !record(node.configuration) || !Array.isArray(node.resources) || node.resources.length > 100) return fail();
+    if (node.kind === 'tool') {
+      if (node.resources.length || node.legacy !== undefined) return fail();
+      readNodeTool(node.configuration);
+    }
     ids.add(node.id);
     for (const resource of node.resources) if (!record(resource) || !['structure', 'trajectory', 'potential'].includes(String(resource.kind))
       || !identifier(resource.id) || (resource.sha256 !== undefined && (typeof resource.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(resource.sha256)))
@@ -95,6 +109,12 @@ export function workflowConnectionError(graph: ProjectWorkflow, edge: Pick<Workf
   if (source.id === target.id) return 'A node cannot connect to itself.';
   const out = workflowModules[source.kind].output, allowed = workflowAllowedInputs(target.kind);
   if (!allowed.includes(edge.port) || !allowed.includes(out) || edge.port !== out) return 'These node inputs and outputs are incompatible.';
+  if (target.kind === 'tool') {
+    const tool = readNodeTool(target.configuration);
+    if (tool.inputs[0].type !== out || (source.kind === 'tool' && !compatibleTools(readNodeTool(source.configuration), tool))) {
+      return 'Connect a tool with matching type and units.';
+    }
+  }
   if (!workflowModules[target.kind].multiple && graph.edges.some(item => item.target === target.id)) return 'Disconnect the current input before selecting another source.';
   const pending = [target.id], seen = new Set<string>();
   while (pending.length) {
@@ -235,7 +255,7 @@ export function cleanWorkflowClipboardValue(value: unknown): unknown {
 }
 export function copyWorkflowNodes(graph: ProjectWorkflow, ids: string[], revision: number, anchors: WorkflowClipboardV2['edgeAnchors'] = {}): WorkflowClipboardV2 {
   const selected = new Set(ids), groups = graph.groups.filter(group => group.nodeIds.every(id => selected.has(id))), keptGroups = new Set(groups.map(group => group.id));
-  const nodes = structuredClone(graph.nodes.filter(node => selected.has(node.id))).map(node => ({ ...node, groupId: keptGroups.has(node.groupId ?? '') ? node.groupId : undefined, configuration: cleanWorkflowClipboardValue(node.configuration) as Record<string, unknown> }));
+  const nodes = structuredClone(graph.nodes.filter(node => selected.has(node.id))).map(node => ({ ...node, groupId: keptGroups.has(node.groupId ?? '') ? node.groupId : undefined, configuration: node.kind === 'tool' ? node.configuration : cleanWorkflowClipboardValue(node.configuration) as Record<string, unknown> }));
   const edges = structuredClone(graph.edges.filter(edge => selected.has(edge.source) && selected.has(edge.target)));
   return { version: 2, projectId: graph.projectId, revision, nodes, edges, groups: structuredClone(groups), edgeAnchors: Object.fromEntries(edges.filter(edge => anchors[edge.id]).map(edge => [edge.id, anchors[edge.id]])) };
 }

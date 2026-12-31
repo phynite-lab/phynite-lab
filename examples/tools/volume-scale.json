@@ -1,0 +1,19 @@
+{
+  "schema": "phynite-tool-v2",
+  "id": "example-lab.volume-scale",
+  "publisher": "example-lab",
+  "name": "Cell volume in nm³",
+  "version": "2.0.0",
+  "description": "Convert cell volume from cubic angstroms to cubic nanometres.",
+  "logo": "ruler",
+  "minAppVersion": "0.1.38",
+  "fields": [],
+  "target": "local",
+  "capability": "convert-units",
+  "inputs": [
+    { "id": "volume", "type": "scalar", "unit": "Å³" }
+  ],
+  "outputs": [
+    { "id": "result", "type": "scalar", "unit": "nm³" }
+  ]
+}
