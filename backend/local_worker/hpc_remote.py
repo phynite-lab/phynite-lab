@@ -21,10 +21,12 @@ from pathlib import Path
 from typing import Any, Callable
 
 try:
+    from .scheduler_state import observation, REASONS
     from .hpc import HpcError, job_id, launcher_template
     from .hpc_ssh import HpcSshConnection, HpcSshError, PYTHON_CANDIDATE_GLOBS
     from .recovery import atomic_json, canonical_digest
 except ImportError:
+    from scheduler_state import observation, REASONS
     from hpc import HpcError, job_id, launcher_template
     from hpc_ssh import HpcSshConnection, HpcSshError, PYTHON_CANDIDATE_GLOBS
     from recovery import atomic_json, canonical_digest
@@ -38,7 +40,6 @@ DISALLOWED_HARVEST_PATTERNS = [r"^wfc.*\.dat$", r"^charge-density.*\.dat$", r"^a
 SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.@-]{0,95}$")
 SAFE_MODULE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.+@:/-]{0,127}$")
 SAFE_SHA = re.compile(r"^[a-f0-9]{64}$")
-TERMINAL_STATES = {"COMPLETED", "FAILED", "TIMEOUT", "CANCELLED", "NODE_FAIL", "PREEMPTED", "OUT_OF_MEMORY", "BOOT_FAIL", "DEADLINE", "REVOKED", "C", "F", "E", "X"}
 MAX_HARVEST_BYTES = 256 * 1024 * 1024
 
 
@@ -402,15 +403,32 @@ class HpcRemoteJobManager:
 
     def poll_job(self, scheduler_job_id: str) -> dict[str, Any]:
         identifier = job_id(scheduler_job_id, self.scheduler)
+
+        def outcome(state: str, exit_code: str = "", reason: str = "") -> dict[str, Any]:
+            reading = observation(self.scheduler, state, identifier, exit_code, reason)
+            return {"schedulerJobId": identifier, "state": reading["state"],
+                    "exitCode": reading.get("exitCode", ""),
+                    "terminal": reading["phase"] == "exited" and "exitCode" in reading,
+                    **({"reason": reason} if reason in REASONS and "reason" in reading else {})}
+
         if self.scheduler == "slurm":
-            code, stdout, stderr = self._scheduler_command(["sacct", "--noheader", "--parsable2", "--allocations", "--jobs", identifier, "--format", "JobIDRaw,State,ExitCode"])
+            account = ["sacct", "--noheader", "--parsable2", "--allocations", "--jobs", identifier, "--format"]
+            fields = "JobIDRaw,State,ExitCode"
+            code, stdout, stderr = self._scheduler_command([*account, fields + ",Reason"])
+            # Older accounting plugins do not expose Reason. Preserve their
+            # terminal allocation and exit evidence before asking the live queue.
+            if code and re.search(r"(?i)(invalid|unknown|unrecognized).*field.*reason", stderr):
+                code, stdout, stderr = self._scheduler_command([*account, fields])
             entries = [row.split("|") for row in stdout.splitlines() if row.split("|", 1)[0] == identifier] if code == 0 else []
             if not entries:
-                q_code, q_out, q_err = self._scheduler_command(["squeue", "--noheader", "--format=%T", "--jobs", identifier])
+                q_code, q_out, q_err = self._scheduler_command(["squeue", "--noheader", "--format=%T|%r", "--jobs", identifier])
                 if q_code != 0 and "invalid job id specified" not in q_err.lower():
                     raise HpcSshError(f"Remote scheduler status is unavailable: {q_err.strip() or stderr.strip()}")
                 if q_code == 0 and q_out.strip():
-                    return {"schedulerJobId": identifier, "state": q_out.strip(), "exitCode": "", "terminal": False}
+                    if len(q_out.strip().splitlines()) != 1:
+                        raise HpcError("Slurm returned more than one live allocation.")
+                    state, _, reason = q_out.strip().partition("|")
+                    return outcome(state, reason=reason)
                 sc_code, sc_out, _ = self._scheduler_command(["scontrol", "show", "job", identifier])
                 if sc_code == 0 and sc_out.strip():
                     state_match = re.search(r"\bJobState=([A-Za-z0-9_]+)", sc_out)
@@ -419,19 +437,25 @@ class HpcRemoteJobManager:
                         raw_state = state_match.group(1).split()[0].rstrip("+")
                         state = raw_state
                         exit_code = _slurm_exit_code(exit_match.group(0).split("=", 1)[1]) if exit_match else ""
-                        return {"schedulerJobId": identifier, "state": state, "exitCode": exit_code, "terminal": state in TERMINAL_STATES and bool(exit_code)}
+                        reason = re.search(r"\bReason=([A-Za-z0-9_]+)(?:\s|$)", sc_out)
+                        return outcome(state, exit_code, reason.group(1) if reason else "")
                 # An absent allocation can mean delayed/disabled accounting or
                 # expired controller history. It is never evidence of success.
                 return {"schedulerJobId": identifier, "state": "UNKNOWN", "exitCode": "", "terminal": False}
-            if len(entries[-1]) < 3: raise HpcError("Slurm returned an invalid status response.")
-            raw_state, raw_exit = entries[-1][1:3]; state = raw_state.split()[0].rstrip("+"); exit_code = _slurm_exit_code(raw_exit)
+            if len(entries) != 1 or len(entries[0]) < 3 or not entries[0][1].strip():
+                raise HpcError("Slurm returned an ambiguous or invalid status response.")
+            row = entries[0]
+            return outcome(row[1].split()[0].rstrip("+"), _slurm_exit_code(row[2]), row[3].strip() if len(row) > 3 else "")
         else:
             code, stdout, _ = self._scheduler_command(["qstat", "-x", "-f", "-F", "json", identifier])
             if code != 0: return {"schedulerJobId": identifier, "state": "UNKNOWN", "exitCode": "", "terminal": False}
             try:
-                data = json.loads(stdout)["Jobs"][identifier]; state = str(data.get("job_state", "UNKNOWN")); exit_code = str(data.get("Exit_status", ""))
-            except (KeyError, TypeError, ValueError) as exc: raise HpcError("PBS returned an invalid status response.") from exc
-        return {"schedulerJobId": identifier, "state": state, "exitCode": exit_code, "terminal": state in TERMINAL_STATES and bool(exit_code)}
+                data = json.loads(stdout)["Jobs"][identifier]
+                if not isinstance(data, dict):
+                    raise ValueError()
+                return outcome(str(data.get("job_state", "UNKNOWN")), str(data.get("Exit_status", "")))
+            except (KeyError, TypeError, ValueError) as exc:
+                raise HpcError("PBS returned an invalid status response.") from exc
 
     def sparse_harvest(self, remote_work_dir: str, local_destination: Path, retain_wavefunctions: bool = False) -> list[str]:
         remote_work_dir = self._remote_dir(remote_work_dir); local_destination.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -482,8 +506,13 @@ class HpcRemoteJobManager:
             return seen
         except (OSError, UnicodeError, HpcError): return False
 
+    def _successful_exit(self, status: dict[str, Any]) -> bool:
+        states = {"COMPLETED"} if self.scheduler == "slurm" else {"C", "F"}
+        return (status.get("terminal") is True and status.get("state") in states
+                and str(status.get("exitCode", "")) in {"0", "0:0"})
+
     def purge_wavefunctions_after_completion(self, remote_work_dir: str, status: dict[str, Any], manifest_validated: bool) -> bool:
-        if not self.profile.get("storage", {}).get("purgeWavefunctions") or not status.get("terminal") or status.get("state") not in {"COMPLETED", "C", "F"} or str(status.get("exitCode", "")) not in {"0", "0:0"} or not manifest_validated:
+        if not self.profile.get("storage", {}).get("purgeWavefunctions") or not self._successful_exit(status) or not manifest_validated:
             return False
         code, _, _ = self.connection.run_command(["find", self._remote_dir(remote_work_dir), "-maxdepth", "1", "-type", "f", "-name", "wfc*.dat", "-delete"])
         return code == 0
@@ -492,7 +521,7 @@ class HpcRemoteJobManager:
         status = self.poll_job(scheduler_job_id)
         if not status.get("terminal"):
             return {"state": "running", "status": status, "files": []}
-        if status.get("state") not in {"COMPLETED", "C", "F"} or str(status.get("exitCode", "")) not in {"0", "0:0"}:
+        if not self._successful_exit(status):
             return {"state": "manual-resume-required", "status": status, "files": [], "reason": "Scheduler ended without a verified successful exit code; scratch and checkpoints were retained."}
         files = self.sparse_harvest(remote_work_dir, local_destination, retain_wavefunctions)
         if not self.last_harvest_manifest_validated:
@@ -558,7 +587,8 @@ class HpcRemoteWorker:
         job = reply.get("job") if isinstance(reply, dict) else None
         return job if isinstance(job, dict) else None
 
-    def _heartbeat(self, job: dict[str, Any], progress: int, stage: str, lease: _HeartbeatLease) -> None:
+    def _heartbeat(self, job: dict[str, Any], progress: int, stage: str, lease: _HeartbeatLease,
+                   reading: dict[str, str] | None = None) -> None:
         """Retry transient API failures within the lease, preserving cancellation."""
         with lease.lock:
             for attempt in range(4):
@@ -572,7 +602,9 @@ class HpcRemoteWorker:
                             "ownerId": job["ownerId"],
                             "kind": job.get("kind", "qe"),
                             "progress": max(12, min(99, int(progress))),
-                            "computePhase": "COMPUTING",
+                            # A lease renewal alone is not a new measurement.
+                            **({"schedulerReading": reading} if reading else {}),
+                            **({"computePhase": self.scheduler_phase} if getattr(self, "scheduler_phase", None) else {}),
                             "stage": stage,
                             "logTail": getattr(self, 'scheduler_observation', 'Remote scheduler execution is being polled.'),
                         },
@@ -623,6 +655,7 @@ class HpcRemoteWorker:
             return {"state": "no-job"}
         if str(job.get("kind") or "qe") != "qe":
             raise HpcError("Remote LAMMPS is not enabled; release this job for personal MD compute.")
+        self.scheduler_phase = "PREPARING"
         self.scheduler_observation = 'Remote scheduler submission is being prepared; scientific results are not available.'
         payload = job.get("input") if isinstance(job.get("input"), dict) else {}
         job_destination = destination if destination.name == job["calculationId"] else destination / job["calculationId"]
@@ -697,13 +730,18 @@ class HpcRemoteWorker:
                 self.scheduler_observation = f"{self.scheduler} job {receipt['schedulerJobId']}: resumed polling; scientific results pending validation."
             # Scheduler walltime begins when the allocation starts. This is a
             # monitoring slice, including queue wait, never a solver deadline.
-            for poll_index in range(max(1, max_polls)):
+            for _ in range(max(1, max_polls)):
                 if heartbeat_failure:
                     raise heartbeat_failure[0]
-                self._heartbeat(job, min(95, 15 + round(75 * poll_index / max(1, max_polls))), "REMOTE_SCHEDULER", lease)
-                status = self._poll_with_retry(manager, receipt, job, min(95, 15 + round(75 * poll_index / max(1, max_polls))), lease)
+                # Poll count and scheduler wait do not measure solver progress.
+                self._heartbeat(job, 15, "REMOTE_SCHEDULER", lease)
+                status = self._poll_with_retry(manager, receipt, job, 15, lease)
+                reading = observation(self.scheduler, status.get("state", "UNKNOWN"), receipt["schedulerJobId"],
+                                      status.get("exitCode") or "", status.get("reason") or "")
+                self.scheduler_phase = {"running": "COMPUTING", "exited": "FINALIZING",
+                                        "finishing": "FINALIZING"}.get(reading["phase"], "PREPARING")
                 self.scheduler_observation = f"{self.scheduler} job {receipt['schedulerJobId']}: {status.get('state', 'UNKNOWN')}; exit code {status.get('exitCode') or 'unavailable'}; scientific results pending validation."
-                self._heartbeat(job, min(95, 15 + round(75 * poll_index / max(1, max_polls))), "REMOTE_SCHEDULER", lease)
+                self._heartbeat(job, 15, "REMOTE_SCHEDULER", lease, reading)
                 if status.get("terminal"):
                     result = manager.harvest_completed(receipt["schedulerJobId"], receipt["remoteWorkDir"], job_destination / "results")
                     result["receipt"] = receipt

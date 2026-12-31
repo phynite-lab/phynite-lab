@@ -18,9 +18,9 @@ FAILURE_CATEGORIES = {
 def classify_scientific_failure(reason: str) -> str:
     """Classify explicit failure evidence; never infer a scientific cause from a generic crash."""
     evidence = reason.lower()
-    if re.search(r"out.of.memory|oom|cannot allocate memory|killed.*memory|memory.*exceed", evidence):
+    if re.search(r"out.of.memory|\boom\b|oom.kill|cannot allocate memory|killed.*memory|memory.*exceed", evidence):
         return "OUT_OF_MEMORY"
-    if re.search(r"scf.*(not converg|failed to converg|convergence)|convergence.*scf|electron_maxstep", evidence):
+    if re.search(r"scf.*(not converg|failed to converg|convergence (not|fail))|convergence not achieved|electron_maxstep", evidence):
         return "SCF_CONVERGENCE"
     if re.search(r"pseudo.?potential.*(missing|not found|unavailable|cannot open)|\.upf.*(not found|missing|cannot open)", evidence):
         return "MISSING_PSEUDOPOTENTIAL"

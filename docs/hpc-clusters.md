@@ -88,6 +88,27 @@ receipt in the local workspace's `work/hpc` directory, the scheduler job and
 remote scratch before explicitly starting another run. Phynite never resubmits
 an uncertain job or automatically restarts the solver.
 
+## Reading a scheduled run
+
+In **Compute** or **Runs**, open a job to see the latest scheduler observation
+and up to 12 changes with UTC times. **Research context → Runs** retains the
+same history with the local experiment. A dispatcher claiming a job marks the
+start of its local lease. A queued job can still be waiting for resources,
+priority, a dependency or a reservation. A cluster probe only inspects the
+login node. Requested CPU and memory can differ from the resources allocated.
+
+Phynite reads the exact allocation from Slurm accounting, then the live queue
+or controller if needed. OpenPBS uses the requested job's JSON record. An
+unknown state, missing exit code or stale reading cannot prove successful
+execution. An observation more than two minutes old at the time of the
+snapshot is marked stale. Repeated observations refresh the timestamp without
+adding a transition. A successful scheduler exit starts result verification.
+The result manifest, checksums and scientific outputs must also pass.
+
+Only this computer sees the numeric scheduler ID and history. Research
+monitoring shares the compute target and approved run fields. It omits
+scheduler IDs, transition history, comments, hostnames and SSH configuration.
+
 ## Python setup and SCF state reuse
 
 **Setup Venv** explicitly creates a private remote `$HOME/.phynite-venv`

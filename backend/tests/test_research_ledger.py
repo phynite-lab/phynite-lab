@@ -78,6 +78,38 @@ class ResearchLedgerTests(unittest.TestCase):
         self.assertEqual(context["runs"][0]["failureReason"], "SCF did not converge before electron_maxstep.")
         self.assertEqual(context["runs"][0]["inputSha256"], "b" * 64)
 
+    def test_run_pages_preserve_equal_timestamps_and_never_read_client_hashes_as_submitted(self):
+        for index in range(203):
+            run_id = f'calc_{index:04d}'
+            self.services.put_item({
+                "PK": f"USER#{self.owner}", "SK": "CALCULATION#" + run_id,
+                "GSI1PK": f"PROJECT#{self.project}", "GSI1SK": "CALCULATION#2026-11-03T00:00:00Z#" + run_id,
+                "entityType":"CALCULATION", "id":run_id, "ownerId":self.owner, "projectId":self.project,
+                "status":"DRAFT" if index == 0 else "COMPLETED", "createdAt":"2026-11-03T00:00:00Z",
+                "effectiveVcpus":4, "effectiveMemoryMiB":8192, "computeTarget":"personal", "computeBackend":"LOCAL_MAC",
+                "executionAffinity":{"scheduler":"slurm", "profileSha256":"a"*64}
+            })
+        append_research_event(self.services, self.owner, self.project, {
+            "eventType":"calculation_submitted","runId":"calc_0001","inputSha256":"b"*64,
+        }, allow_server=True)
+        decision = {"eventType":"decision", "title":"Use as baseline", "runId":"calc_0002",
+                    "inputSha256":"f"*64, "jobKind":"CALCULATION"}
+        append_research_event(self.services, self.owner, self.project, decision)
+        for run in ("calc_0000","not_this_project"):
+            with self.assertRaises(ApiError):
+                append_research_event(self.services, self.owner, self.project, {**decision, "runId":run})
+        first = research_context(self.services,self.owner,self.project,limit=1)
+        self.assertEqual(first["totalRuns"],202)
+        self.assertEqual(len(first["runs"]),200)
+        last = research_context(self.services,self.owner,self.project,before=first["nextBefore"],limit=1)
+        self.assertIsNone(last["nextBefore"])
+        self.assertEqual(len({row["id"] for row in first["runs"]+last["runs"]}),202)
+        self.assertEqual(last["runs"][1]["inputSha256"],"b"*64)
+        self.assertIsNone(last["runs"][0]["inputSha256"])
+        self.assertEqual(last["runs"][0]["compute"],"slurm")
+        self.assertEqual(last["runs"][0]["effectiveResources"],{"vcpus":4,"memoryMiB":8192})
+        self.assertNotIn("profileSha256",json.dumps(last["runs"]))
+
     def test_routes_use_project_ownership(self):
         event = {"requestContext": {"http": {"method": "POST"}, "authorizer": {"jwt": {"claims": {"sub": self.owner}}}}, "rawPath": f"/v1/projects/{self.project}/research-events", "body": json.dumps({"eventType": "decision", "title": "Note", "summary": "A note"})}
         body = json.loads(self.api.handle(event)["body"])

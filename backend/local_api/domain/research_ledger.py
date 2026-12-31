@@ -10,6 +10,7 @@ import re
 import math
 from typing import Any
 
+from backend.local_worker.scheduler_state import local_receipt
 from backend.local_api.domain.phynite_core import (
     ApiError,
     MetadataServices,
@@ -21,6 +22,8 @@ from backend.local_api.domain.phynite_core import (
     utc_now,
 )
 from backend.local_api.domain.failure_digest import classify_scientific_failure
+
+LEDGER_KINDS = ("CALCULATION", "MD_SIMULATION", "MD_ANALYSIS", "PROJECT_RUN", "MLIP_JOB")
 
 EVENT_TYPES = {
     "project_created",
@@ -121,6 +124,11 @@ def append_research_event(
     """Append an immutable, owned event and return its public representation."""
     require_project(services, owner, project_id)
     event = normalize_event(payload, allow_server=allow_server)
+    if event['eventType'] == 'decision' and event.get('runId'):
+        kind = event.get('jobKind')
+        row = services.get_item(owner, kind, event['runId']) if kind in LEDGER_KINDS else None
+        if not row or row.get('projectId') != project_id or row.get('ownerId') != owner or row.get("status") == "DRAFT":
+            raise ApiError(400, "Choose a run in this project.", "INVALID_RESEARCH_EVENT")
     timestamp = utc_now()
     event_id = new_id("evt")
     item = {
@@ -160,28 +168,40 @@ def list_research_events(
     return [public_item(row) for row in rows[:page_size]]
 
 
-def research_context(services: MetadataServices, owner: str, project_id: str, *, limit: int = 100) -> dict[str, Any]:
+def research_context(services: MetadataServices, owner: str, project_id: str, *, limit: int = 100,
+                     before: str | None = None) -> dict[str, Any]:
+    from .api import project_run_summary
     project = require_project(services, owner, project_id)
-    events = list_research_events(services, owner, project_id, limit=limit)
-    # The calculation row intentionally hides its internal request fingerprint.
-    # Use the immutable submission event to expose the reproducibility checksum
-    # without leaking queue keys or other private storage identifiers.
+    # The display limit must not remove submission evidence for older jobs.
+    # Client notes may carry hashes, but cannot establish a solver input identity.
+    events = [public_item(row) for row in services.list_project_items(project_id, "RESEARCH_EVENT")
+              if row.get("ownerId") == owner and row.get("projectId") == project_id]
+    events.sort(key=lambda row: (row.get("createdAt", ""), row["id"]), reverse=True)
     event_checksums = {
-        str(event.get("runId") or event.get("calculationId")): event.get("inputSha256")
-        for event in events
-        if event.get("inputSha256") and (event.get("runId") or event.get("calculationId"))
+        str(event.get("runId") or event.get("calculationId")): event["inputSha256"]
+        for event in events if event.get("eventType") == "calculation_submitted"
+        and event.get("inputSha256") and (event.get("runId") or event.get("calculationId"))
     }
     runs: list[dict[str, Any]] = []
-    for kind in ("CALCULATION", "MD_SIMULATION", "MD_ANALYSIS"):
+    for kind in LEDGER_KINDS:
         for row in services.list_project_items(project_id, kind):
-            if row.get("ownerId") != owner:
+            if (row.get("ownerId") != owner or row.get("projectId") != project_id
+                    or row.get("entityType") != kind or row.get("status") == "DRAFT"):
                 continue
             public = public_item(row)
+            allocation = {field: public[key] for field, key in (("vcpus", "effectiveVcpus"), ("memoryMiB", "effectiveMemoryMiB"))
+                          if public.get(key) is not None}
+            compute = project_run_summary(row, kind).get("compute") if row.get("createdAt") and row.get("status") else None
+            if compute == "hpc":
+                compute = row["executionAffinity"]["scheduler"]
             failure_reason = public.get("failureReason") if isinstance(public.get("failureReason"), str) else None
             runs.append({
                 "id": public.get("id"),
                 "kind": kind,
                 "name": public.get("name") or public.get("calculationType"),
+                "calculationType": public.get("calculationType"),
+                "compute": compute,
+                **local_receipt(row),
                 "status": public.get("status"),
                 "statusMessage": public.get("statusMessage"),
                 "failureReason": failure_reason,
@@ -192,7 +212,8 @@ def research_context(services: MetadataServices, owner: str, project_id: str, *,
                 "completedAt": public.get("completedAt"),
                 "inputSha256": public.get("inputSha256") or public.get("sourceSha256") or event_checksums.get(str(public.get("id"))),
                 "provenance": public.get("provenance") or public.get("resultProvenance"),
-                "effectiveResources": public.get("effectiveResources"),
+                "effectiveResources": public.get("effectiveResources") or allocation or None,
+                "snapshotSha256": public.get("sha256") if kind == "PROJECT_RUN" else None,
                 "wallTimeSeconds": public.get("wallTimeSeconds"),
                 "solverTimeSeconds": public.get("solverTimeSeconds"),
                 "diskIoBytes": public.get("diskIoBytes"),
@@ -201,12 +222,24 @@ def research_context(services: MetadataServices, owner: str, project_id: str, *,
                 "outputBytes": public.get("outputBytes"),
                 "resultSummary": public.get("resultSummary"),
             })
-    runs.sort(key=lambda row: str(row.get("createdAt") or ""), reverse=True)
+    def key(row: dict[str, Any]) -> str:
+        return f"{row.get('createdAt') or ''}#{row['kind']}#{row['id']}"
+
+    runs.sort(key=key, reverse=True)
+    total = len(runs)
+    if before:
+        if not isinstance(before, str) or len(before) > 180:
+            raise ApiError(400, "Invalid run cursor.", "INVALID_RUN_CURSOR")
+        runs = [row for row in runs if key(row) < before]
+    page = runs[:200]
     failures = [run for run in runs if run.get("status") in {"FAILED", "CANCELLED"}]
     return {
         "project": public_item(project),
-        "events": events,
-        "runs": runs[:200],
+        "events": events[:max(1, min(limit, 200))],
+        "totalEvents": len(events),
+        "runs": page,
+        "totalRuns": total,
+        "nextBefore": key(page[-1]) if len(runs) > len(page) else None,
         "failures": failures[:100],
         "generatedAt": utc_now(),
     }

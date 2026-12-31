@@ -17,7 +17,9 @@ import { browserEnvironment, coalescedBrowserRead, startBrowserPoll } from '@/li
 import { localRequest } from '@/lib/local-api';
 import { projectColor } from '@/lib/project-list';
 import { activityRuns, type ActivityRun } from '@/lib/research-activity';
-import type { HpcClusterProfile } from '@/lib/hpc-profile';
+import { activityPhase } from '@/lib/scheduler-reading';
+import { schedulerName, SchedulerHistory, statusLabel } from './SchedulerHistory';
+import { hpcProbeHasQe, type HpcProbeResult, type HpcClusterProfile } from '@/lib/hpc-profile';
 import { useResearchShell } from './ResearchShellContext';
 import './research-activity.css';
 
@@ -29,12 +31,7 @@ const cloudSettings = '/workspace?view=compute&source=cloud';
 
 function RunStatus({ status }: { status: string }) {
   const { t } = useLocale();
-  const labels: Record<string, string> = {
-    RUNNING: t('Running', 'Berjalan'), QUEUED: t('Queued', 'Dalam antrean'), PREPARING: t('Preparing', 'Menyiapkan'),
-    FAILED: t('Failed', 'Gagal'), CANCELLED: t('Cancelled', 'Dibatalkan'), CANCEL_REQUESTED: t('Cancelling', 'Membatalkan'),
-    COMPLETED: t('Completed', 'Selesai'),
-  };
-  return <span className="ra-status" data-status={status}><ResearchStatusIcon status={status} />{labels[status] ?? status}</span>;
+  return <span className="ra-status" data-status={status}><ResearchStatusIcon status={status} />{statusLabel(status,t)}</span>;
 }
 
 type Target = ActivityRun['computer'];
@@ -44,11 +41,11 @@ function useTarget() {
     : computer === 'hpc' ? t('HPC cluster', 'Kluster HPC') : computer === 'cloud' ? 'Phynite Cloud' : '—';
 }
 
-function RunDetails({ run, close }: { run: ActivityRun; close: () => void }) {
+function RunDetails({ run, close, asOf }: { run: ActivityRun; asOf?:string; close: () => void }) {
   const { t, intlLocale } = useLocale();
   const target = useTarget();
   const name = run.name || run.calculationType;
-  const events = [[t('Created', 'Dibuat'), run.createdAt], [t('Started', 'Dimulai'), run.startedAt], [t('Finished', 'Berakhir'), run.completedAt]];
+  const events = [[t('Created', 'Dibuat'), run.createdAt], [run.scheduler ? t('Dispatcher claimed job', 'Dispatcher mengambil tugas') : t('Started', 'Dimulai'), run.startedAt], [t('Finished', 'Berakhir'), run.completedAt]];
   const memory = run.effectiveMemoryMiB ?? run.memoryMiB;
   const cores = run.effectiveVcpus ?? run.vcpus;
   return <>
@@ -58,20 +55,21 @@ function RunDetails({ run, close }: { run: ActivityRun; close: () => void }) {
     </header>
     <div className="ra-detail">
       <div>
-        <div className="ra-title"><h2>{name}</h2><RunStatus status={run.status} /></div>
+        <div className="ra-title"><h2>{name}</h2><RunStatus status={activityPhase(run,asOf)} /></div>
         <p>{[run.project?.name, run.project?.primaryFormula].filter(Boolean).join(' · ')}</p>
         <h3>{t('Run activity', 'Aktivitas eksekusi')}</h3>
         {events.map(([label, date]) => date && <div className="ra-event" key={label}><Check size={14} />
           <div>{label}<time dateTime={date}>{new Date(date).toLocaleString(intlLocale)}</time></div></div>)}
-        {run.computePhase && <p>{run.computePhase}</p>}
+        <SchedulerHistory run={run} asOf={asOf}/>
+        {!run.scheduler && run.computePhase && <p>{run.computePhase}</p>}
       </div>
       <aside>
         <h3>{t('Execution', 'Eksekusi')}</h3>
         <dl>
-          <dt>{t('Computer', 'Komputer')}</dt><dd>{target(run.computer)}</dd>
+          <dt>{t('Computer', 'Komputer')}</dt><dd>{schedulerName(run.scheduler) || target(run.computer)}</dd>
           <dt>{t('Method', 'Metode')}</dt><dd>{run.calculationType}</dd>
-          {cores != null && <><dt>vCPU</dt><dd>{cores}</dd></>}
-          {memory != null && <><dt>{t('Memory', 'Memori')}</dt><dd>{memory} MiB</dd></>}
+          {cores != null && <><dt>{run.effectiveVcpus == null ? t('Requested vCPU','Permintaan vCPU') : 'vCPU'}</dt><dd>{cores}</dd></>}
+          {memory != null && <><dt>{run.effectiveMemoryMiB == null ? t('Requested memory','Permintaan memori') : t('Memory', 'Memori')}</dt><dd>{memory} MiB</dd></>}
           {run.computeSeconds != null && <><dt>{t('Compute time', 'Waktu komputasi')}</dt><dd>{run.computeSeconds} s</dd></>}
           <dt>ID</dt><dd>{run.id}</dd>
         </dl>
@@ -82,7 +80,8 @@ function RunDetails({ run, close }: { run: ActivityRun; close: () => void }) {
 }
 
 type Column = 'project' | 'calculation' | 'run' | 'target' | 'status' | 'updated';
-function RunsTable({ items, owner, open, loading, failed }: {
+function RunsTable({ items, owner, open, loading, failed, asOf }: {
+  asOf?:string;
   items: ActivityRun[]; owner: string; open: (id: string) => void; loading: boolean; failed: boolean;
 }) {
   const { t, intlLocale } = useLocale();
@@ -97,7 +96,8 @@ function RunsTable({ items, owner, open, loading, failed }: {
       case 'project': return row.project?.name ?? row.projectId ?? '';
       case 'calculation': return row.name || row.calculationType;
       case 'run': return row.id;
-      case 'target': return target(row.computer);
+      case 'target': return schedulerName(row.scheduler) || target(row.computer);
+      case 'status': return statusLabel(activityPhase(row,asOf),t);
       default: return row[sort.key];
     }
   };
@@ -123,8 +123,8 @@ function RunsTable({ items, owner, open, loading, failed }: {
           <td><button title={project} aria-label={t('Open run', 'Buka eksekusi') + ' ' + name + ' · ' + row.id}>
             {id && <i style={{ background: projectColor(owner, id) }} />}<span>{project}</span>
           </button></td>
-          <td title={name}>{name}</td><td title={row.id}>{row.id}</td><td>{target(row.computer)}</td>
-          <td><RunStatus status={row.status} /></td>
+          <td title={name}>{name}</td><td title={row.id}>{row.id}</td><td>{schedulerName(row.scheduler) || target(row.computer)}</td>
+          <td><RunStatus status={activityPhase(row,asOf)} /></td>
           <td title={row.updated && new Date(row.updated).toLocaleString(intlLocale)}>{row.updated ? new Date(row.updated).toLocaleString(intlLocale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'}</td>
           <td><ChevronRight size={13} /></td>
         </tr>;
@@ -134,7 +134,9 @@ function RunsTable({ items, owner, open, loading, failed }: {
   </>;
 }
 
-type Cluster = Pick<HpcClusterProfile, 'id' | 'name' | 'scheduler' | 'isDefault'>;
+type Cluster = Pick<HpcClusterProfile, 'id' | 'name' | 'scheduler' | 'isDefault'> & {
+  ranks?:number; ready?:boolean;
+};
 function ComputeOverview({ running, queued }: { running?: number; queued?: number }) {
   const { session } = useSession();
   const { t } = useLocale();
@@ -146,8 +148,13 @@ function ComputeOverview({ running, queued }: { running?: number; queued?: numbe
     let active = true;
     const stop = startBrowserPoll(async () => {
       try {
-        const data = await coalescedBrowserRead('hpc-clusters', () => localRequest<{ clusters: Cluster[] }>('hpc/clusters'));
-        if (active) setClusters(data.clusters.map(({ id, name, scheduler, isDefault }) => ({ id, name, scheduler, isDefault })));
+        const data = await coalescedBrowserRead('hpc-clusters', () => localRequest<{ clusters:HpcClusterProfile[]; probes?:Record<string,HpcProbeResult> }>('hpc/clusters'));
+        if (active) setClusters(data.clusters.map(profile => {
+          const {id,name,scheduler,isDefault,defaults} = profile;
+          const probe = profile.profileSha256 && data.probes?.[profile.profileSha256];
+          return {id,name,scheduler,isDefault, ranks:defaults && defaults.nodes * defaults.ranksPerNode,
+            ready:probe ? hpcProbeHasQe(profile,probe) : undefined};
+        }));
       } catch (issue) {
         if (active) setClusters(null);
         throw issue;
@@ -170,8 +177,11 @@ function ComputeOverview({ running, queued }: { running?: number; queued?: numbe
       <span>{!local || error ? unknown : !state ? '…' : ready.length ? ready.join(' · ') : installed.length ? t('Check readiness', 'Periksa kesiapan') : t('No tools installed', 'Belum ada alat terpasang')}</span>
       <ChevronRight size={14} /></Link>
     {clusters?.map(cluster => <Link className="ra-source" href={clusterSettings} key={cluster.id}>
-      <Server size={16} /><div>{cluster.name}<small>{cluster.scheduler === 'pbs' ? 'PBS' : 'Slurm'}</small></div>
-      <span>{cluster.isDefault ? t('Default profile', 'Profil utama') : t('Saved profile', 'Profil tersimpan')}</span><ChevronRight size={14} />
+      <Server size={16} /><div>{cluster.name}<small>{schedulerName(cluster.scheduler)}
+        {cluster.ranks ? ' · ' + cluster.ranks + ' MPI' : ''}
+        {cluster.isDefault && ' · ' + t('Default profile','Profil utama')}</small></div>
+      <span>{cluster.ready === undefined ? t('Test connection','Uji koneksi')
+        : cluster.ready ? t('QE detected on login node','QE terdeteksi di node login') : t('Review setup','Periksa pengaturan')}</span><ChevronRight size={14} />
     </Link>)}
     {clusters === null && <p role="alert">{t('Could not load HPC profiles.', 'Gagal memuat profil HPC.')}</p>}
   </>;
@@ -201,16 +211,17 @@ function ResearchActivity({ compute }: { compute: boolean }) {
   }, [owner, refresh]);
   const [jobs, setJobs] = useState(false);
   const [selected, setSelected] = useState('');
+  const asOf = error ? undefined : usage?.measuredAt;
   const runs = activityRuns(shell?.projects ?? [], usage);
   const selectedRun = runs.find(run => run.id === selected);
   const query = shell?.projectQuery.trim().toLowerCase();
   const overview = compute && !jobs;
   const items = runs.filter(run => (!overview || ['RUNNING', 'QUEUED', 'PREPARING', 'CANCEL_REQUESTED', 'FAILED'].includes(run.status))
-    && (!query || [run.project?.name, run.name, run.calculationType, run.id, run.status].join(' ').toLowerCase().includes(query)));
-  const count = (status: string) => usage?.activeRuns?.filter(run => run.status === status).length;
+    && (!query || [run.project?.name, run.name, run.calculationType, run.id, run.status, run.scheduler, run.schedulerStatus?.state, run.schedulerStatus?.jobId, run.schedulerStatus?.reason, statusLabel(activityPhase(run,asOf),t)].join(' ').toLowerCase().includes(query)));
+  const count = (status:string) => error ? undefined : usage?.activeRuns?.filter(run => activityPhase(run,asOf) === status).length;
   const title = compute ? t('Compute', 'Komputasi') : t('Runs', 'Eksekusi');
   return <section className="ra" aria-label={title}>
-    {selectedRun ? <RunDetails run={selectedRun} close={() => setSelected('')} /> : <>
+    {selectedRun ? <RunDetails asOf={asOf} run={selectedRun} close={() => setSelected('')} /> : <>
       <header><h1>{title}</h1>{compute
         ? <Link className="v6-button" href={settings}><Settings />{t('Preferences', 'Preferensi')}</Link>
         : <Link className="v6-button" href="/workspace?view=compute"><Cpu />{t('Compute', 'Komputasi')}</Link>}</header>
@@ -223,7 +234,7 @@ function ResearchActivity({ compute }: { compute: boolean }) {
           <h2>{t('Active and failed jobs', 'Pekerjaan aktif dan gagal')}<Link href="/workspace?view=runs" className="v6-button">{t('View runs', 'Lihat eksekusi')}</Link></h2>
         </>}
         {error && <p role="alert">{t('Unable to refresh runs.', 'Gagal memperbarui eksekusi.')}</p>}
-        <RunsTable items={items} owner={owner ?? ''} open={setSelected} loading={!usage} failed={Boolean(error)} />
+        <RunsTable asOf={asOf} items={items} owner={owner ?? ''} open={setSelected} loading={!usage} failed={Boolean(error)} />
         {overview && <ComputeSources />}
       </div>
     </>}
