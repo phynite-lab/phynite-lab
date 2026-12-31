@@ -1,10 +1,10 @@
-# Local evidence preview
+# Local evidence and study permissions
 
 The default grant gives one agent read-only access to one project. Study proposals, selected excerpts, prompt writes and public reference lookup each require a separate opt-in. Choose **live history** to include future runs until revocation or desktop shutdown. Choose a **Scientific Compare snapshot** to share only a reviewed comparison. Both support CLI, MCP and Python reads. These operations never start the desktop app, advance workflows, contact SSH, run solvers or upload data.
 
 ## Grant live history
 
-Open the desktop app with a build that includes this preview. Run the commands below from the source root with Node.js 22.13 or newer. For an installed preview, set `cli=phynite-lab`. Use the exact project ID and the running app's data directory. The default is `~/.phynite-lab` for the offline app and `~/.phynite-lab-research` for Research. Local mode needs no login. Research requires a currently valid local account session.
+Open Phynite Lab 0.1.40 or newer. Run the commands below from the source root with Node.js 22.13 or newer. For an npm installation, set `cli=phynite-lab`. Use the exact project ID and the running app's data directory. The default is `~/.phynite-lab` for the offline app and `~/.phynite-lab-research` for Research. Local mode needs no login. Research requires a currently valid local account session.
 
 ```sh
 cli="$PWD/packages/phynite-lab/bin/phynite-lab.mjs"
@@ -99,7 +99,7 @@ New team workflow outcomes already go to [Research Memory](workspace-experience.
 
 ## Study permission
 
-The [study guide](study-plans.md) describes the source preview. Run this as the owner, using a **new** credential path. Adding `--studies` enables six project-scoped methods for this agent. It does not enable prompt recording or grant an excerpt.
+The [study guide](study-plans.md) covers approval, limits and recovery. Run this as the owner, using a **new** credential path. Adding `--studies` enables six project-scoped methods for this agent. It does not enable prompt recording or grant an excerpt.
 
 ```sh
 export PHYNITE_AGENT=materials
@@ -174,7 +174,7 @@ Only use this with public or team-approved content. Other current and future mem
 
 ## Public literature
 
-**Labbook → Literature** sends public keyword queries and filters to Crossref, arXiv, OpenAlex and Semantic Scholar. Identifier lookup uses Crossref or arXiv and OpenAlex. The source preview also supports local text PDFs and BibTeX export. See [the replication guide](study-plans.md). Trace citations uses OpenAlex for up to 15 results per direction. Find open text reads bounded arXiv HTML excerpts where the publication identity is verified. Check equations, figures and tables against the original. A result can open an editable Labbook draft or download CSL JSON. Closing the draft saves nothing.
+**Labbook → Literature** sends public keyword queries and filters to Crossref, arXiv, OpenAlex and Semantic Scholar. Identifier lookup uses Crossref or arXiv and OpenAlex. You can also import local text PDFs and export BibTeX. See [the replication guide](study-plans.md). Trace citations uses OpenAlex for up to 15 results per direction. Find open text reads bounded arXiv HTML excerpts where the publication identity is verified. Check equations, figures and tables against the original. A result can open an editable Labbook draft or download CSL JSON. Closing the draft saves nothing.
 
 ```sh
 printf '%s' '{"query":"10.1103/PhysRevLett.77.3865","graph":true}' | phynite-lab literature --public

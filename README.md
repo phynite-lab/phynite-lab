@@ -211,11 +211,11 @@ canvas remains available when the creator is offline. Cursors and presence
 are temporary. Node labels, parameters, inputs, files and raw results stay on the
 originating computer. Team projects require the Research canvas service.
 
-### Workspace in 0.1.39
+### Workspace in 0.1.40
 
 Open **Settings → Account** to manage your profile and connection. Choose
 **Edit** beside **Research details** to change the name shown on this computer.
-Your Google name is the initial value. See the [release notes](docs/releases/0.1.39.md).
+Your Google name is the initial value. See the [release notes](docs/releases/0.1.40.md).
 
 Open a project on Canvas, inspect saved structures in **Materials**, check
 runtime readiness in **Tools** and follow jobs in **Runs** and **Compute**.
@@ -224,7 +224,7 @@ and set custom colors in **Projects**. Preferences stay in this browser.
 **Settings → Compute → Remote hosts** can import [SSH aliases](docs/hpc-clusters.md).
 Only an explicit connection test contacts the remote host.
 
-Version 0.1.39 adds **Studies → Scientific Compare** for QE and MD,
+The app includes **Studies → Scientific Compare** for QE and MD,
 local verification of transferred study archives, [read-only CLI, Python and MCP
 access to live run history and exported comparisons](docs/local-evidence.md)
 and [configurable Canvas tools for measurements and conversions](docs/tools-sdk.md).
@@ -235,14 +235,15 @@ a build with the matching verified wheel. Intel verification covers
 the companion in a source checkout. The npm platform list remains unchanged.
 
 The workspace **Labbook** is a local board. The **Labbook** tab inside a
-project opens its versioned Notes editor. The [workspace guide](docs/workspace-experience.md)
+project opens its [versioned Notes editor](docs/project-notes.md) with Markdown, LaTeX, autosave and a record of comments and revisions. The [workspace guide](docs/workspace-experience.md)
 covers these controls and how to try them from this checkout. Check your
 installed version with `phynite-lab --version` if the menus differ.
 
-In this source preview, [study plans and publication evidence](docs/study-plans.md)
+In 0.1.40, [study plans and publication evidence](docs/study-plans.md)
 link selected quotations to Canvas cases, local approvals, resource limits,
 verified measurements and exportable reports. [Study permissions](docs/local-evidence.md#study-permission)
-extend live grants for external agents. These changes follow 0.1.39.
+let an external agent propose experiments. Approve them on the desktop. For remote
+LAMMPS, [qualify your cluster profile](docs/hpc-clusters.md#qualifying-a-cluster-for-molecular-dynamics) first.
 
 The tour lets you select external agents and choose **Install selected** or
 continue without them. Open **Settings → AI agents** to read the bundled
