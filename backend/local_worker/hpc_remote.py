@@ -55,6 +55,10 @@ class MonitoringDeferred(HpcError):
     """Temporary transport loss; preserve the active job for receipt resumption."""
 
 
+class CancelledBeforeSubmit(HpcError):
+    """The explicit cancellation fence ran before any scheduler call."""
+
+
 class LeaseLost(HpcError):
     """The control plane explicitly rejected this worker's ownership."""
 
@@ -63,6 +67,7 @@ class LeaseLost(HpcError):
 class _HeartbeatLease:
     deadline: float
     stopped: threading.Event = field(default_factory=threading.Event)
+    cancelling: threading.Event = field(default_factory=threading.Event)
     lock: Any = field(default_factory=threading.Lock)
 
 
@@ -126,7 +131,7 @@ def is_sparse_harvest_target(filename: str, retain_wavefunctions: bool = False) 
 
 
 class HpcRemoteJobManager:
-    """Manage one remote QE allocation over a multiplexed SSH connection."""
+    """Manage one remote scientific allocation over a multiplexed SSH connection."""
 
     def __init__(self, connection: HpcSshConnection, profile: dict[str, Any], allocation: dict[str, Any] | None = None, settings: dict[str, Any] | None = None) -> None:
         self.connection = connection
@@ -139,6 +144,9 @@ class HpcRemoteJobManager:
         self.remote_scf_staged = False
         self.calculation_id: str | None = None
         self.calculation_type: str | None = None
+        self.md_input: dict[str, Any] | None = None
+        self.md_receipt: dict[str, Any] | None = None
+        self.input_sha256 = ""
 
     def _remote_dir(self, value: str) -> str:
         return _safe_remote_path(value)
@@ -247,6 +255,21 @@ class HpcRemoteJobManager:
             "  exit 1",
             "fi",
         ])
+        runner = "runners/local_runner.py"
+        inventory = "runners/hpc_manifest.py"
+        if self.md_input is not None:
+            if not SAFE_SHA.fullmatch(self.input_sha256):
+                raise HpcError("The frozen MD input inventory is missing.")
+            environment.update({
+                "PHYNITE_HPC_NODES": str(nodes), "PHYNITE_INPUT_SHA256": self.input_sha256,
+                "PHYNITE_MD_MODE": "qualification" if self.calculation_type == "md-qualification" else "simulation",
+                "PHYNITE_MD_TIMEOUT_SECONDS": str(wall_seconds), "QT_QPA_PLATFORM": "offscreen",
+            })
+            # Do not switch to a different Python if the profile lacks OVITO.
+            python_setup = python_setup[:1]
+            py_cmd += " -I -B"
+            runner = "runners/backend/compute/hpc_md.py"
+            inventory = "runners/backend/compute/hpc_manifest.py"
         # The same source-bound scientific runner used by personal QE creates
         # result.json and validates the exact input/pseudopotential identity.
         return "\n".join([
@@ -265,11 +288,11 @@ class HpcRemoteJobManager:
                 "from workflow_scf import stage_remote_scf_archive; "
                 "stage_remote_scf_archive(Path('.'), json.loads(Path('input.json').read_text())['settings']['sharedScf'])"
             )] if self.remote_scf_staged else []),
-            f"{py_cmd} runners/local_runner.py > runner.out 2>&1 || STATUS=$?",
-            "STATUS=${STATUS:-0}",
+            "STATUS=0",
+            f"{py_cmd} {runner} > runner.out 2>&1 || STATUS=$?",
             "mkdir -p results",
             "cp runner.out results/runner.out",
-            f"{py_cmd} runners/hpc_manifest.py",
+            f"{py_cmd} {inventory}",
             "exit $STATUS",
             "",
         ])
@@ -296,11 +319,22 @@ class HpcRemoteJobManager:
         receipt_path = receipt_root / f"{calculation_id}.json"
         if receipt_path.exists():
             raise HpcError("Submission receipt already exists; reconcile it before retrying.")
-        code, _, stderr = self.connection.run_command(["mkdir", "-p", remote_work_dir])
+        if self.md_input is not None:
+            if not re.fullmatch(r"/[a-zA-Z0-9_./@+-]+", remote_work_dir) or "staged.json" not in input_files:
+                raise HpcError("Choose a simple absolute scratch path for remote MD.")
+            from backend.local_worker.remote_md import digest
+            self.input_sha256 = digest(input_files["staged.json"])
+            directory = shlex.quote(remote_work_dir)
+            # A partial upload prior to submission may be resumed. Never reuse result files.
+            setup = (f"umask 077; mkdir -p {directory} && test ! -L {directory} && test -O {directory} "
+                     f"&& chmod 700 {directory} && test ! -e {directory}/results")
+            code, _, stderr = self.connection.run_command(["bash", "-c", setup])
+        else:
+            code, _, stderr = self.connection.run_command(["mkdir", "-p", remote_work_dir])
         if code == 255:
             raise HpcSshError("SSH connection failed while creating remote scratch.")
         if code != 0:
-            raise HpcError(f"Could not create remote scratch directory: {stderr.strip()}")
+            raise HpcError("Could not create private cluster scratch. Check the profile and permissions.")
 
         # Reuse only the exact immutable bundle admitted by the local worker.
         # An existing tmp directory or a scheduler receipt is not SCF evidence.
@@ -373,6 +407,8 @@ class HpcRemoteJobManager:
         content = self.render_remote_script(calculation_id, remote_work_dir)
         receipt = {
             "version": 1,
+            **({"inputSha256": self.input_sha256, "acceptedSha256": canonical_digest(self.md_input),
+                "kind": self.calculation_type} if self.md_input is not None else {}),
             "calculationId": calculation_id,
             "scheduler": self.scheduler,
             "profileSha256": profile_sha256(self.profile),
@@ -457,6 +493,36 @@ class HpcRemoteJobManager:
             except (KeyError, TypeError, ValueError) as exc:
                 raise HpcError("PBS returned an invalid status response.") from exc
 
+    def cancel_job(self, receipt: dict, receipt_path: Path) -> bool:
+        """Cancel only a currently owned, named allocation. Receipt IDs can be recycled."""
+        if (receipt.get("state") != "submitted" or receipt.get("profileSha256") != profile_sha256(self.profile)
+                or receipt.get("scheduler") != self.scheduler or receipt.get("calculationId") != self.calculation_id
+                or receipt != json.loads(receipt_path.read_text())):
+            raise HpcError("Cancellation requires the original submission receipt.")
+        if receipt.get("cancelSent"):
+            return True
+        identifier = job_id(receipt["schedulerJobId"], self.scheduler)
+        name = _safe_calculation_id(receipt["calculationId"])
+        if self.scheduler == "slurm":
+            title = "phynite-" + name[:40]
+            code, lines, _ = self._scheduler_command(["squeue", "--noheader", "--format=%i|%j", "--jobs", identifier])
+            if code or lines.strip() != identifier + "|" + title:
+                return False
+            command = ["scancel", "--name=" + title, identifier]
+        else:
+            code, text, _ = self._scheduler_command(["qstat", "-f", "-F", "json", identifier])
+            try:
+                if code or json.loads(text)["Jobs"][identifier]["Job_Name"] != "phynite-" + name[:15]:
+                    return False
+            except (ValueError, KeyError, TypeError):
+                return False
+            command = ["qdel", identifier]
+        if self._scheduler_command(command)[0] != 0:
+            return False
+        receipt["cancelSent"] = True
+        self._receipt(receipt_path, receipt)
+        return True
+
     def sparse_harvest(self, remote_work_dir: str, local_destination: Path, retain_wavefunctions: bool = False) -> list[str]:
         remote_work_dir = self._remote_dir(remote_work_dir); local_destination.mkdir(mode=0o700, parents=True, exist_ok=True)
         results_dir = remote_work_dir + "/results"
@@ -468,7 +534,11 @@ class HpcRemoteJobManager:
         for filename in (item.strip() for item in stdout.splitlines() if item.strip()):
             try: _safe_filename(filename)
             except HpcError: continue
-            if not is_sparse_harvest_target(filename, retain_wavefunctions): continue
+            if self.md_input is not None:
+                if not re.fullmatch(r"[a-zA-Z0-9_.\-/]+", filename) or len(harvested) >= 10_000:
+                    raise HpcError("Unexpected MD artifact path or file count.")
+            elif not is_sparse_harvest_target(filename, retain_wavefunctions):
+                continue
             size_code, size_out, _ = self.connection.run_command(["stat", "-c", "%s", f"{results_dir}/{filename}"])
             if size_code == 255:
                 raise HpcSshError("SSH connection failed while inspecting remote results.")
@@ -484,9 +554,15 @@ class HpcRemoteJobManager:
             destination = local_destination / filename
             destination.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             self.connection.sftp_download(f"{results_dir}/{filename}", destination)
+            if self.md_input is not None and (destination.is_symlink() or destination.stat().st_size != size):
+                raise HpcError("MD artifact size changed during transfer.")
             harvested.append(filename)
             total += size
         self.last_harvest_manifest_validated = self.validate_manifest(local_destination)
+        if self.md_input is not None and self.last_harvest_manifest_validated:
+            rows = [line.strip().split(None, 1)[1] for line in (local_destination / "manifest.sha256").read_text().splitlines() if line.strip()]
+            self.last_harvest_manifest_validated = (len(rows) == len(set(rows))
+                and set(rows) == set(harvested) - {"manifest.sha256"} and {"cluster.json", "result.json"} <= set(rows))
         return harvested
 
     @staticmethod
@@ -523,9 +599,11 @@ class HpcRemoteJobManager:
             return {"state": "running", "status": status, "files": []}
         if not self._successful_exit(status):
             return {"state": "manual-resume-required", "status": status, "files": [], "reason": "Scheduler ended without a verified successful exit code; scratch and checkpoints were retained."}
+        if self.md_input is not None:
+            return self._collect_md(status, remote_work_dir, local_destination)
         files = self.sparse_harvest(remote_work_dir, local_destination, retain_wavefunctions)
         if not self.last_harvest_manifest_validated:
-            return {"state": "manual-resume-required", "status": status, "files": files, "reason": "Result manifest is missing or failed checksum validation; scratch and checkpoints were retained."}
+            return {"state": "manual-resume-required", "status": status, "files": files, "transfer": "unverified", "reason": "Result manifest is missing or failed checksum validation; scratch and checkpoints were retained."}
         try:
             from backend.compute.qe_model import dft_result_error
             manifest = json.loads((local_destination / "result.json").read_text())
@@ -535,9 +613,31 @@ class HpcRemoteJobManager:
             if manifest.get("status") != "completed" or failure:
                 raise ValueError(failure or "The scientific runner did not complete successfully.")
         except (OSError, ValueError, TypeError) as exc:
-            return {"state": "manual-resume-required", "status": status, "files": files, "reason": f"Scientific result validation failed: {exc}; scratch and checkpoints were retained."}
+            return {"state": "manual-resume-required", "status": status, "files": files, "transfer": "verified", "science": "failed", "reason": f"Scientific result validation failed: {exc}; scratch and checkpoints were retained."}
         self.purge_wavefunctions_after_completion(remote_work_dir, status, True)
         return {"state": "completed", "status": status, "files": files, "manifestValidated": True}
+
+    def _collect_md(self, status: dict, remote: str, destination: Path) -> dict:
+        from backend.local_worker.remote_md import verify
+        destination.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        outcome = {"state": "manual-resume-required", "status": status, "files": [],
+                   "transfer": "unverified", "science": "pending", "scratchRetained": True}
+        # Never mix earlier attempts, partial downloads and result envelopes.
+        with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
+            staged = Path(tmp)
+            files = self.sparse_harvest(remote, staged)
+            if not self.last_harvest_manifest_validated or not self.md_receipt:
+                return {**outcome, "reason": "Incomplete or corrupt MD transfer. The scheduler exited but the manifest did not verify."}
+            outcome.update(transfer="verified", science="failed")
+            try:
+                evidence = verify(staged, self.md_input, self.md_receipt)
+            except (OSError, TypeError, ValueError, KeyError, AttributeError, IndexError, RuntimeError, OverflowError) as exc:
+                return {**outcome, "reason": f"Remote MD verification failed ({type(exc).__name__}). Inspect the retained allocation."}
+            if destination.exists():
+                destination.rename(destination.with_name("previous-" + uuid.uuid4().hex))
+            staged.rename(destination)
+            return {**outcome, "state": "completed", "files": files, "manifestValidated": True,
+                    "science": "verified", "evidence": evidence}
 
     def check_and_prepare_restart(self, remote_work_dir: str) -> dict[str, Any]:
         remote_work_dir = self._remote_dir(remote_work_dir)
@@ -577,7 +677,7 @@ class HpcRemoteWorker:
             calculation_id = _safe_calculation_id(calculation_id)
         payload: dict[str, Any] = {
             "workerId": self.worker_id,
-            "capabilities": ["qe"],
+            "capabilities": ["qe", "md-simulation"],
             "workflowVersion": 1,
             "executionAffinity": {"scheduler": self.scheduler, "profileSha256": self.profile_sha256},
         }
@@ -618,7 +718,7 @@ class HpcRemoteWorker:
                             if isinstance(cause, urllib.error.HTTPError) and cause.code in {401, 403, 409}:
                                 raise LeaseLost("The control plane rejected the remote worker lease; scheduler scratch was retained.") from exc
                             cause = cause.__cause__
-                        raise HpcError(f"Remote worker heartbeat failed: {exc}") from exc
+                        raise HpcError("The local service rejected the worker heartbeat.") from exc
                     request_timeout = getattr(self.client, "timeout", 30)
                     if not isinstance(request_timeout, (int, float)):
                         request_timeout = 30
@@ -630,7 +730,7 @@ class HpcRemoteWorker:
                     return
                 lease.deadline = time.monotonic() + 90
                 if reply.get("cancelRequested"):
-                    raise HpcError("Cancellation requested. Reconcile or cancel the remote allocation explicitly; scratch/checkpoints were retained.")
+                    lease.cancelling.set()
                 return
 
     def _poll_with_retry(self, manager: HpcRemoteJobManager, receipt: dict[str, Any], job: dict[str, Any], progress: int, lease: _HeartbeatLease) -> dict[str, Any]:
@@ -638,7 +738,7 @@ class HpcRemoteWorker:
             try:
                 return manager.poll_job(receipt["schedulerJobId"])
             except HpcSshError as exc:
-                self.scheduler_observation = f"{self.scheduler} job {receipt['schedulerJobId']}: status temporarily unavailable; retrying the read without resubmitting."
+                self.scheduler_observation = f"{self.scheduler} job {receipt['schedulerJobId'].split('.')[0]}: status temporarily unavailable; retrying the read without resubmitting."
                 self._heartbeat(job, progress, "REMOTE_SCHEDULER_RECONNECTING", lease)
                 if attempt == 3:
                     raise MonitoringDeferred("Remote scheduler connection is unavailable; monitoring will resume from the retained receipt.") from exc
@@ -648,13 +748,14 @@ class HpcRemoteWorker:
     def run_once(self, calculation_id: str | None, connection: HpcSshConnection, destination: Path, *, poll_seconds: float = 10, max_polls: int = 720) -> dict[str, Any]:
         profile = fetch_profile_snapshot(self.client, self.cluster_id, self.profile_sha256)
         if profile.get("scheduler") not in {"slurm", "pbs"}:
-            raise HpcError("Only Slurm and OpenPBS remote QE jobs are supported.")
+            raise HpcError("Only Slurm and OpenPBS are supported.")
         self.scheduler = str(profile["scheduler"])
         job = self.claim(calculation_id) if calculation_id else self.claim_any()
         if job is None:
             return {"state": "no-job"}
-        if str(job.get("kind") or "qe") != "qe":
-            raise HpcError("Remote LAMMPS is not enabled; release this job for personal MD compute.")
+        kind = str(job.get("kind") or "qe")
+        if kind not in {"qe", "md-simulation"}:
+            raise HpcError("Only QE and qualified MD simulations can run remotely.")
         self.scheduler_phase = "PREPARING"
         self.scheduler_observation = 'Remote scheduler submission is being prepared; scientific results are not available.'
         payload = job.get("input") if isinstance(job.get("input"), dict) else {}
@@ -680,8 +781,15 @@ class HpcRemoteWorker:
             manager = self.manager_factory(connection, profile, allocation)
             manager.calculation_id = _safe_calculation_id(job["calculationId"])
             manager.calculation_type = str(payload.get("calculationType", ""))
+            if kind == "md-simulation":
+                if (not SAFE_SHA.fullmatch(str(payload.get("mdEnvironmentSha256", "")))
+                        or not SAFE_SHA.fullmatch(str(payload.get("mdRunnerSha256", "")))
+                        or job.get("executionAffinity") != {"profileSha256": self.profile_sha256, "scheduler": self.scheduler}
+                        or job["executionAffinity"] != payload.get("executionAffinity")):
+                    raise HpcError("Remote MD requires a qualified, matching cluster environment.")
+                manager.calculation_type, manager.md_input = kind, payload
             if self.workspace_builder is None:
-                raise HpcError("Remote QE requires the source-bound scientific runner and verified pseudopotentials.")
+                raise HpcError("Remote execution requires the source-bound scientific runner.")
             receipt_path = job_destination / "receipts" / f"{job['calculationId']}.json"
             if receipt_path.exists():
                 try:
@@ -699,11 +807,20 @@ class HpcRemoteWorker:
                 ):
                     job_id(str(existing_receipt["schedulerJobId"]), self.scheduler)
                     _safe_remote_path(str(existing_receipt["remoteWorkDir"]))
+                    if kind == "md-simulation" and (
+                        existing_receipt.get("kind") != kind or existing_receipt.get("allocation") != allocation
+                        or existing_receipt.get("acceptedSha256") != canonical_digest(payload)
+                        or not SAFE_SHA.fullmatch(str(existing_receipt.get("inputSha256", "")))
+                        or existing_receipt["remoteWorkDir"] != f"{profile['storage']['scratchRoot'].rstrip('/')}/{profile['ownerId']}/{job['calculationId']}"
+                    ):
+                        raise HpcError("MD receipt does not match the frozen allocation.")
                     receipt = existing_receipt
                 else:
                     raise HpcError("Submission receipt already exists; reconcile it before retrying.")
             self._heartbeat(job, 12, "REMOTE_PREPARING", lease)
             if receipt is None:
+                if lease.cancelling.is_set():
+                    return {"state": "cancelled", "job": job, "reason": "Cancelled before scheduler submission."}
                 files = self.workspace_builder(job, job_destination / "inputs")
                 if heartbeat_failure:
                     raise heartbeat_failure[0]
@@ -711,6 +828,8 @@ class HpcRemoteWorker:
                     if heartbeat_failure:
                         raise heartbeat_failure[0]
                     self._heartbeat(job, 12, "REMOTE_SUBMITTING", lease)
+                    if lease.cancelling.is_set():
+                        raise CancelledBeforeSubmit("Cancelled before scheduler submission.")
                 for attempt in range(4):
                     try:
                         receipt = manager.submit_job(job["calculationId"], files, job_destination / "receipts", before_submit=before_submit)
@@ -725,9 +844,11 @@ class HpcRemoteWorker:
                         if heartbeat_failure:
                             raise heartbeat_failure[0]
                         time.sleep(2 * (attempt + 1))
-                self.scheduler_observation = f"{self.scheduler} job {receipt['schedulerJobId']}: submitted; scientific results pending validation."
+                self.scheduler_observation = f"{self.scheduler} job {receipt['schedulerJobId'].split('.')[0]}: submitted; scientific results pending validation."
             else:
-                self.scheduler_observation = f"{self.scheduler} job {receipt['schedulerJobId']}: resumed polling; scientific results pending validation."
+                self.scheduler_observation = f"{self.scheduler} job {receipt['schedulerJobId'].split('.')[0]}: resumed polling; scientific results pending validation."
+            if kind == "md-simulation":
+                manager.md_receipt = receipt
             # Scheduler walltime begins when the allocation starts. This is a
             # monitoring slice, including queue wait, never a solver deadline.
             for _ in range(max(1, max_polls)):
@@ -740,37 +861,59 @@ class HpcRemoteWorker:
                                       status.get("exitCode") or "", status.get("reason") or "")
                 self.scheduler_phase = {"running": "COMPUTING", "exited": "FINALIZING",
                                         "finishing": "FINALIZING"}.get(reading["phase"], "PREPARING")
-                self.scheduler_observation = f"{self.scheduler} job {receipt['schedulerJobId']}: {status.get('state', 'UNKNOWN')}; exit code {status.get('exitCode') or 'unavailable'}; scientific results pending validation."
+                self.scheduler_observation = f"{self.scheduler} job {receipt['schedulerJobId'].split('.')[0]}: {status.get('state', 'UNKNOWN')}; exit code {status.get('exitCode') or 'unavailable'}; scientific results pending validation."
                 self._heartbeat(job, 15, "REMOTE_SCHEDULER", lease, reading)
+                if lease.cancelling.is_set():
+                    if not status.get("terminal"):
+                        sent = manager.cancel_job(receipt, receipt_path)
+                        self.scheduler_observation = ("Waiting for scheduler termination." if sent
+                                                      else "Cancellation pending scheduler ownership confirmation.")
+                    elif not manager._successful_exit(status) and (status.get("state") == "CANCELLED"
+                            or self.scheduler == "pbs" and receipt.get("cancelSent")):
+                        return {"state": "cancelled", "job": job, "status": status, "receipt": receipt,
+                                "reason": "Scheduler termination confirmed after cancellation."}
                 if status.get("terminal"):
+                    self._heartbeat(job, 80, "REMOTE_COLLECTING", lease)
                     result = manager.harvest_completed(receipt["schedulerJobId"], receipt["remoteWorkDir"], job_destination / "results")
+                    if result["state"] == "running":
+                        raise MonitoringDeferred("Scheduler exit is no longer confirmed. Resume from the same receipt.")
+                    stage = ("REMOTE_VERIFIED" if result.get("manifestValidated") else
+                             "REMOTE_SCIENCE_REVIEW" if result.get("transfer") == "verified" else
+                             "REMOTE_TRANSFER_REVIEW" if result.get("transfer") == "unverified" else "REMOTE_REVIEW")
+                    self._heartbeat(job, 95, stage, lease)
                     result["receipt"] = receipt
                     result["job"] = job
                     return result
                 time.sleep(max(0.1, poll_seconds))
             return {"state": "monitoring-deferred", "job": job, "receipt": receipt, "reason": "Monitoring slice ended; the scheduler job remains active and polling will resume from its receipt."}
+        except CancelledBeforeSubmit as exc:
+            return {"state": "cancelled", "job": job, "reason": str(exc)}
         except LeaseLost as exc:
             return {"state": "lease-lost", "job": job, "receipt": receipt, "reason": str(exc), "scratchRetained": True}
-        except (MonitoringDeferred, HpcSshError) as exc:
+        except (MonitoringDeferred, HpcSshError, InterruptedError) as exc:
             # Without a submitted receipt the broker cannot safely reclaim a
             # remote allocation. Startup retries exhausted: report that clearly.
             state = "monitoring-deferred" if receipt is not None else "manual-resume-required"
-            return {"state": state, "job": job, "receipt": receipt, "reason": str(exc), "scratchRetained": True}
+            return {"state": state, "job": job, "receipt": receipt, "scratchRetained": True,
+                    "reason": ("Connection interrupted. Monitoring will resume from the existing receipt." if receipt else
+                               "Connection interrupted. Inspect scheduler receipts before attempting another submission.")}
         except Exception as exc:
             # Uncertain submissions, invalid profiles/results and cancellation
             # require explicit reconciliation; never auto-submit another job.
-            return {"state": "manual-resume-required", "job": job, "receipt": receipt, "reason": str(exc), "scratchRetained": True}
+            return {"state": "manual-resume-required", "job": job, "receipt": receipt, "scratchRetained": True,
+                    "reason": (str(exc) if isinstance(exc, HpcError) else
+                               "Remote execution needs review. Inspect the local receipt and retained scratch before retrying.")}
         finally:
             stopped.set()
             heartbeat.join(timeout=1)
 
     def claim_any(self) -> dict[str, Any] | None:
-        """Claim one QE job for this exact owner/profile affinity."""
+        """Claim one job for this exact owner/profile affinity."""
         reply = self.client.post(
             "/worker/v1/jobs/claim",
             {
                 "workerId": self.worker_id,
-                "capabilities": ["qe"],
+                "capabilities": ["qe", "md-simulation"],
                 "workflowVersion": 1,
                 "executionAffinity": {"scheduler": self.scheduler, "profileSha256": self.profile_sha256},
             },

@@ -46,7 +46,7 @@ def observation(scheduler: str, state: str, identifier: str, exit_code: str = ""
 
 def target(job: dict[str, Any]) -> str | None:
     affinity = job.get("executionAffinity")
-    if (job.get("entityType") != "CALCULATION" or job.get("computeTarget") != "personal"
+    if (job.get("entityType") not in {"CALCULATION", "MD_SIMULATION"} or job.get("computeTarget") != "personal"
             or job.get("computeBackend") != "LOCAL_MAC" or job.get("imported")
             or "sourceCloudExecution" in job or not isinstance(affinity, dict)):
         return None
@@ -111,4 +111,6 @@ def local_receipt(job: dict[str, Any]) -> dict[str, Any]:
         entry = {key: row[key] for key in ("phase", "state", "reason", "exitCode") if key in row}
         if checked(job, {**entry, "scheduler": scheduler, "jobId": data["jobId"]}):
             history.append({**entry, "at": row.get("at")})
-    return {"scheduler": scheduler, "schedulerStatus": {**data, "observedAt": status.get("observedAt"), "history": history}}
+    verification = job.get("hpcVerification")
+    return {"scheduler": scheduler, "schedulerStatus": {**data, "observedAt": status.get("observedAt"), "history": history},
+            **({"verification": verification} if verification in ("COLLECTING", "VERIFIED", "TRANSFER_REVIEW", "SCIENCE_REVIEW") else {})}

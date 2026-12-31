@@ -653,8 +653,14 @@ class ProjectWorkflowApi:
                 error = node['configuration'].get('configurationError') or 'Configure this module before running.'
             if node['kind'] == 'extract-frame' and (type(node['configuration'].get('frame')) is not int or node['configuration']['frame'] < 0 or node['configuration'].get('coordinateUnit') != 'angstrom' or (not isinstance(node['configuration'].get('periodic'), list)) or (len(node['configuration']['periodic']) != 3) or any((type(axis) is not bool for axis in node['configuration']['periodic']))):
                 error = 'Choose an explicit frame and confirm angstrom coordinates.'
-            if node['kind'] in {'md', 'md-analysis', 'extract-frame'} and node['configuration'].get('execution', {}).get('computeTarget', 'personal') != 'personal':
-                error = 'MD runs on Your computer only.'
+            if node['kind'] in {'md', 'md-analysis', 'extract-frame'}:
+                config = node['configuration']
+                target = config.get('computeTarget', 'personal')
+                execution = config.get('execution') or {}
+                if (target != 'personal' and not (node['kind'] == 'md' and target == 'hpc')
+                        or execution.get('computeTarget', 'personal') not in {'personal', target}
+                        or any(key in execution for key in ('executionAffinity', 'hpcAllocation', 'mdEnvironmentSha256'))):
+                    error = 'Choose personal compute or a qualified cluster for MD simulations.'
             if node['kind'] in {'md', 'md-analysis'} and node['configuration'].get('execution'):
                 from backend.local_api.domain.api import normalize_md_simulation_workflow, normalize_md_pipeline
                 execution = node['configuration']['execution']
@@ -672,10 +678,23 @@ class ProjectWorkflowApi:
             reusable = None if node_id in forced or error else self.find_reusable(owner, project, node, hashes[node_id])
             action = 'reuse' if reusable else 'input' if node['kind'] in {'structure', 'trajectory'} or legacy_result else 'prepare' if node['kind'] == 'figure' else 'run'
             hpc_compute = None
-            if action == 'run' and not error and node['kind'] in DFT_TYPES and node['configuration'].get('computeTarget') == 'hpc':
+            if action == 'run' and not error and (node['kind'] in DFT_TYPES or node['kind'] == 'md') and node['configuration'].get('computeTarget') == 'hpc':
                 from backend.local_api.hpc_profiles import resolve_hpc_compute
                 try:
                     hpc_compute = resolve_hpc_compute(self.services, owner, node['configuration'].get('hpc'))
+                    if node['kind'] == 'md':
+                        from backend.local_api.hpc_qualification import qualified
+                        from backend.local_api.domain.api import md_runtime_requirement_failure, md_workflow_runtime_requirements, MD_POTENTIAL_PAIR_STYLES
+                        _, check = qualified(self.services, hpc_compute['executionAffinity'], hpc_compute['settings']['hpcAllocation'])
+                        workflow = node['configuration']['execution']['workflow']
+                        if workflow.get('mode') not in {'simple', 'guided'} or workflow.get('manualBody') or any(s.get('directives') for s in workflow['steps']):
+                            raise ApiError(400, 'Remote LAMMPS requires a guided workflow.', 'MD_HPC_INPUT')
+                        asset = self.api.require_md_potential_scope(owner, project, workflow) if workflow['potential']['kind'] == 'project' else None
+                        style = MD_POTENTIAL_PAIR_STYLES.get(asset['family']) if asset else 'lj/cut'
+                        failure = md_runtime_requirement_failure(check['runtimeManifest'], md_workflow_runtime_requirements(workflow, style, 2))
+                        if failure:
+                            raise ApiError(409, failure[1], failure[0])
+                        hpc_compute['mdEnvironmentSha256'] = check['environmentSha256']
                     node['configuration']['resolvedHpcCompute'] = hpc_compute
                 except ApiError as exc:
                     error = str(exc)
@@ -967,8 +986,15 @@ class ProjectWorkflowApi:
             result = json.loads(self.api.create_calculation(owner, project, payload, workflow_protocol=workflow_protocol)['body'])['calculation']
             return {'status': 'queued', 'jobId': result['id'], 'jobKind': 'CALCULATION'}
         if kind == 'md':
+            if node['configuration'].get('computeTarget') == 'hpc':
+                compute = node['configuration'].get('resolvedHpcCompute')
+                if not compute or not compute.get('mdEnvironmentSha256'):
+                    fail('Review the MD allocation before submission.', 'HPC_ALLOCATION_REQUIRED', 409)
+                payload.pop('hpc', None)
+                payload.update({k: v for k, v in compute.items() if k != 'settings'})
+                payload['hpcAllocation'] = compute['settings']['hpcAllocation']
             if payload.get('computeTarget', 'personal') != 'personal':
-                fail('MD runs on Your computer only.')
+                fail('Select Your computer or a verified cluster for MD.')
             payload['computeTarget'] = 'personal'
             from backend.local_api.domain.workflow_structure import md_structure_input
             payload['trajectoryId'] = md_structure_input(self, owner, project, inputs[0], payload.get('workflow', {}).get('boundaryType', ''))
@@ -985,7 +1011,7 @@ class ProjectWorkflowApi:
                 frame = node['configuration']['frame']
                 payload['pipeline'] = {'version': 1, 'modifiers': [], 'typeMap': node['configuration'].get('elementMap', {}), 'periodic': node['configuration']['periodic'], 'frameRange': {'start': frame, 'stop': frame + 1, 'stride': 1}}
             if payload.get('computeTarget', 'personal') != 'personal':
-                fail('MD runs on Your computer only.', 'INVALID_COMPUTE_TARGET', 422)
+                fail('Use Your computer for trajectory analysis.', 'INVALID_COMPUTE_TARGET', 422)
             payload['computeTarget'] = 'personal'
             result = json.loads(self.api.create_md_analysis(owner, project, payload)['body'])['analysis']
             return {'status': 'queued', 'jobId': result['id'], 'jobKind': 'MD_ANALYSIS'}

@@ -122,7 +122,8 @@ export function WorkspaceResources({ owner, workload, selection = {}, onChange =
     const timer = setInterval(update, 1000); update();
     return () => clearInterval(timer);
   }, [jobId]);
-  const target = !workload ? undefined : workload === 'qe' ? selection.computeTarget ?? account?.computeTarget ?? 'personal' : 'personal';
+  const target = !workload ? undefined : workload === 'qe' ? selection.computeTarget ?? account?.computeTarget ?? 'personal'
+    : workload === 'md-simulation' && selection.computeTarget === 'hpc' ? 'hpc' : 'personal';
   const profile = catalog?.profiles.find(item => item.id === (selection.computeProfileId ?? account?.computeProfileId));
   const cloudMode = selection.cloudMode ?? account?.cloudMode ?? 'paid';
   const cloudAllocation = cloudMode === 'pilot' ? computeCapacityChoices(catalog?.profiles ?? [], { selectedId: profile?.id, vcpus: account?.pilotCompute?.limits.vcpus ?? 2, memoryMiB: account?.pilotCompute?.limits.memoryMiB ?? 6144 }).find(item => item.id === profile?.id) : profile;
@@ -218,7 +219,7 @@ export function WorkspaceResources({ owner, workload, selection = {}, onChange =
             : t('Resource limits apply to new jobs.', 'Batas sumber daya berlaku untuk job baru.')}</p>
         </> : <><p className="workspace-resource-scope">{selectedCount && selectedCount > 1 ? t(`Applies to ${selectedCount} selected calculation nodes in this project.`, `Berlaku untuk ${selectedCount} node kalkulasi terpilih di project ini.`) : t('Applies to this run configuration. Use Make default to save preferences for new runs.', 'Berlaku untuk konfigurasi run ini. Gunakan Jadikan default untuk menyimpan preferensi run baru.')}</p>
         {mixedSelection && <p role="status" className="workspace-resource-note">{t('Nodes have different allocations. Changes below replace the allocation of every selected node.', 'Alokasi node berbeda. Perubahan di bawah mengganti alokasi semua node terpilih.')}</p>}
-        <LabComputeDestination scope="run" requiredCapability={workload} sharedAvailable={workload === 'qe'} fixedTarget={workload === 'qe' ? undefined : 'personal'} selection={selection} onChange={onChange} account={account} onAccount={resource.setAccount} atomCount={atomCount} kPoints={kPoints} calculationType={calculationType} defaultClusterId={defaultClusterId} /></>}
+        <LabComputeDestination scope="run" requiredCapability={workload} sharedAvailable={workload === 'qe'} fixedTarget={workload === 'md-analysis' ? 'personal' : undefined} selection={selection} onChange={onChange} account={account} onAccount={resource.setAccount} atomCount={atomCount} kPoints={kPoints} calculationType={calculationType} defaultClusterId={defaultClusterId} /></>}
         <div className="workspace-resource-guidance"><p className="workspace-resource-note">{t('CPU and RAM are job allocations, not measurements of installed hardware. More cores do not always make a calculation faster.', 'CPU dan RAM adalah alokasi job, bukan pengukuran perangkat terpasang. Lebih banyak core tidak selalu mempercepat kalkulasi.')}</p><Link className="workspace-resource-detail-link" href={local || scope === 'workspace' ? '/account/compute' : '/account/compute#your-computer'}>{local ? t('Hardware and HPC settings', 'Pengaturan perangkat dan HPC') : t('Compute settings and worker setup', 'Pengaturan compute dan setup worker')}<ArrowUpRight size={13} /></Link></div>
       </>}
     </LabConfigurationDrawer></div>, panelHost)}

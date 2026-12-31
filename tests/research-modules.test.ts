@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { availableNodeKinds, disabledModules, installableComponent, installedModule, isolationBlocksSetup, macePrerequisite, localModuleMissing, moduleIds, moduleNodes, moduleReadiness, readyModules, runtimeModules, missingLibraries, verifiedQeSelection, type ClusterInventory, type ModuleRuntimeState } from '../lib/research-modules.ts';
+import { availableNodeKinds, disabledModules, installableComponent, installedModule, isolationBlocksSetup, macePrerequisite, localModuleMissing, moduleIds, moduleNodes, moduleReadiness, readyModules, runtimeModules, missingLibraries, verifiedMdSelection, verifiedQeSelection, type ClusterInventory, type ModuleRuntimeState } from '../lib/research-modules.ts';
 import { workflowKinds } from '../lib/project-workflow.ts';
 
 const host = (solver: string[], transportAvailable = false): ModuleRuntimeState => ({
@@ -157,6 +157,16 @@ test('only a verified current HPC profile unlocks remote QE without claiming a l
   const probe = { ok: true, latencyMs: 12, solvers: { qe: '/bin/pw.x' }, schedulers: { slurm: true }, scratchWritable: true,
     python: { packagesOk: true }, mpi: { srun: '/bin/srun' } };
   inventory.probes = { [profile.profileSha256]: probe };
+  assert.equal(verifiedMdSelection(inventory, {}), undefined);
+  const check = { id: 'check', state: 'ready' as const, transfer: 'verified', science: 'pending' };
+  inventory.mdChecks = { [profile.profileSha256]: check };
+  assert.equal(verifiedMdSelection(inventory, {}), undefined);
+  check.science = 'verified';
+  assert.equal(verifiedMdSelection(inventory, {})?.profileSha256, profile.profileSha256);
+  assert.equal(verifiedMdSelection(inventory, {computeTarget: 'personal'}), undefined);
+  assert.equal(availableNodeKinds(null, new Set(), false, true).has('md'), true);
+  assert.equal(availableNodeKinds(null, new Set(['lammps']), false, true).has('md'), false);
+  assert.equal(availableNodeKinds(null, new Set(), false, true).has('md-analysis'), false);
   const hpc = verifiedQeSelection(inventory, {});
   assert.equal(hpc?.clusterId, profile.id);
   assert.equal(hpc?.profileSha256, profile.profileSha256);

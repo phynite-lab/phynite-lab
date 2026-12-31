@@ -7,7 +7,8 @@ type Transition = {
 export type SchedulerReading = Transition & {
   jobId:string; observedAt:string; history:(Transition & {at:string})[];
 };
-export type Dispatch = {scheduler?:'slurm'|'pbs'; schedulerStatus?:SchedulerReading};
+export type Dispatch = {scheduler?:'slurm'|'pbs'; schedulerStatus?:SchedulerReading;
+  verification?:'COLLECTING'|'VERIFIED'|'TRANSFER_REVIEW'|'SCIENCE_REVIEW'};
 type Run = Dispatch & { status:string };
 const stamp = (value:unknown):value is string => typeof value === 'string' && Number.isFinite(Date.parse(value));
 
@@ -30,7 +31,9 @@ export function parseDispatch(run:Record<string,unknown>): Dispatch {
     const event = transition(row);
     return event && stamp(row.at) ? [{...event,at:row.at}] : [];
   });
-  return {scheduler,schedulerStatus:{...data,jobId:raw.jobId,observedAt:raw.observedAt,history}};
+  const verification = run.verification;
+  return {scheduler,...(verification === 'COLLECTING' || verification === 'VERIFIED' ||
+    verification === 'TRANSFER_REVIEW' || verification === 'SCIENCE_REVIEW' ? {verification} : {}),schedulerStatus:{...data,jobId:raw.jobId,observedAt:raw.observedAt,history}};
 }
 
 // The dispatcher may own a running lease while the cluster is still waiting.

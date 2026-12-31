@@ -1497,11 +1497,16 @@ class PhyniteApi:
             if owner_control.get('suspended') or (getattr(self.services, 'pilot_gate_enabled', False) and (not owner_control.get('pilotGranted'))):
                 continue
             status = item.get('status')
-            if status == 'RUNNING' and int(item.get('leaseExpiresAtEpoch') or 0) >= now_epoch:
+            if status in {'RUNNING', 'CANCEL_REQUESTED'} and int(item.get('leaseExpiresAtEpoch') or 0) >= now_epoch:
                 continue
-            if status not in {'QUEUED', 'RUNNING'}:
+            if status not in {'QUEUED', 'RUNNING'} and not (affinity and status == 'CANCEL_REQUESTED'):
                 continue
-            if item_capability == 'md-simulation':
+            if item_capability == 'md-simulation' and affinity:
+                # Only the broker can bind MD to a verified compute node. Login-node
+                # capabilities and a worker's self-report confer no cluster access.
+                if not re.fullmatch('[0-9a-f]{64}', str(item.get('mdEnvironmentSha256') or '')):
+                    continue
+            elif item_capability == 'md-simulation':
                 owner_worker = self.services.get_item(self.worker_owner, 'PERSONAL_WORKER', 'primary') if self.worker_owner else None
                 if not md_worker_can_claim_simulation(item, worker_id, runtime_manifest, allow_owner_rebind=bool(owner_worker and owner_worker.get('workerId') == worker_id)):
                     continue
@@ -2232,9 +2237,7 @@ class PhyniteApi:
         require_local_target(payload)
         affinity = normalize_execution_affinity(payload.get('executionAffinity'))
         if affinity is not None:
-            raise ApiError(400, 'Remote MD is not available. Use Your computer for MD.', 'MD_HPC_UNAVAILABLE')
-        if affinity is not None and 'personal' != 'personal':
-            raise ApiError(400, 'Scheduler jobs run on owner-paired personal compute.', 'INVALID_EXECUTION_AFFINITY')
+            raise ApiError(400, 'Use Your computer for trajectory analysis.', 'MD_HPC_UNAVAILABLE')
         require_project(self.services, user_id, project_id)
         allowed = {'trajectoryId', 'pipeline', 'idempotencyKey', 'name', 'vcpus', 'memoryMiB', 'computeTarget', 'cloudMode', 'computeProfileId', 'quoteId', 'sourceImport', 'sourceImportPeriodic', 'executionAffinity'}
         if set(payload) - allowed:
@@ -2658,7 +2661,7 @@ class PhyniteApi:
         return response(200, payload)
 
     def create_md_simulation(self, user_id: str, project_id: str, payload: dict[str, Any]) -> dict[str, Any]:
-        allowed = {'trajectoryId', 'name', 'config', 'workflow', 'idempotencyKey', 'computeTarget', 'vcpus', 'memoryMiB', 'cloudMode', 'computeProfileId', 'quoteId', 'executionAffinity'}
+        allowed = {'trajectoryId', 'name', 'config', 'workflow', 'idempotencyKey', 'computeTarget', 'vcpus', 'memoryMiB', 'cloudMode', 'computeProfileId', 'quoteId', 'executionAffinity', 'hpcAllocation', 'mdEnvironmentSha256'}
         if set(payload) - allowed:
             raise ApiError(400, 'MD simulation request contains unsupported fields.', 'INVALID_MD_SIMULATION')
         if ('config' in payload) == ('workflow' in payload):
@@ -2666,16 +2669,27 @@ class PhyniteApi:
         require_project(self.services, user_id, project_id)
         require_local_target(payload)
         affinity = normalize_execution_affinity(payload.get('executionAffinity'))
+        remote = {}
         if affinity is not None:
-            raise ApiError(400, 'Remote MD is not available. Use Your computer for MD.', 'MD_HPC_UNAVAILABLE')
-        if affinity is not None and 'personal' != 'personal':
-            raise ApiError(400, 'Scheduler jobs run on owner-paired personal compute.', 'INVALID_EXECUTION_AFFINITY')
-        worker = self.services.get_item(user_id, 'PERSONAL_WORKER', 'primary') or {}
-        if not worker.get('tokenHash'):
-            raise ApiError(409, 'Connect your computer before starting an MD simulation.', 'PERSONAL_COMPUTER_REQUIRED')
-        if 'md-simulation' not in set(worker.get('capabilities') or []):
-            raise ApiError(409, 'Update and restart personal compute to install the LAMMPS runtime.', 'MD_RUNTIME_REQUIRED')
-        runtime_manifest = worker.get('runtimeManifest') or {}
+            from backend.local_api.hpc_qualification import qualified
+            allocation, check = qualified(self.services, affinity, payload.get('hpcAllocation'))
+            if user_id != self.services.owner or check['environmentSha256'] != payload.get('mdEnvironmentSha256'):
+                raise ApiError(409, 'Review the qualified MD environment before sending this job.', 'MD_HPC_CHANGED')
+            if (payload.get('vcpus') != allocation['nodes'] * allocation['ranksPerNode']
+                    or payload.get('memoryMiB') != allocation['nodes'] * allocation['memoryMiBPerNode']):
+                raise ApiError(400, 'CPU or RAM differs from the frozen allocation.', 'INVALID_HPC_ALLOCATION')
+            runtime_manifest = check['runtimeManifest']
+            remote = {'settings': {'hpcAllocation': allocation}, 'mdEnvironmentSha256': check['environmentSha256'],
+                      'mdRunnerSha256': check['runnerSha256']}
+        else:
+            if 'hpcAllocation' in payload or 'mdEnvironmentSha256' in payload:
+                raise ApiError(400, 'An HPC allocation needs a saved cluster.', 'INVALID_HPC_ALLOCATION')
+            worker = self.services.get_item(user_id, 'PERSONAL_WORKER', 'primary') or {}
+            if not worker.get('tokenHash'):
+                raise ApiError(409, 'Connect your computer before starting an MD simulation.', 'PERSONAL_COMPUTER_REQUIRED')
+            if 'md-simulation' not in set(worker.get('capabilities') or []):
+                raise ApiError(409, 'Update and restart personal compute to install the LAMMPS runtime.', 'MD_RUNTIME_REQUIRED')
+            runtime_manifest = worker.get('runtimeManifest') or {}
         if not isinstance(runtime_manifest.get('pairStyles'), list) or not runtime_manifest.get('pairStyles'):
             raise ApiError(409, 'Update and restart personal compute to report the installed LAMMPS styles.', 'MD_RUNTIME_REQUIRED')
         trajectory_id = clean_text(payload.get('trajectoryId'), 'Trajectory ID', minimum=1, maximum=96)
@@ -2686,6 +2700,9 @@ class PhyniteApi:
             raise ApiError(409, 'Wait for the trajectory save to finish before running MD.', 'MD_TRAJECTORY_NOT_READY')
         legacy_config = normalize_md_simulation_config(payload.get('config')) if 'config' in payload else None
         workflow = legacy_md_config_to_workflow(legacy_config) if legacy_config is not None else self.normalize_md_workflow_for_user(user_id, 'create-simulation', payload.get('workflow'))
+        if affinity and (legacy_config or workflow['mode'] not in {'simple', 'guided'} or workflow.get('manualBody')
+                         or any(step.get('directives') for step in workflow['steps'])):
+            raise ApiError(400, 'Use a structured MD workflow for a remote simulation.', 'MD_HPC_INPUT')
         potential_asset: dict[str, Any] | None = None
         potential_files: list[dict[str, Any]] = []
         potential_reference = workflow['potential']
@@ -2724,7 +2741,7 @@ class PhyniteApi:
         active = [item for item in self.services.list_project_items(project_id, 'MD_SIMULATION') if item.get('ownerId') == user_id and item.get('status') not in FINAL_JOB_STATES]
         if len(active) >= MAX_ACTIVE_MD_SIMULATIONS_PER_PROJECT:
             raise ApiError(409, 'This project already has too many active MD simulations.', 'MD_SIMULATION_LIMIT')
-        fingerprint = hashlib.sha256(json.dumps({'projectId': project_id, 'trajectoryId': trajectory_id, 'workflow': workflow, **{}, **{}, 'vcpus': vcpus, 'memoryMiB': memory_mib, **({'executionAffinity': affinity} if affinity else {})}, separators=(',', ':'), sort_keys=True).encode('utf-8')).hexdigest()
+        fingerprint = hashlib.sha256(json.dumps({'projectId': project_id, 'trajectoryId': trajectory_id, 'workflow': workflow, **remote, 'vcpus': vcpus, 'memoryMiB': memory_mib, **({'executionAffinity': affinity} if affinity else {})}, separators=(',', ':'), sort_keys=True).encode('utf-8')).hexdigest()
         simulation_id = f"mds_{hashlib.sha256(f'{user_id}:{idempotency_key}'.encode('utf-8')).hexdigest()[:32]}"
         existing = self.services.get_item(user_id, 'MD_SIMULATION', simulation_id)
         if existing:
@@ -2735,10 +2752,12 @@ class PhyniteApi:
         owner_path = storage_owner(user_id)
         input_key = f'users/{owner_path}/projects/{project_id}/md/simulations/{simulation_id}/input.json'
         output_prefix = f'users/{owner_path}/projects/{project_id}/md/simulations/{simulation_id}/output'
-        job_payload = {'version': job_contract_version, 'kind': 'md-simulation', 'calculationId': simulation_id, 'simulationId': simulation_id, 'projectId': project_id, 'trajectoryId': trajectory_id, 'source': {'objectKey': trajectory['objectKey'], 'filename': trajectory['filename'], 'sha256': trajectory['sha256'], 'sizeBytes': int(trajectory['sizeBytes'])}, 'sourceSelection': {'kind': 'immutable-frame-snapshot' if trajectory.get('format') == 'phynite-frame' else 'original-first-frame', 'sha256': trajectory['sha256'], 'frame': 0}, 'workflow': workflow, **({'executionAffinity': affinity} if affinity else {}), 'runtimeRequirements': runtime_requirements, **({'runtimeBinding': runtime_binding} if runtime_binding is not None else {}), **({'config': legacy_config} if legacy_config is not None else {}), **({'potentialAsset': {'id': potential_asset['id'], 'family': potential_asset['family'], 'elements': potential_asset['elements'], **({'libraryElementOrder': potential_asset['libraryElementOrder']} if potential_asset.get('family') == 'meam' else {}), 'units': potential_asset['units'], 'atomStyle': potential_asset['atomStyle'], 'citation': potential_asset['citation'], 'license': potential_asset['license'], 'modelVersion': potential_asset.get('modelVersion', 'Unspecified'), 'validityDomain': potential_asset.get('validityDomain', 'Unassessed'), 'validationEvidence': potential_asset.get('validationEvidence', 'Unassessed'), 'modelQualification': potential_asset.get('modelQualification', 'unassessed'), 'files': [{key: file_item[key] for key in ('filename', 'role', 'sizeBytes', 'sha256')} for file_item in potential_files]}, 'potentialFiles': potential_files} if potential_asset is not None else {}), 'submittedAt': timestamp}
+        job_payload = {**remote, 'version': job_contract_version, 'kind': 'md-simulation', 'calculationId': simulation_id, 'simulationId': simulation_id, 'projectId': project_id, 'trajectoryId': trajectory_id, 'source': {'objectKey': trajectory['objectKey'], 'filename': trajectory['filename'], 'sha256': trajectory['sha256'], 'sizeBytes': int(trajectory['sizeBytes'])}, 'sourceSelection': {'kind': 'immutable-frame-snapshot' if trajectory.get('format') == 'phynite-frame' else 'original-first-frame', 'sha256': trajectory['sha256'], 'frame': 0}, 'workflow': workflow, **({'executionAffinity': affinity} if affinity else {}), 'runtimeRequirements': runtime_requirements, **({'runtimeBinding': runtime_binding} if runtime_binding is not None else {}), **({'config': legacy_config} if legacy_config is not None else {}), **({'potentialAsset': {'id': potential_asset['id'], 'family': potential_asset['family'], 'elements': potential_asset['elements'], **({'libraryElementOrder': potential_asset['libraryElementOrder']} if potential_asset.get('family') == 'meam' else {}), 'units': potential_asset['units'], 'atomStyle': potential_asset['atomStyle'], 'citation': potential_asset['citation'], 'license': potential_asset['license'], 'modelVersion': potential_asset.get('modelVersion', 'Unspecified'), 'validityDomain': potential_asset.get('validityDomain', 'Unassessed'), 'validationEvidence': potential_asset.get('validationEvidence', 'Unassessed'), 'modelQualification': potential_asset.get('modelQualification', 'unassessed'), 'files': [{key: file_item[key] for key in ('filename', 'role', 'sizeBytes', 'sha256')} for file_item in potential_files]}, 'potentialFiles': potential_files} if potential_asset is not None else {}), 'submittedAt': timestamp}
         first_step = next((step for step in workflow['steps'] if step['enabled']), None)
         workflow_label = str(first_step['name'] if first_step else 'Manual LAMMPS')
-        item = {'PK': owner_partition(user_id), 'SK': f'MD_SIMULATION#{simulation_id}', 'GSI1PK': f'PROJECT#{project_id}', 'GSI1SK': f'MD_SIMULATION#{timestamp}#{simulation_id}', 'GSI2PK': f'LOCAL_QUEUE#personal#{owner_path}', 'GSI2SK': f'QUEUED#{timestamp}#{simulation_id}', 'entityType': 'MD_SIMULATION', 'jobKind': 'md-simulation', 'id': simulation_id, 'projectId': project_id, 'trajectoryId': trajectory_id, 'ownerId': user_id, 'name': clean_text(payload.get('name', workflow_label), 'Simulation name', minimum=1, maximum=160), 'recipeId': str(first_step['kind'] if first_step else 'manual'), **({'config': legacy_config} if legacy_config is not None else {}), 'workflow': workflow, 'workflowVersion': 2, 'runtimeRequirements': runtime_requirements, **({'runtimeBinding': runtime_binding} if runtime_binding is not None else {}), **({'potentialAssetId': potential_asset['id']} if potential_asset is not None else {}), 'status': 'QUEUED', 'progress': 0, 'statusMessage': 'Waiting for your computer', 'computeBackend': 'LOCAL_MAC', 'computeTarget': 'personal', 'vcpus': vcpus, 'memoryMiB': memory_mib, **({'executionAffinity': affinity} if affinity else {}), 'inputKey': input_key, 'outputPrefix': output_prefix, 'idempotencyKey': idempotency_key, 'requestFingerprint': fingerprint, 'createdAt': timestamp, 'updatedAt': timestamp}
+        item = {'PK': owner_partition(user_id), 'SK': f'MD_SIMULATION#{simulation_id}', 'GSI1PK': f'PROJECT#{project_id}', 'GSI1SK': f'MD_SIMULATION#{timestamp}#{simulation_id}', 'GSI2PK': f'LOCAL_QUEUE#personal#{owner_path}', 'GSI2SK': f'QUEUED#{timestamp}#{simulation_id}', 'entityType': 'MD_SIMULATION', 'jobKind': 'md-simulation', 'id': simulation_id, 'projectId': project_id, 'trajectoryId': trajectory_id, 'ownerId': user_id, 'name': clean_text(payload.get('name', workflow_label), 'Simulation name', minimum=1, maximum=160), 'recipeId': str(first_step['kind'] if first_step else 'manual'), **({'config': legacy_config} if legacy_config is not None else {}), 'workflow': workflow, 'workflowVersion': 2, 'runtimeRequirements': runtime_requirements, **({'runtimeBinding': runtime_binding} if runtime_binding is not None else {}), **({'potentialAssetId': potential_asset['id']} if potential_asset is not None else {}), 'status': 'QUEUED', 'progress': 0, 'statusMessage': 'Waiting for the cluster worker' if affinity else 'Waiting for your computer', 'computeBackend': 'LOCAL_MAC', 'computeTarget': 'personal', 'vcpus': vcpus, 'memoryMiB': memory_mib, **({'executionAffinity': affinity} if affinity else {}), 'inputKey': input_key, 'outputPrefix': output_prefix, 'idempotencyKey': idempotency_key, 'requestFingerprint': fingerprint, 'createdAt': timestamp, 'updatedAt': timestamp}
+        if affinity:
+            item.update(mdEnvironmentSha256=remote['mdEnvironmentSha256'], hpcAllocation=allocation)
         self.services.put_item(item, 'attribute_not_exists(PK)')
         try:
             self.services.s3.put_object(Bucket=self.services.bucket, Key=input_key, Body=json.dumps(job_payload, separators=(',', ':')).encode('utf-8'), ContentType='application/json', ServerSideEncryption='AES256')

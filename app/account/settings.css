@@ -524,3 +524,12 @@
   .settings-page--hardware .compute-budget label { grid-template-columns:minmax(0,1fr) minmax(86px,38%); align-items:center; }
   .settings-page--hardware .compute-budget button { justify-self:end; }
 }
+
+/* Retain the Research palette on the rail and against inset hardware fields. */
+.research-v6 .settings-navigation :is(.settings-back,.settings-nav-group > a:not([aria-current])):not(:hover),
+.research-v6 .settings-page--hardware .hpc-fold :is(.lab-caption,dt,summary > span:last-child) {
+  color:color-mix(in srgb,var(--v6-muted),var(--v6-ink) 14%);
+}
+.research-v6 .settings-page--hardware :is(.compute-budget,.lab-field-grid) :is(input,textarea,select):not(:focus) {
+  border-color:color-mix(in srgb,var(--v6-ink) 52%,var(--v6-bg));
+}

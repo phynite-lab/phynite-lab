@@ -43,6 +43,12 @@ export function SchedulerHistory({ run, asOf }: {run:Dispatch & {status:string};
     <div><strong>{schedulerName(run.scheduler)} · {current.jobId}</strong><span>{current.state}
       {current.exitCode && ' · exit ' + current.exitCode}</span></div>
     <small>{t('Last check','Terakhir diperiksa')} <time dateTime={current.observedAt}>{format(current.observedAt)}</time></small>
+    {run.verification && <div>
+      <span>{t('Files', 'Berkas')} · {run.verification === 'COLLECTING' ? t('Downloading','Mengunduh')
+        : run.verification === 'TRANSFER_REVIEW' ? t('Check transfer','Periksa transfer') : t('Verified','Terverifikasi')}</span>
+      <span>{t('Results','Hasil')} · {run.verification === 'VERIFIED' && run.status === 'COMPLETED'
+        ? t('Verified','Terverifikasi') : run.verification === 'SCIENCE_REVIEW' ? t('Check output', 'Periksa output') : t('Unverified','Belum terverifikasi')}</span>
+    </div>}
     {phase === 'STALE' || phase === 'UNKNOWN'
       ? <p>{t('Check the original job on the cluster before submitting again.', 'Cek job asli di kluster sebelum mengirim ulang.')}</p>
       : phase === 'VERIFYING' ? <p>{t('Waiting for artifact and convergence checks.', 'Menunggu verifikasi artefak dan konvergensi.')}</p>

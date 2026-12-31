@@ -19,7 +19,7 @@ import { projectColor } from '@/lib/project-list';
 import { activityRuns, type ActivityRun } from '@/lib/research-activity';
 import { activityPhase } from '@/lib/scheduler-reading';
 import { schedulerName, SchedulerHistory, statusLabel } from './SchedulerHistory';
-import { hpcProbeHasQe, type HpcProbeResult, type HpcClusterProfile } from '@/lib/hpc-profile';
+import { hpcProbeHasQe, qualifiedForMd, type MdClusterCheck, type HpcProbeResult, type HpcClusterProfile } from '@/lib/hpc-profile';
 import { useResearchShell } from './ResearchShellContext';
 import './research-activity.css';
 
@@ -135,7 +135,7 @@ function RunsTable({ items, owner, open, loading, failed, asOf }: {
 }
 
 type Cluster = Pick<HpcClusterProfile, 'id' | 'name' | 'scheduler' | 'isDefault'> & {
-  ranks?:number; ready?:boolean;
+  ranks?:number; ready?:boolean; md?:boolean;
 };
 function ComputeOverview({ running, queued }: { running?: number; queued?: number }) {
   const { session } = useSession();
@@ -148,11 +148,12 @@ function ComputeOverview({ running, queued }: { running?: number; queued?: numbe
     let active = true;
     const stop = startBrowserPoll(async () => {
       try {
-        const data = await coalescedBrowserRead('hpc-clusters', () => localRequest<{ clusters:HpcClusterProfile[]; probes?:Record<string,HpcProbeResult> }>('hpc/clusters'));
+        const data = await coalescedBrowserRead('hpc-clusters', () => localRequest<{ clusters:HpcClusterProfile[]; probes?:Record<string,HpcProbeResult>; mdChecks?:Record<string,MdClusterCheck> }>('hpc/clusters'));
         if (active) setClusters(data.clusters.map(profile => {
           const {id,name,scheduler,isDefault,defaults} = profile;
           const probe = profile.profileSha256 && data.probes?.[profile.profileSha256];
           return {id,name,scheduler,isDefault, ranks:defaults && defaults.nodes * defaults.ranksPerNode,
+            md:qualifiedForMd([profile], data.mdChecks).length > 0,
             ready:probe ? hpcProbeHasQe(profile,probe) : undefined};
         }));
       } catch (issue) {
@@ -180,7 +181,7 @@ function ComputeOverview({ running, queued }: { running?: number; queued?: numbe
       <Server size={16} /><div>{cluster.name}<small>{schedulerName(cluster.scheduler)}
         {cluster.ranks ? ' · ' + cluster.ranks + ' MPI' : ''}
         {cluster.isDefault && ' · ' + t('Default profile','Profil utama')}</small></div>
-      <span>{cluster.ready === undefined ? t('Test connection','Uji koneksi')
+      <span>{cluster.md ? t('LAMMPS verified', 'LAMMPS terverifikasi') + (cluster.ready ? ' · QE' : '') : cluster.ready === undefined ? t('Test connection','Uji koneksi')
         : cluster.ready ? t('QE detected on login node','QE terdeteksi di node login') : t('Review setup','Periksa pengaturan')}</span><ChevronRight size={14} />
     </Link>)}
     {clusters === null && <p role="alert">{t('Could not load HPC profiles.', 'Gagal memuat profil HPC.')}</p>}

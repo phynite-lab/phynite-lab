@@ -82,14 +82,20 @@ class LocalServices(MetadataServices):
                 for item in self.list_owner_items(self.owner, kind):
                     if item.get('computeBackend') != 'LOCAL_MAC' or item.get('status') not in {'RUNNING', 'CANCEL_REQUESTED'}:
                         continue
-                    if item.get('status') == 'RUNNING' and self._has_submitted_hpc_receipt(item):
+                    if self._has_submitted_hpc_receipt(item):
                         continue
                     if not restart and int(item.get('leaseExpiresAtEpoch') or 0) >= now:
                         continue
-                    self.update_item(self.owner, kind, item['id'], {'status': 'CANCELLED' if item['status'] == 'CANCEL_REQUESTED' else 'FAILED', 'statusMessage': INTERRUPTED_REASON, 'failureReason': INTERRUPTED_REASON, 'interrupted': True, 'completedAt': utc_now(), 'updatedAt': utc_now()})
+                    remote = bool(item.get('executionAffinity'))
+                    reason = ("Cluster submission could not be confirmed. Inspect the scheduler and the private receipt "
+                              "before submitting again." if remote else INTERRUPTED_REASON)
+                    cancelled = item['status'] == 'CANCEL_REQUESTED' and not remote
+                    self.update_item(self.owner, kind, item['id'], {
+                        'status': 'CANCELLED' if cancelled else 'FAILED', 'statusMessage': reason,
+                        'failureReason': reason, 'interrupted': True, 'completedAt': utc_now(), 'updatedAt': utc_now()})
 
     def claim_local_calculation(self, item, worker_id, lease_expires_at, now_epoch, timestamp):
-        can_resume_submitted_hpc = item.get('status') == 'RUNNING' and self._has_submitted_hpc_receipt(item)
+        can_resume_submitted_hpc = item.get('status') in {'RUNNING', 'CANCEL_REQUESTED'} and self._has_submitted_hpc_receipt(item)
         if item.get('status') != 'QUEUED' and not can_resume_submitted_hpc:
             self.reconcile_interrupted_jobs()
             return None
@@ -97,6 +103,29 @@ class LocalServices(MetadataServices):
         # transaction, so another thread cannot turn this into a stale replay.
         with self.table.atomic():
             current = self.table.get_item(Key=item).get('Item', {})
+            affinity = current.get("executionAffinity")
+            if affinity and current.get('status') == 'QUEUED':
+                # One active allocation per profile. A deferred poll is still
+                # an active job, including while the worker's lease expires.
+                from .hpc_qualification import ACTIVE, PREFIX
+                from .hpc_profiles import HpcProfileStore
+                proof = HpcProfileStore(self)._get(PREFIX + affinity['profileSha256']) or {}
+                if proof.get("state") in ACTIVE or proof.get("state") == "reconcile":
+                    return None
+                if current.get("entityType") == "MD_SIMULATION" and (
+                        proof.get("state") != "ready" or not current.get("mdEnvironmentSha256")
+                        or current["mdEnvironmentSha256"] != proof.get("environmentSha256")):
+                    return None
+                if any(other.get("executionAffinity") == affinity and other.get("status") in {"RUNNING", "CANCEL_REQUESTED"}
+                       for kind in ("CALCULATION", "MD_SIMULATION")
+                       for other in self.list_owner_items(self.owner, kind)):
+                    return None
+            if (current.get("status") == "CANCEL_REQUESTED" and self._has_submitted_hpc_receipt(current)
+                    and int(current.get("leaseExpiresAtEpoch") or 0) < now_epoch):
+                # Reclaim only the polling lease. Never clear a pending cancellation.
+                current.update(localWorkerId=worker_id, leaseExpiresAtEpoch=lease_expires_at, updatedAt=timestamp)
+                self.table.put_item(Item=current)
+                return current
             if current.get('status') != 'QUEUED' and not (
                 current.get('status') == 'RUNNING' and self._has_submitted_hpc_receipt(current)
             ):
@@ -122,6 +151,8 @@ class LocalServices(MetadataServices):
         return self._terminal_update(super().cancel_queued_local_calculation, item, timestamp)
 
     def cancel_expired_local_calculation(self, item, now_epoch, timestamp):
+        if item.get('executionAffinity'):
+            return self.request_running_local_calculation_cancel(item, "Waiting for scheduler cancellation", timestamp)
         return self._terminal_update(super().cancel_expired_local_calculation, item, now_epoch, timestamp)
 
     def local_session(self) -> dict:

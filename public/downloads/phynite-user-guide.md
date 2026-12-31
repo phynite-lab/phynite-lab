@@ -1198,7 +1198,7 @@ LAMMPS simulation changes the physical system; trajectory inspection and analysi
 
 ### Prerequisites and source mapping
 
-- Open Tools → LAMMPS for simulation and Tools → OVITO for analysis. Check runtime availability and native isolation before submitting. MD uses Your computer in the current workflow.
+- Open Tools → LAMMPS for simulation and Tools → OVITO for analysis. Check runtime availability and native isolation before submitting. Canvas also supports MD on a cluster after the LAMMPS check in Settings → Compute → Remote hosts. Analysis stays local.
 - Use a structure or trajectory with a valid simulation cell, known coordinates, particle identities, and masses. A type-only dump is not enough to infer chemical elements or masses.
 - Map every particle type before choosing a force field. Check that uploaded potential assets support all elements, the selected atom style, and the expected unit system.
 - Pause trajectory playback and finish frame analysis before submitting a simulation. Retain the original trajectory and model citation; a successful integrity/runtime check does not establish physical accuracy.

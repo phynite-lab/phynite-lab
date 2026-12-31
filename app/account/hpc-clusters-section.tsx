@@ -1,9 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Server, Plus, Trash2, RefreshCw, CheckCircle2, XCircle, Pencil, Star, Terminal, X } from 'lucide-react';
+import { ChevronRight, Server, Plus, Trash2, RefreshCw, CheckCircle2, XCircle, Pencil, Star, Terminal, X } from 'lucide-react';
 import { useLocale } from '../locale-provider';
-import { hpcProbeHasQe, type HpcAuthKind, type HpcClusterProfile, type HpcConnectionConfig, type HpcProbeResult as ProbeResult, type HpcScheduler } from '@/lib/hpc-profile';
+import { checkingMd, type MdClusterCheck, hpcProbeHasQe, type HpcAuthKind, type HpcClusterProfile, type HpcConnectionConfig, type HpcProbeResult as ProbeResult, type HpcScheduler } from '@/lib/hpc-profile';
 import { localRequest } from '@/lib/local-api';
 
 type SshHost = { alias: string; connection: HpcConnectionConfig };
@@ -22,7 +22,7 @@ function ProbeDetails({ probe, scheduler, launcher }: { probe: ProbeResult; sche
   const fields = [
     ['Slurm / OpenPBS', [probe.schedulers.slurm && 'Slurm', probe.schedulers.pbs && 'OpenPBS'].filter(Boolean).join(', ')],
     ['Quantum ESPRESSO', probe.solvers.qe],
-    [t('LAMMPS (detection only)', 'LAMMPS (hanya deteksi)'), probe.solvers.lammps],
+    [t('LAMMPS on login node', 'LAMMPS pada login node'), probe.solvers.lammps],
     ['MPI', [probe.mpi?.srun, probe.mpi?.mpirun, probe.mpi?.mpiexec].filter(Boolean).join(' · ')],
     ['Python', probe.python?.version && [probe.python.version, probe.python.packagesOk ? t('Packages available', 'Paket tersedia') : t('Check packages', 'Periksa paket')].join(' · ')],
     ['Scratch', probe.scratchWritable ? t('Writable', 'Bisa ditulisi') : t('Check path', 'Periksa path')],
@@ -41,9 +41,61 @@ function ProbeDetails({ probe, scheduler, launcher }: { probe: ProbeResult; sche
   </div>;
 }
 
+function MdClusterQualification({ cluster, check, update }: {
+  cluster: HpcClusterProfile; check?: MdClusterCheck; update: (value: MdClusterCheck) => void;
+}) {
+  const { t } = useLocale();
+  const active = checkingMd(check);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function request() {
+    setBusy(true); setError('');
+    try {
+      const reply = await localRequest<{check: MdClusterCheck}>(`hpc/clusters/${encodeURIComponent(cluster.id)}/qualify-md`, 'POST', {
+        action: check?.state === 'reconcile' ? 'read-receipt' : active ? 'cancel' : 'run-argon-10', profileSha256: cluster.profileSha256, previousId: check?.id ?? '',
+      });
+      update(reply.check);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t('Check unavailable.', 'Uji tidak tersedia.'));
+    } finally { setBusy(false); }
+  }
+  const stages = {
+    scheduled: t('Queued locally', 'Antrean lokal'), submitting: t('Sending test', 'Mengirim uji'),
+    polling: check?.schedulerState ?? t('Waiting for scheduler', 'Menunggu scheduler'),
+    collecting: t('Checking files', 'Memeriksa berkas'), ready: t('Verified', 'Terverifikasi'),
+    failed: t('Failed', 'Gagal'), cancelled: t('Cancelled', 'Dibatalkan'),
+    reconcile: t('Review receipt', 'Tinjau bukti pengiriman'), outdated: t('Check again', 'Uji ulang'),
+  };
+  return <details className="hpc-fold hpc-qualification">
+    <summary>
+      <ChevronRight size={13} aria-hidden />
+      <span>{t('LAMMPS on compute node', 'LAMMPS pada compute node')}</span>
+      <span role="status">{active && check?.cancelRequested ? t('Stopping', 'Menghentikan')
+        : check ? stages[check.state] : t('Not tested', 'Belum diuji')}</span>
+    </summary>
+    {check?.lammpsVersion && <p>{check.lammpsVersion} · {check.architecture}</p>}
+    {check?.jobNumber && <dl className="hpc-evidence">
+      <div><dt>{cluster.scheduler === 'pbs' ? 'OpenPBS' : 'Slurm'} #{check.jobNumber}</dt><dd>{check.schedulerState ?? '…'}</dd></div>
+      <div><dt>{t('Transfer', 'Transfer')}</dt><dd>{check.transfer}</dd></div>
+      <div><dt>{t('MD validation', 'Validasi MD')}</dt><dd>{check.science}</dd></div>
+    </dl>}
+    {check?.message && <p>{check.message}</p>}
+    {check?.state === 'reconcile' && <p>{t('Look up the test by ID before retrying.', 'Telusuri job uji dengan ID ini sebelum mengulang.')} <code>{check.id}</code></p>}
+    {!active && check?.state !== 'reconcile' && <>
+      <p>{t('8 argon atoms · 10 steps · 1 MPI rank · 2 GiB · 5 min limit', '8 atom argon · 10 langkah · 1 rank MPI · 2 GiB · batas 5 menit')}</p>
+      <p>{t('Uses your cluster allocation and the selected Python with OVITO. No project data is sent.', 'Memakai alokasi kluster dan Python terpilih dengan OVITO. Data proyek tetap lokal.')}</p>
+    </>}
+    {error && <p role="alert">{error}</p>}
+    <button type="button" className="lab-button" disabled={busy || (active && check?.cancelRequested)}
+      onClick={() => void request()}>{check?.state === 'reconcile' ? t('Check saved receipt', 'Periksa bukti tersimpan')
+        : active ? t('Cancel check', 'Batalkan uji') : t('Submit test job', 'Kirim job uji')}</button>
+  </details>;
+}
+
 export function HpcClustersSection({ localMode = false }: { localMode?: boolean }) {
   const { t } = useLocale();
   const [clusters, setClusters] = useState<HpcClusterProfile[]>([]);
+  const [checks, setChecks] = useState<Record<string, MdClusterCheck>>({});
   const [discovery, setDiscovery] = useState<SshDiscovery | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -94,12 +146,13 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
   const [draftResult, setDraftResult] = useState<ProbeResult | null>(null);
   const [formError, setFormError] = useState('');
 
-  const fetchClusters = useCallback(async () => {
+  const fetchClusters = useCallback(async (quiet = false) => {
     if (!localMode) { setLoading(false); return; }
     try {
-      setLoading(true);
+      if (!quiet) setLoading(true);
       setError('');
-      const data = await localRequest<{ clusters: HpcClusterProfile[]; probes?: Record<string, ProbeResult> }>('hpc/clusters');
+      const data = await localRequest<{ clusters: HpcClusterProfile[]; probes?: Record<string, ProbeResult>; mdChecks?: Record<string, MdClusterCheck> }>('hpc/clusters');
+      setChecks(data.mdChecks ?? {});
       setClusters(data.clusters);
       setProbeResults(Object.fromEntries(data.clusters.map(c => [c.id, data.probes?.[c.profileSha256 ?? ''] ?? null])));
     } catch (err) {
@@ -113,6 +166,13 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
     const timer = window.setTimeout(() => { void fetchClusters(); }, 0);
     return () => window.clearTimeout(timer);
   }, [fetchClusters]);
+
+  const pollingCheck = Object.values(checks).some(checkingMd);
+  useEffect(() => {
+    if (!pollingCheck) return;
+    const timer = window.setInterval(() => { if (!document.hidden) void fetchClusters(true); }, 3000);
+    return () => window.clearInterval(timer);
+  }, [fetchClusters, pollingCheck]);
 
   const discover = useCallback(async () => {
     if (!localMode) return;
@@ -409,18 +469,22 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
         </button>}
       </div>
 
-      {localMode && <div className="hpc-cluster-card">
+      {localMode && <details className="hpc-fold hpc-discovery">
+        <summary>
+          <ChevronRight size={13} aria-hidden />
+          <span>{t('From SSH config', 'Dari konfigurasi SSH')}</span>
+          <span>{discovery ? t(discovery.hosts.length === 1 ? '1 host' : discovery.hosts.length + ' hosts', discovery.hosts.length + ' host') : '…'}</span>
+        </summary>
         <div className="hpc-cluster-card-header">
-          <strong>{t('From SSH config', 'Dari konfigurasi SSH')}</strong>
+          <p className="lab-caption">{t('Review each host and verify its host key before testing.', 'Periksa setiap host dan verifikasi kuncinya sebelum menguji.')}</p>
           <button type="button" className="lab-button" onClick={() => void discover()}>
             <RefreshCw size={13} />{t('Refresh', 'Muat ulang')}
           </button>
         </div>
-        <p className="lab-caption">{t('Import opens a local draft. Review each host and verify its host key before testing.', 'Impor membuka draf lokal. Periksa setiap host dan verifikasi kuncinya sebelum menguji.')}</p>
         {!discovery ? <p className="lab-caption">{t('Reading SSH aliases…', 'Membaca alias SSH…')}</p>
           : !discovery.hosts.length && <p className="lab-caption">{t('No supported aliases in ~/.ssh/config. Use Add Cluster for manual setup.', 'Tidak ada alias yang didukung di ~/.ssh/config. Gunakan Tambah Kluster untuk pengaturan manual.')}</p>}
         {discovery?.partial && <p className="lab-caption">{t('Some configuration was skipped. Only literal hosts, safe local includes and a single jump are supported.', 'Sebagian konfigurasi dilewati. Hanya host literal, berkas include lokal yang aman, dan satu perantara yang didukung.')}</p>}
-        <div className="hpc-cluster-list" style={{ maxHeight: 280, overflowY: 'auto' }}>
+        <div className="hpc-cluster-list">
           {discovery?.hosts.map(item => {
             const c = item.connection;
             return <div className="hpc-cluster-card-header" key={item.alias}>
@@ -432,7 +496,7 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
             </div>;
           })}
         </div>
-      </div>}
+      </details>}
 
       {loading && <p className="lab-caption">{t('Loading clusters…', 'Memuat daftar kluster…')}</p>}
       {error && <p className="settings-notice" role="alert">{error}</p>}
@@ -448,7 +512,7 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
               <div className="hpc-cluster-card-header">
                 <div>
                   <strong>{c.name}</strong>
-                  <span className="hpc-tag">{c.scheduler.toUpperCase()}</span>
+                  <span className="hpc-tag">{c.scheduler === 'pbs' ? 'OpenPBS' : 'Slurm'}</span>
                   {c.isDefault && <span className="hpc-tag hpc-tag-default">{t('Default', 'Default')}</span>}
                 </div>
                 <div className="hpc-cluster-actions">
@@ -468,12 +532,12 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
                     onClick={() => void handleAutoSetupVenv(c.id)}
                     title={hasVenv
                       ? t('Python virtualenv is configured. Click to reinstall or repair packages on cluster', 'Venv Python sudah terkonfigurasi. Klik untuk menginstall ulang atau memperbaiki paket di kluster')
-                      : t('Set up isolated Python virtualenv with required scientific packages on cluster', 'Siapkan venv Python terisolasi dengan paket ilmiah yang diperlukan di kluster')}
+                      : t('Prepare an isolated QE virtual environment on the cluster. OVITO is separate.', 'Siapkan venv Python terisolasi untuk QE di kluster. OVITO terpisah.')}
                   >
                     <Terminal size={13} className={settingUpVenv[c.id] ? 'animate-spin' : ''} />
                     {settingUpVenv[c.id]
                       ? (hasVenv ? t('Reinstalling venv…', 'Menginstall ulang venv…') : t('Setting up venv…', 'Menyiapkan venv…'))
-                      : (hasVenv ? t('Reinstall Venv', 'Install Ulang Venv') : t('Setup Venv', 'Setup Venv'))}
+                      : (hasVenv ? t('Repair QE Python', 'Perbaiki Python QE') : t('Set up QE Python', 'Siapkan Python QE'))}
                   </button>
                   {!c.isDefault && <button
                     type="button"
@@ -503,7 +567,13 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
                 </div>
               </div>
 
-              <div className="hpc-cluster-details">
+              <details className="hpc-fold hpc-profile-info">
+                <summary>
+                  <ChevronRight size={13} aria-hidden />
+                  <span>{t('Connection & allocation', 'Koneksi & alokasi')}</span>
+                  <span>{c.defaults.nodes * c.defaults.ranksPerNode} MPI · {c.defaults.nodes * c.defaults.memoryMiBPerNode / 1024} GiB</span>
+                </summary>
+                <div className="hpc-cluster-details">
                 <div className="hpc-cluster-column">
                   <div className="hpc-detail-item">
                     <span className="hpc-detail-label">{t('Host', 'Host')}:</span>
@@ -516,7 +586,7 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
                   </div>
                   <div className="hpc-detail-item">
                     <span className="hpc-detail-label">{t('Allocation', 'Alokasi')}:</span>
-                    <span className="hpc-detail-text">{c.defaults.nodes} node(s) · {c.defaults.ranksPerNode} ranks/node · {c.defaults.wallSeconds / 3600}h max</span>
+                    <span className="hpc-detail-text">{c.defaults.nodes} × {c.defaults.ranksPerNode} MPI · {c.defaults.wallSeconds % 60 ? c.defaults.wallSeconds + ' s' : c.defaults.wallSeconds / 60 + ' min'}</span>
                   </div>
                   {c.defaults.queue && (
                     <div className="hpc-detail-item">
@@ -552,8 +622,11 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
                     </div>
                   )}
                 </div>
-              </div>
+                </div>
+              </details>
 
+              {c.profileSha256 && <MdClusterQualification key={c.profileSha256} cluster={c} check={checks[c.profileSha256]}
+                update={check => setChecks(previous => ({ ...previous, [c.profileSha256!]: check }))} />}
               {probe && (
                 <>
                   <ProbeDetails probe={probe} scheduler={c.scheduler} launcher={c.runtime.mpiLauncher} />
@@ -735,8 +808,8 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
                     onChange={event => setModulesText(event.target.value)}
                     aria-label={t('Environment Modules (one per line)', 'Environment Modules (satu per baris)')}
                   />
-                  <small style={{ color: 'var(--muted, #666)', fontSize: '11px', marginTop: '2px' }}>
-                    {t('Loaded before Quantum ESPRESSO. Enter module names only, one per line.', 'Di-load sebelum Quantum ESPRESSO. Masukkan nama modul saja, satu per baris.')}
+                  <small className="hpc-input-tip">
+                    {t('Loaded before the scheduler and the solver. Enter one module name per line.', 'Dimuat sebelum scheduler dan solver. Masukkan satu nama modul per baris.')}
                   </small>
                 </label>
               </div>
@@ -751,7 +824,7 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
                     onChange={event => { setLauncherEdited(true); setMpiLauncherText(event.target.value); }}
                     aria-label={t('MPI Launcher Command', 'Perintah MPI Launcher')}
                   />
-                  <small style={{ color: 'var(--muted, #666)', fontSize: '11px', marginTop: '2px' }}>
+                  <small className="hpc-input-tip">
                     {t('Use {ranks} for total MPI ranks. Use mpirun -np {ranks} on Slurm clusters without PMIx.', 'Gunakan {ranks} untuk jumlah total MPI rank. Gunakan mpirun -np {ranks} pada kluster Slurm tanpa PMIx.')}
                   </small>
                 </label>
@@ -764,8 +837,8 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
                     onChange={event => setPythonExecutable(event.target.value)}
                     aria-label={t('Python Executable (optional)', 'Python Executable (opsional)')}
                   />
-                  <small style={{ color: 'var(--muted, #666)', fontSize: '11px', marginTop: '2px' }}>
-                    {t('Requires Python 3.10+ with numpy, scipy, matplotlib, seekpath, and spglib. Leave empty to auto-detect from modules or Conda.', 'Memerlukan Python 3.10+ dengan numpy, scipy, matplotlib, seekpath, dan spglib. Kosongkan untuk deteksi otomatis dari modul atau Conda.')}
+                  <small className="hpc-input-tip">
+                    {t('Use Python 3.10+ with NumPy. LAMMPS needs OVITO. QE needs SciPy, Matplotlib, SeeK-path and spglib.', 'Gunakan Python 3.10+ dengan NumPy. LAMMPS memerlukan OVITO. QE memerlukan SciPy, Matplotlib, SeeK-path dan spglib.')}
                   </small>
                   {editingId && (() => {
                     const editingCluster = clusters.find(c => c.id === editingId);
@@ -779,20 +852,16 @@ export function HpcClustersSection({ localMode = false }: { localMode?: boolean 
                           onClick={() => void handleAutoSetupVenv(editingId)}
                           title={hasEditingVenv
                             ? t('Python virtualenv is configured. Click to reinstall or repair packages on cluster', 'Venv Python sudah terkonfigurasi. Klik untuk menginstall ulang atau memperbaiki paket di kluster')
-                            : t('Set up isolated Python virtualenv with required scientific packages on cluster', 'Siapkan venv Python terisolasi dengan paket ilmiah yang diperlukan di kluster')}
+                            : t('Prepare an isolated QE virtual environment on the cluster. OVITO is separate.', 'Siapkan venv Python terisolasi untuk QE di kluster. OVITO terpisah.')}
                         >
                           <Terminal size={13} className={settingUpVenv[editingId] ? 'animate-spin' : ''} />
                           {settingUpVenv[editingId]
                             ? (hasEditingVenv ? t('Reinstalling environment on cluster…', 'Menginstall ulang environment di kluster…') : t('Configuring environment on cluster…', 'Menyiapkan environment di kluster…'))
-                            : (hasEditingVenv ? t('Reinstall Python environment', 'Install ulang environment Python') : t('Setup Python environment', 'Siapkan environment Python'))}
+                            : (hasEditingVenv ? t('Repair QE Python', 'Perbaiki Python QE') : t('Set up QE Python', 'Siapkan Python QE'))}
                         </button>
                         {setupVenvStatus[editingId] && (
                           <p
-                            style={{
-                              fontSize: '12px',
-                              color: setupVenvStatus[editingId]!.ok ? 'var(--accent, #10b981)' : 'var(--danger, #ef4444)',
-                              marginTop: '4px',
-                            }}
+                            className="hpc-setup-message"
                             role={setupVenvStatus[editingId]!.ok ? 'status' : 'alert'}
                           >
                             {setupVenvStatus[editingId]!.message}
