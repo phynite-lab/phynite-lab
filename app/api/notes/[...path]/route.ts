@@ -11,7 +11,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
     const id = /^[A-Za-z0-9_-]{1,100}$/;
     const allowed = path.length === 1 && ['GET', 'POST'].includes(request.method)
       || path.length === 2 && request.method === 'GET'
-      || path.length === 3 && (['drafts', 'history', 'proposals'].includes(path[2]) && request.method === 'GET' || path[2] === 'drafts' && request.method === 'PUT' || ['save', 'decision', 'attach'].includes(path[2]) && request.method === 'POST')
+      || path.length === 3 && (['drafts', 'history', 'proposals'].includes(path[2]) && request.method === 'GET' || path[2] === 'drafts' && request.method === 'PUT' || ['save', 'decision', 'attach', 'comments'].includes(path[2]) && request.method === 'POST')
       || path.length === 4 && path[2] === 'history' && request.method === 'GET';
     if (!allowed || !path.every(part => id.test(part))) return NextResponse.json({ error: 'Invalid Notes operation.' }, { status: 404 });
     const body = request.method === 'GET' ? undefined : await readBodyBytes(request, 7 * 1024 ** 2);

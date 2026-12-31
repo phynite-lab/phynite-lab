@@ -12,13 +12,14 @@ import { WorkflowModuleIcon, workflowModuleSections } from './WorkflowStartTab';
 
 export type WorkflowPickerPlacement = { x: number; y: number; above?: number; element?: HTMLElement };
 
-export function WorkflowModulePicker({ placement, container, kinds, error, onAdd, tools, onStudy, onClose, children }: {
-  placement: WorkflowPickerPlacement; container: HTMLElement; kinds: WorkflowKind[]; error: string;
+export function WorkflowModulePicker({ placement, container, kinds, error, fallback, onAdd, tools, onStudy, onClose, children }: {
+  placement: WorkflowPickerPlacement; container: HTMLElement; kinds: WorkflowKind[]; error: string; fallback?: ReactNode;
   tools: LocalTool[]; onAdd: (kind: WorkflowKind, tool?: LocalTool) => void; onStudy?: () => void; onClose: (restoreFocus: boolean) => void; children: ReactNode;
 }) {
   const { t } = useLocale(), [query, setQuery] = useState('');
   const card = useRef<HTMLDivElement>(null), input = useRef<HTMLInputElement>(null);
   const close = useEffectEvent(onClose);
+  const showFallback = !!fallback;
   const search = query.trim().toLocaleLowerCase();
   const code = kinds.find(kind => nodeCodes[kind] === query.toUpperCase());
   const sections = workflowModuleSections.map(section => ({ ...section, kinds: section.kinds.filter(kind => code ? kind === code : kinds.includes(kind) && `${workflowModules[kind].en} ${workflowModules[kind].id}`.toLocaleLowerCase().includes(search)) })).filter(section => section.kinds.length);
@@ -47,12 +48,12 @@ export function WorkflowModulePicker({ placement, container, kinds, error, onAdd
       element.style.visibility = 'visible';
     };
     const schedule = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(position); };
-    position(); input.current?.focus({ preventScroll: true });
+    position(); (input.current ?? element.querySelector<HTMLElement>('[data-picker-kind]'))?.focus({ preventScroll: true });
     const observer = new ResizeObserver(schedule); observer.observe(element);
     window.addEventListener('resize', schedule);
     viewport?.addEventListener('resize', schedule); viewport?.addEventListener('scroll', schedule);
     return () => { cancelAnimationFrame(frame); observer.disconnect(); window.removeEventListener('resize', schedule); viewport?.removeEventListener('resize', schedule); viewport?.removeEventListener('scroll', schedule); };
-  }, [placement]);
+  }, [placement, showFallback]);
 
   useEffect(() => {
     // A closing mobile sidebar restores its trigger during passive cleanup.
@@ -75,14 +76,14 @@ export function WorkflowModulePicker({ placement, container, kinds, error, onAdd
     else if (searching && event.key === 'Enter') { event.preventDefault(); items[0]?.click(); }
   }}>
     <header><h2 id="workflow-picker-title">{t('Add node', 'Tambah node')}</h2><button type="button" aria-label={t('Close', 'Tutup')} onClick={() => onClose(true)}><X size={16} /></button></header>
-    <label className="workflow-palette-search"><Search size={16} aria-hidden="true" /><input ref={input} type="search" aria-label={t('Find node', 'Cari node')} placeholder={t('Search available nodes', 'Cari node yang tersedia')} value={query} onChange={event => setQuery(event.target.value)} /><kbd>Esc</kbd></label>
+    {!fallback && <label className="workflow-palette-search"><Search size={16} aria-hidden="true" /><input ref={input} type="search" aria-label={t('Find node', 'Cari node')} placeholder={t('Search available nodes', 'Cari node yang tersedia')} value={query} onChange={event => setQuery(event.target.value)} /><kbd>Esc</kbd></label>}
     {error && <p className="workflow-picker-error" role="alert">{error}</p>}
-    <div className="workflow-picker-list">{sections.map(section => <section key={section.en} aria-label={t(section.en, section.id)}><h3>{t(section.en, section.id)}</h3>{section.kinds.map(kind => <button type="button" data-picker-kind={kind} key={kind} onClick={() => onAdd(kind)}><WorkflowModuleIcon kind={kind} size={16} /><span>{t(workflowModules[kind].en, workflowModules[kind].id)}</span><kbd>{nodeCodes[kind]}</kbd></button>)}</section>)}
+    <div className="workflow-picker-list">{fallback}{sections.map(section => <section key={section.en} aria-label={t(section.en, section.id)}><h3>{t(section.en, section.id)}</h3>{section.kinds.map(kind => <button type="button" data-picker-kind={kind} key={kind} onClick={() => onAdd(kind)}><WorkflowModuleIcon kind={kind} size={16} /><span>{t(workflowModules[kind].en, workflowModules[kind].id)}</span><kbd>{nodeCodes[kind]}</kbd></button>)}</section>)}
       {imported.length > 0 && <section aria-label={t('Imported tools', 'Alat impor')}><h3>{t('Imported tools', 'Alat impor')}</h3>
         {imported.map(item => <button type="button" key={toolKey(item.manifest)} data-picker-kind="tool" title={toolKey(item.manifest)}
           onClick={() => onAdd('tool', item)}><ToolLogo manifest={item.manifest}/><span>{item.manifest.name}</span><kbd>{item.manifest.version}</kbd></button>)}
       </section>}
-      {showStudy && <section aria-label={t('Studies', 'Studi')}><h3>{t('Studies', 'Studi')}</h3><button type="button" data-picker-kind="parameter-study" onClick={onStudy}><FlaskConical size={16} /><span>{t('Studies & compare', 'Studi & perbandingan')}</span><Plus size={14} /></button></section>}{!sections.length && !imported.length && !showStudy && <p className="workflow-picker-empty">{t('No compatible nodes found.', 'Tidak ada node yang cocok.')}</p>}</div>
+      {showStudy && <section aria-label={t('Studies', 'Studi')}><h3>{t('Studies', 'Studi')}</h3><button type="button" data-picker-kind="parameter-study" onClick={onStudy}><FlaskConical size={16} /><span>{t('Studies & compare', 'Studi & perbandingan')}</span><Plus size={14} /></button></section>}{!fallback && !sections.length && !imported.length && !showStudy && <p className="workflow-picker-empty">{t('No compatible nodes found.', 'Tidak ada node yang cocok.')}</p>}</div>
     <footer>{children}</footer>
   </div>, container);
 }

@@ -295,7 +295,7 @@ export function WorkspaceHome({ projects, owner, categories, onCategory, canCrea
                   setSelected(selectProject(visible, checked.map(row => row.key), anchor.current, row.key, event.shiftKey));
                   if (!event.shiftKey || !visible.includes(anchor.current)) anchor.current = row.key;
                 }}><span className="p6-color" style={{ background: color }}>{selectedRow && <Check size={12} />}</span></button></td>
-              <td><Link href={row.href} title={row.description || row.name} onClick={event => {
+              <td><Link href={row.href} prefetch={false} title={row.description || row.name} onClick={event => {
                 if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
                 event.preventDefault(); shell.navigate('projects', row.href);
               }}>{pinned && <Pin size={12} />}{row.name}{labels && <small title={labels}>{labels}</small>}</Link></td>

@@ -23,7 +23,7 @@ from backend.local_api.domain.project_sync import MAX_CHUNK_BYTES, validate_snap
 
 FILE_KINDS = {'CONNECTED_ROOT', 'PROJECT_FILE', 'FILE_CONTEXT', 'FILE_EDIT', 'FILE_TRANSFER'}
 # Cloud Sync and local archives have distinct allowlists. Notes never sync in v1.
-NOTE_KINDS = {'PROJECT_NOTE', 'NOTE_REVISION', 'NOTE_DRAFT', 'NOTE_PROPOSAL', 'NOTE_CONTEXT'}
+NOTE_KINDS = {'PROJECT_NOTE', 'NOTE_REVISION', 'NOTE_DRAFT', 'NOTE_PROPOSAL', 'NOTE_CONTEXT', 'NOTE_COMMENT'}
 PROJECT_KINDS = {"PROJECT", "STRUCTURE", "CALCULATION", "CALCULATION_CONFIGURATION", "CALCULATION_COMPONENT", "MD_TRAJECTORY", "MD_ANALYSIS", "MD_SIMULATION", "MD_POTENTIAL", "MD_CONFIGURATION", "PROJECT_WORKFLOW", "PROJECT_RUN", "WORKFLOW_ATTEMPT", "PROJECT_VIEW_STATE", "DATASET", "FIGURE", "FIGURE_TEMPLATE", "AI_CONVERSATION", "AI_MESSAGE", "AI_RUN", "AI_ACTION", "AI_ATTACHMENT", "AI_ARTIFACT"}
 TERMINAL = {"draft", "completed", "failed", "cancelled", "canceled", "ready", "stopped"}
 SENSITIVE_FIELDS = {"accessToken", "refreshToken", "idToken", "password", "token", "workerToken", "workerTokenHash", "workerId", "localWorkerId", "batchJobId", "leaseExpiresAtEpoch", "leaseToken", "pendingCalls", "credential", "credentials", "apiKey", "authorization"}

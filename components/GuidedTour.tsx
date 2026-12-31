@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowRight, Pause } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import './guided-tour.css';
 
 type Step = { target: string; title: string; copy: string };
@@ -160,7 +160,6 @@ export function GuidedTour({ steps, tour, localize }: {
     <section className="pl-note" ref={note} key={paused ? 'pause' : index}>
       <div className="pl-progress">
         <span>{t('Quick tour', 'Tur singkat')}　/　{index + 1} {t('of', 'dari')} {steps.length}</span>
-        <span aria-hidden="true">{steps.map((step, i) => <i key={step.title} data-lit={i <= index} />)}</span>
       </div>
       <h2 id="pl-tour-title" ref={title} tabIndex={-1}>{paused ? t('Continue your tour?', 'Lanjutkan tur?') : current.title}</h2>
       <p id="pl-tour-copy">{paused
@@ -168,8 +167,7 @@ export function GuidedTour({ steps, tour, localize }: {
         : current.copy}</p>
       <footer>
         <button type="button" onClick={tour.stop}>{t('Skip tour', 'Lewati tur')}</button>
-        {paused ? <button type="button" onClick={tour.close}>{t('Later', 'Nanti')}</button>
-          : <button className="pl-pause" type="button" aria-label={t('Pause tour', 'Jeda tur')} title={t('Pause tour', 'Jeda tur')} onClick={tour.pause}><Pause size={13} /></button>}
+        {paused && <button type="button" onClick={tour.close}>{t('Later', 'Nanti')}</button>}
         <span />
         {!paused && index > 0 && <button type="button" onClick={back}>{t('Back', 'Kembali')}</button>}
         <button type="button" onClick={paused ? tour.resume : next}>

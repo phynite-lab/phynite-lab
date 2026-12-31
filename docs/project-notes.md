@@ -1,43 +1,33 @@
-# Project Notes
+# Project notes and Labbook
 
-Notes are local project documents, independent of AI chats and scientific runs.
-Open **Notes** in the project navigation, or choose **Take notes beside** to pair
-Notes with Canvas or a document. Closing a tab preserves its drafts and history.
+Open **Labbook** from a project. Use the plus beside **Project note** to create a document. The label opens a list of notes in that project. A local link opens a specific note on the same desktop while that address is active. It gives no other computer access.
 
-The Markdown source editor supports search, undo/redo and Cmd/Ctrl-S. Preview
-renders Markdown and formulas without executing scripts or raw HTML. Export `.md`
-downloads the current text, including unsaved changes. A note is limited to 1 MiB
-of UTF-8; store images as project artifacts instead of inline base64 data.
+## Write and read
 
-Typing saves a working draft to IndexedDB after 500 ms idle (at most two seconds
-while typing) and to the local core after one second idle (at most five seconds).
-These are drafts: **Save** creates an immutable revision with a parent, checksum
-and author. Each editor has a separate draft. Browser recovery retains both the
-draft and its last known checkpoint so an already opened note can be recovered
-while the core is unavailable. The web application itself must still be available;
-this does not install an offline web app.
+Existing notes open as documents. The pencil opens the source editor. Use Markdown headings, lists, tables, links and fenced code. Write inline math between single dollar signs or use display math on separate lines.
 
-Status distinguishes browser recovery, an app draft, offline operation and failed
-saves. A storage failure never clears the editor. Export a copy if browser storage
-or disk is full. A concurrent Save reports a conflict and keeps your text. Compare
-the saved revision, save a separate copy, or preserve your draft as a copy before
-opening the latest revision. Drafts and immutable revisions are not pruned
-automatically, including when an older local archive is restored.
+```markdown
+For a fixed cell, compare the energy per atom at two cutoffs.
 
-**Attach to AI** pins an immutable snapshot, or the selected source text, to the
-conversation. **Save and attach** checkpoints dirty text first. Snapshots are
-limited to 32 KiB and retain their source revision and SHA-256. Later edits do not
-change a sent citation. Remove the context chip to stop using it in subsequent
-messages; sent messages keep their original context.
+$$
+\Delta E_i = \frac{\left| E_i - E_{i-1} \right|}{N_{\mathrm{atoms}}}
+$$
+```
 
-AI can propose independent exact-text hunks. Open **Refresh AI proposals** in
-Notes, review the before/after and reason, and accept or reject each hunk. Accepting
-creates a user-authored revision with AI provenance. Further hunks remain
-reviewable against previous acceptances. An external edit, steering or stopped AI
-run invalidates the proposal. Save or compare a dirty editor before accepting.
-Notes acceptance does not change scientific configuration or launch a calculation.
+**Preview** renders the current draft. KaTeX runs with trust disabled. Raw HTML stays inert and Markdown images are links, so reading a note does not fetch an external image. Use Cmd/Ctrl-F in the source field to find text, Cmd/Ctrl-B to emphasize a selection and Cmd/Ctrl-S to checkpoint now. **Done** saves and returns to reading. The options menu downloads the current Markdown, including unsaved text. A note can contain up to 1 MiB of UTF-8. Keep large images in project files.
 
-Local `.phynite` archives include Notes, revisions and drafts. Imported proposals
-are stale and cannot grant new authority. Cloud Sync excludes Notes in v1.
-Set `PHYNITE_PROJECT_NOTES=0` in the core environment to disable the Notes API
-independently of connected files and Team orchestration.
+## Save, compare and recover
+
+The editor saves an independent browser draft after 500 ms idle and an app draft after one second. During continuous typing, the respective deadlines are two and five seconds. After 1.25 seconds of inactivity, the local core saves changed text and title as an immutable revision with a parent and checksum. A delayed acknowledgement preserves any typing since that save. The Activity list opens specific revisions for comparison. A comment attaches to the revision being discussed. Send it explicitly using the arrow or Cmd/Ctrl-Enter.
+
+A concurrent edit stops an automatic overwrite. Compare the latest revision, save a copy, or keep the draft as a separate note before opening the newest text. If the browser blocks recovery storage, the local app still saves revisions. Keep the editor open until Saved appears. If both storage paths fail, keep the tab open and export a copy. Browser recovery is scoped to the owner, project, note and editor. It requires the local UI to remain available.
+
+Previous proposals remain accessible through the options menu. Review the exact text before accepting a change. Accepting records a revision with the proposal provenance. An edit that advances the head makes an older proposal stale. This cannot launch a calculation.
+
+## Scope
+
+- A local project archive includes notes, drafts, comments and revisions. Project synchronization and Research Memory exclude these private records.
+- The desktop Labbook board keeps its threads in local workspace storage, outside project archives. Creation is explicit. Later title and body edits autosave. **Done** returns to reading. Closing during an edit waits for a successful save and leaves the draft open on conflict. The activity log preserves comments, status changes, edits, assignments and restoration. Older entries retain their original replies without invented events.
+- On the Research website the selected workspace controls access. Creating a team entry or editing an existing one writes to that workspace. No local note is uploaded by opening it.
+
+For an isolated test, start a disposable desktop with no account or personal data. Run `node scripts/smoke-labbook.mjs --isolated PORT` and repeat with `--dark --webkit`. This writes a test project and a local discussion. The script simulates a solver inventory and installer only for the connector test. It does not start a solver or download tools.

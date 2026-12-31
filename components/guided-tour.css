@@ -26,11 +26,8 @@ dialog.pl-tour .pl-spot {
   overflow:auto; overscroll-behavior:contain;
 }
 .pl-note>* { flex:none }
-.pl-note .pl-progress,.pl-note footer,.pl-progress span:last-child { display:flex; align-items:center; gap:8px }
+.pl-note .pl-progress,.pl-note footer { display:flex; align-items:center; gap:8px }
 .pl-note .pl-progress { margin-bottom:4px; justify-content:space-between; color:var(--tip-muted); font-size:11.5px }
-.pl-progress span:last-child { gap:4px }
-.pl-progress i { background:var(--tip-hover); width:15px; height:3px; border-radius:3px }
-.pl-progress i[data-lit=true] { background:var(--tip-accent) }
 .pl-note h2 { color:inherit; font:550 16px/22px var(--lb-font,var(--font-ui,system-ui)); letter-spacing:-.02em; margin:0; outline:0 }
 .pl-note p { color:var(--tip-mid); font:400 12.5px/19px var(--lb-font,var(--font-ui,system-ui)); margin:0; min-height:57px; overflow-wrap:anywhere }
 .pl-note footer { flex-wrap:wrap; gap:4px; padding-top:14px }
@@ -40,14 +37,11 @@ dialog.pl-tour .pl-spot {
   border-radius:99px; background:var(--tip-soft); padding:3px 12px; color:var(--tip-mid); min-height:24px;
   font:500 11.5px/18px var(--lb-font,var(--font-ui,system-ui));
 }
-.pl-tour .pl-note .pl-pause { background:transparent; padding:4px; width:28px; min-height:28px }
 .pl-tour .pl-note button:last-child { background:var(--tip-hover); color:var(--tip-text) }
 .pl-tour .pl-note button:hover { background:color-mix(in srgb,var(--tip-hover),var(--tip-text) 8%) }
 .pl-tour .pl-note button:focus-visible { outline:2px solid var(--tip-accent); outline-offset:2px }
 @media (max-width:480px),(pointer:coarse) {
   .pl-tour .pl-note button { padding:6px 8px; min-height:44px }
-  .pl-tour .pl-note .pl-pause { width:36px; min-height:44px }
-  .pl-progress i { width:11px }
 }
 @media (max-height:490px) {
   .pl-note { padding:12px; gap:4px }

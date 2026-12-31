@@ -6,7 +6,7 @@ import '@/app/workspace-utilities.css';
 
 import { useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowUpRight, Bell, BookOpen, Check, ChevronRight, ChevronUp, ChevronsUpDown, CreditCard, HardDrive, LogOut, Monitor, Moon, Palette, Settings, SlidersHorizontal, Sun, Tags } from 'lucide-react';
+import { ArrowUpRight, Bell, BookOpen, Check, ChevronRight, CreditCard, HardDrive, LogOut, Monitor, Moon, Palette, Settings, SlidersHorizontal, Sun, Tags } from 'lucide-react';
 import { useSiteTheme } from '@/app/use-site-theme';
 import { applySiteTheme } from '@/lib/site-theme';
 import { useResearchShell } from './ResearchShellContext';
@@ -153,7 +153,6 @@ export function AccountMenu({ session, variant = 'header', onNavigate }: { sessi
       {hasUnread && <span className="lab-account-unread-dot" aria-label={t('Unread messages', 'Pesan belum dibaca')} />}
       {variant === 'sidebar' && <>
         <span className="lab-account-sidebar-copy"><strong title={settings.displayName}>{settings.displayName}</strong>{local && <small title={address}>{address}</small>}</span>
-        {local ? <ChevronsUpDown className="lab-account-sidebar-chevron" size={14} aria-hidden="true" /> : <ChevronUp className="lab-account-sidebar-chevron" size={14} aria-hidden="true" />}
       </>}
     </button>
     {open && (

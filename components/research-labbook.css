@@ -19,28 +19,15 @@
 .book-columns :is(header span,p),.book-card span,.v6-labbook time { color:var(--v6-muted); font-size:11.5px; }
 .book-columns [data-state=progress] header > svg { color:var(--v6-focus); }
 .book-columns [data-state=resolved] header > svg { color:var(--v6-green); }
-.v6-labbook header button { display:grid; place-items:center; background:transparent; width:26px; height:26px; margin-left:auto; color:var(--v6-mid); border-radius:50%; }
-.v6-labbook header button:hover,.book-card:hover { background:var(--v6-hover); }
+.book-columns header button { display:grid; place-items:center; background:transparent; width:26px; height:26px; margin-left:auto; color:var(--v6-mid); border-radius:50%; }
+.book-columns header button:hover,.book-card:hover { background:var(--v6-hover); }
 .book-card { display:grid; width:100%; background:var(--v6-panel); border-radius:8px; padding:12px; gap:7px; text-align:left; margin-bottom:8px; color:inherit; transition:background-color 100ms; overflow-wrap:anywhere; }
 .book-card strong { font-weight:500; }
 .book-card span:last-child { margin-top:6px; }
 .book-card span svg:first-of-type,.book-card span small { margin-left:auto; }
 .book-card span small { font:inherit; }
-.book-assignment, .book-assignment label { display:flex; gap:8px; align-items:center; white-space:nowrap; color:var(--v6-mid); }
-.book-assignment { justify-content:space-between; }
-.v6-labbook dialog .book-assignment input { width:14px; height:14px; padding:0; accent-color:var(--v6-focus); }
 .book-tools > button:not(:last-child) { padding-inline:9px; }
 .book-card i { width:9px; height:9px; border-radius:3px; flex:none; }
-.v6-labbook dialog { margin:auto; width:min(508px,calc(100% - 32px)); max-height:85dvh; padding:20px; border-radius:12px; border:0; box-shadow:var(--v6-shadow); color:inherit; background:var(--v6-pop); }
-.v6-labbook dialog::backdrop { background:#07070d50; }
-.v6-labbook dialog h2 { font-size:15px; overflow-wrap:anywhere; }
-.v6-labbook dialog form { display:grid; gap:12px; padding-top:12px; }
-.v6-labbook dialog textarea { resize:vertical; min-height:105px; }
-.v6-labbook dialog :is(input,select,textarea) { width:100%; background:var(--v6-bg); }
-.v6-labbook dialog p { white-space:pre-wrap; overflow-wrap:anywhere; }
-.v6-labbook dialog article { border-top:1px solid var(--v6-line); padding-top:10px; }
-.v6-labbook dialog form > button { justify-self:end; }
-.v6-labbook dialog form > a { justify-self:start; }
 .v6-labbook [role=alert] { color:var(--v6-red); margin:12px 16px; }
 .book-actions { flex-wrap:wrap; }
 .book-actions [data-danger] { margin-left:auto; }
@@ -50,7 +37,7 @@
   .book-tools label { flex:1 1 150px; }
   .book-tools label input { width:100%; }
   .book-columns { grid-template-columns:1fr; }
-  .v6-labbook header button,.book-tools button:last-child { width:44px; height:44px; }
+  .book-columns header button,.book-tools button:last-child { width:44px; height:44px; }
   .book-columns section header { height:44px; }
 }
 @media(max-width:560px) {
@@ -62,4 +49,48 @@
 }
 @media(prefers-reduced-motion:no-preference) {
   .v6-labbook dialog[open],.book-card { animation:v6-appear 160ms cubic-bezier(.22,1,.36,1); }
+}
+.v6-labbook :is(dialog.book-new,dialog.book-sheet) {
+  position:fixed; inset:0; padding:0; margin:auto; overflow:hidden; max-width:none; max-height:none;
+  box-shadow:var(--v6-shadow); background:var(--v6-pop); color:var(--v6-ink); border:none; border-radius:13px;
+  font:400 13px/1.55 var(--font-ui); overscroll-behavior:contain;
+}
+.v6-labbook :is(dialog.book-new,dialog.book-sheet)::backdrop { background:#07070d45 }
+.v6-labbook :is(dialog.book-new,dialog.book-sheet)[open] { display:grid; grid-template-rows:auto minmax(0,1fr); grid-template-columns:minmax(0,1fr) }
+.v6-labbook dialog.book-new { width:min(730px,100% - 32px); max-height:88dvh }
+.book-new > form { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; padding:22px; overflow:auto }
+.book-new > form > input[name=title] { background:transparent; padding:0; font:580 19px/28px var(--font-ui); letter-spacing:-.024em; border-radius:0 }
+.book-new > form > input[name=title]:focus-visible { outline:0; box-shadow:0 1px var(--v6-line) }
+.book-assignment,.book-assignment label { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--v6-mid) }
+.book-assignment { flex-wrap:wrap }
+.book-assignment select { max-width:min(210px,100%); text-overflow:ellipsis }
+.book-assignment input { width:14px; height:14px; margin:0; accent-color:var(--v6-focus) }
+.book-assignment button { margin-left:auto; min-height:30px }
+.v6-labbook dialog.book-sheet { width:calc(100% - 24px); height:calc(100% - 24px) }
+.v6-labbook :is(.book-sheet,.book-new) > header { border-bottom:1px solid var(--v6-line); color:var(--v6-muted); padding:6px 12px 6px 18px; gap:8px; font-size:12px }
+.v6-labbook :is(.book-sheet,.book-new) > header h2 { font-size:12px; margin-right:auto; color:var(--v6-mid) }
+.v6-labbook dialog > header button,.book-sheet-title button,.book-sheet aside :is(button,a,label,span) { display:inline-flex; gap:7px; align-items:center; padding:4px 8px; color:var(--v6-mid); background:transparent; border:0; min-width:30px; min-height:30px; border-radius:6px; font:400 12.5px/18px var(--font-ui) }
+.v6-labbook dialog > header button.book-resolve { background:var(--v6-panel); font-size:12px }
+.v6-labbook dialog :is(header,.book-sheet-title,aside) button:not(:disabled):hover,.book-sheet aside label:hover,.book-sheet aside a:hover { background:var(--v6-hover); color:var(--v6-ink) }
+.book-sheet-scroll { display:grid; grid-template-columns:minmax(0,1fr) clamp(184px,19vw,298px); align-items:start; gap:clamp(28px,5.3vw,90px); padding:clamp(32px,4vw,58px) max(6vw,(100vw - 1232px) / 2); overflow:auto; scrollbar-width:thin }
+.book-sheet-scroll article { min-width:0; overflow-wrap:anywhere }
+.book-sheet-title { display:flex; align-items:flex-start; gap:10px; margin:0 0 24px }
+.book-sheet-title h1 { font:590 24px/32px var(--font-ui); letter-spacing:-.035em; overflow-wrap:anywhere }
+.book-sheet aside { color:var(--v6-mid); padding-top:4px; min-width:0; overflow-wrap:anywhere }
+.book-sheet aside section { display:flex; flex-direction:column; align-items:flex-start }
+.book-sheet aside section + section { margin-top:22px }
+.book-sheet aside h3 { margin:0 0 6px; font:500 12.5px/18px var(--font-ui); color:var(--v6-muted) }
+.book-sheet aside :is(button,a,label,span) { margin-left:-7px; max-width:100%; text-decoration:none; position:relative }
+.book-sheet aside label select { opacity:0; cursor:pointer; position:absolute; inset:0; width:100%; height:100% }
+.book-sheet aside label:focus-within,.book-sheet button:focus-visible { outline:1px solid var(--v6-focus); outline-offset:1px }
+.book-sheet .book-actions { margin-top:16px }
+@media (max-width:760px) {
+  .book-sheet-scroll { display:block; padding:24px 18px }
+  .book-sheet-title h1 { font-size:20px; line-height:27px }
+  .book-sheet aside { padding:18px 0; margin-top:28px; border-top:1px solid var(--v6-line); display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px }
+  .book-sheet aside section + section { margin:0 }
+  .v6-labbook :is(.book-sheet,.book-new) > header { padding:4px 6px 4px 12px; gap:4px }
+  .v6-labbook dialog > header button,.book-sheet-title button,.book-sheet aside :is(button,a,label) { min-height:40px; min-width:34px }
+  .book-new > form { padding:16px }
+  .book-assignment select { max-width:45% }
 }

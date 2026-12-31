@@ -51,6 +51,32 @@ class LabbookTests(unittest.TestCase):
         self.assertFalse(saved['entry']['assigned'])
         self.assertEqual(saved['entry']['revision'], 2)
 
+    def test_legacy_activity_and_revision_guard(self):
+        first = self.request('POST', data={**self.form, 'category':'note'})['entry']
+        key = first['id']
+        self.assertNotIn('activity', first)
+        edit = dict(action='edit', revision=1, value={'title':'Updated', 'body':r'# $E_0$'})
+        self.request('PUT', key, edit)
+        for invalid in (edit, {**edit, 'revision':2, 'value':{'title':'Title','body':'','state':'resolved'}},
+                        {**edit, 'revision':2, 'value':{'title':'','body':''}}):
+            with self.assertRaises(ApiError):
+                self.request('PUT', key, invalid)
+        self.request('PUT', key, dict(action='reply', value='Looks good', revision=2))
+        self.request('PUT', key, dict(action='move', value='progress', revision=3))
+        self.request('PUT', key, dict(action='assign', value=True, revision=4))
+        self.request('PUT', key, dict(action='trash', revision=5))
+        self.request('PUT', key, dict(action='restore', revision=6))
+        current = self.request()['entries'][0]
+        self.assertEqual(current['body'], edit['value']['body'])
+        events = current['activity']
+        self.assertEqual([e['type'] for e in events], ['edit','reply','move','assign','trash','restore'])
+        self.assertTrue(events[0]['renamed'])
+        self.assertEqual(events[1]['replyIndex'], 0)
+        self.assertEqual(events[2]['state'], 'progress')
+        self.assertTrue(events[3]['assigned'])
+        self.assertEqual([e['revision'] for e in events], list(range(2, 8)))
+        self.assertNotIn('Looks good', str(events))
+
     def test_link_is_not_an_export_or_monitoring_grant(self):
         result = self.app.dispatch('POST', '/v1/projects', b'{"name":"Research"}', {'Authorization': 'Bearer ' + self.app.token}, {})
         project = json.loads(result['body'])['project']['id']
