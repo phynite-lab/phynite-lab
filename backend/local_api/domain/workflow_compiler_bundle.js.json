@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "sha256": "782669baa24ba1021153a68eceab6fe90995dcc0808bfc477f9849ece2d48e14",
+  "sha256": "5ed9312d3f1437683b9fed3896c580dd36aa84f12f57136d0e8c7fefe1dd72c8",
   "inputs": {
     "data/sssp/SSSP_1.3.0_PBE_efficiency.json": "2c8642a70308ecd072a209a30c160bf51423560bb202116cb31fd5275eff814a",
     "data/sssp/SSSP_1.3.0_PBE_precision.json": "7b7b648915e54c8397cd8143a7385c17eeed3104ad1236cecd905126d338a4e3",
@@ -34,6 +34,6 @@
     "node_modules/@noble/hashes/_u64.js": "b09da8c07fe8187c07649494cdb7cd0bcf13df90b506a9473d19e4d5f8c2e102",
     "node_modules/@noble/hashes/sha2.js": "471746bba6ec4c6238ca41358d1d3b40b6ff31cf3363f0b4d550c649c1a8e83b",
     "node_modules/@noble/hashes/utils.js": "037ad49adb78168b6b699598fd33f85f7877456b1d28b4d032e2a1a16807947c",
-    "package.json": "002ebe98750488a3a119887d62aa7275299a00d759e4c81e13d8407ca0b5ae95"
+    "package.json": "5937949e8383657589f4a61a4a2bcd121987fc73465917e90f34ac5f4d571fd2"
   }
 }
