@@ -310,7 +310,14 @@ async function verifySkillLibrary(page, origin) {
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await page.getByRole('button', { name: 'Delete skill', exact: true }).click();
   await expect(page.getByRole('switch', { name: 'Audit units', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Tools', exact: true }).first()).toHaveAttribute('href', '/workspace?view=modules');
+  // Tools belong to the workspace. Settings no longer duplicates the destination.
+  const tools = page.getByRole('link', { name: 'Tools', exact: true });
+  await expect(tools).toHaveCount(0);
+  await page.getByRole('link', { name: 'Back to workspace', exact: true }).click();
+  await expect(tools).toHaveAttribute('href', '/workspace?view=modules');
+  await tools.click();
+  await expect(page).toHaveURL(origin + '/workspace?view=modules');
+  await expect(page.locator('.research-modules .rm-tabs [aria-pressed="true"]')).toBeVisible();
 }
 
 async function verifyComputeSettings(page, origin) {
@@ -578,9 +585,17 @@ try {
       await mobilePage.getByRole('button', { name: 'Skip tour' }).click();
       await expect(mobilePage.getByRole('navigation', { name: 'Monitoring' }).getByRole('link')).toHaveCount(3);
       await mobilePage.getByRole('button', { name: 'Filter and sort' }).click();
-      await expect(mobilePage.getByRole('menuitem', { name: 'New project', exact: true })).toBeEnabled();
+      await expect(mobilePage.getByRole('menuitemradio', { name: /^Updated\b/ })).toBeChecked();
+      await expect(mobilePage.getByRole('menuitem', { name: 'New project', exact: true })).toHaveCount(0);
       await mobilePage.keyboard.press('Escape');
       await expect(mobilePage.getByRole('button', { name: 'Filter and sort' })).toBeFocused();
+      const create = mobilePage.getByRole('button', { name: 'New project', exact: true });
+      await create.click();
+      const form = mobilePage.getByRole('dialog', { name: 'New project', exact: true });
+      await expect(form.getByRole('textbox', { name: 'Project name' })).toBeInViewport();
+      await mobilePage.keyboard.press('Escape');
+      await expect(form).toBeHidden();
+      await expect(create).toBeFocused();
     }
     assert.ok(await mobilePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${path} must fit a mobile viewport.`);
     await mobilePage.screenshot({ path: join(output, path === '/workspace' ? 'mobile-workspace.png' : 'mobile-local.png'), fullPage: true });
