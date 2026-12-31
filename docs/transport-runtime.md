@@ -127,9 +127,15 @@ An [earlier Intel run](https://github.com/phynite-lab/phynite-lab/actions/runs/5
 built the same wheel with identical input and potential digests. It passed
 the original spot checks with a different trace SHA-256
 `d479c09974aa583710aa2709d92c116d7c06fc7680670e4de89c323185487819`.
-Only the digest of that trace was retained. The differing bytes and their
-cause remain unknown. Bitwise reproducibility across all Intel runs has
-therefore not been established.
+Only the digest of that earlier trace was retained.
+A [subsequent Intel run with the locked wheel](https://github.com/phynite-lab/phynite-lab/actions/runs/52883870743/job/163718964768)
+reproduced the second digest. One of 9,640 values differed from the reference.
+At zero-based row 430 (0.475233 Ry, 300 K), `N[e/uc]` was `1.06229e-07`
+compared with `1.06230e-07`. The absolute difference was 1e-12 e/uc and
+the relative difference was 9.41e-6, within the existing 1e-4 tolerance.
+Both Linux targets matched the reference digest. The cause of the Intel
+variation is unknown. Bitwise reproducibility across Intel runs has not
+been established.
 
 The regression tests the installed adapter. It does not establish convergence
 for research use or independent physical validation. Sandboxed runs use
