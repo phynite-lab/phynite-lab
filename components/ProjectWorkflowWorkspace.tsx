@@ -36,6 +36,7 @@ import { WorkflowPanelBoundary } from './WorkflowPanelBoundary';
 
 import { createWorkflowModule } from '@/lib/workflow-module-factory';
 import { ParameterStudyWorkspace } from './ParameterStudyWorkspace';
+import { GuidedTour, useGuidedTour } from './GuidedTour';
 import { WorkflowTabBar } from './WorkflowTabBar';
 import { WorkflowProjectSidebar } from './WorkflowProjectSidebar';
 
@@ -199,6 +200,7 @@ function WorkflowCanvas({ owner, projectId, session }: { owner: string; projectI
     [graph.nodes, selectedModules]
   );
   const [selectedEdges, setSelectedEdges] = useState<string[]>([]);
+  const [comparison,setComparison] = useState<{ md:boolean; study?:{id:string;name:string} }>();
   const [studyReveal, setStudyReveal] = useState<string[]>([]);
   const editor = useWorkflowEditor(owner, projectId, graph, state.status !== 'loading');
   const dispatchEditor = editor.dispatch;
@@ -346,10 +348,17 @@ function WorkflowCanvas({ owner, projectId, session }: { owner: string; projectI
   };
   const undo = () => { const previous = past.at(-1); if (previous) { setPast(past.slice(0, -1)); setFuture([graph, ...future]); change(previous, false); } };
   const redo = () => { const next = future[0]; if (next) { setFuture(future.slice(1)); setPast([...past.slice(-99), graph]); change(next, false); } };
+  const [historyState, setHistoryState] = useState<'loading'|'loaded'|'unavailable'>('loading');
+  const runRevision = useRef(0);
+  const invalidateRuns = useCallback(() => { runRevision.current++; }, []);
   const refreshRuns = useCallback(async () => {
+    const revision = ++runRevision.current;
     const result = await projectWorkflowApi.runs(projectId);
+    if (runRevision.current !== revision) return;
     const active = result.runs.filter(run => ['running', 'pending'].includes(run.status));
     const updates = await Promise.all(active.map(run => projectWorkflowApi.status(projectId, run.id)));
+    if (runRevision.current !== revision) return;
+    setHistoryState('loaded');
     setRuns(result.runs.map(run => updates.find(item => item.run.id === run.id)?.run ?? run));
   }, [projectId]);
   useEffect(() => {
@@ -360,12 +369,34 @@ function WorkflowCanvas({ owner, projectId, session }: { owner: string; projectI
   useEffect(() => {
     if (!canLoadRuns) return;
     let live = true;
-    const refresh = () => { void refreshRuns().catch(failure => { if (live && !client.reportUnavailable(failure)) setMessage(failure.message); }); };
-    queueMicrotask(() => { if (live) refresh(); });
-    const timer = setInterval(() => { if (document.visibilityState !== 'hidden') refresh(); }, 5000);
+    let pending = false, dirty = false;
+    const refresh = async () => {
+      if (pending) { dirty = true; return; }
+      if (!live || document.hidden) return;
+      pending = true;
+      try { await refreshRuns(); }
+      catch (failure) {
+        if (live) {
+          setHistoryState('unavailable');
+          if (!client.reportUnavailable(failure)) setMessage((failure as Error).message);
+        }
+      } finally {
+        pending = false;
+        if (dirty) { dirty = false; void refresh(); }
+      }
+    };
+    queueMicrotask(refresh);
+    const timer = setInterval(() => { if (!pending) void refresh(); }, 5000);
     window.addEventListener('phynite:workflow-result-change', refresh);
-    return () => { live = false; clearInterval(timer); window.removeEventListener('phynite:workflow-result-change', refresh); };
-  }, [canLoadRuns, client, refreshRuns]);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      live = false;
+      invalidateRuns();
+      clearInterval(timer);
+      window.removeEventListener('phynite:workflow-result-change', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [canLoadRuns, client, refreshRuns, invalidateRuns]);
   useEffect(() => {
     void phyniteProjects.update(projectId, { lastOpenedAt: new Date().toISOString() }).catch(() => {});
   }, [projectId]);
@@ -379,13 +410,18 @@ function WorkflowCanvas({ owner, projectId, session }: { owner: string; projectI
       });
     }
   }, [plan]);
+  const tour = useGuidedTour('phynite:canvas-tour:' + (session.cloud?.accountId ?? owner), false);
+  const replayCanvasTour = useEffectEvent(() => tour.start());
   useEffect(() => { if (shortcutHelp) shortcutDialog.current?.showModal(); }, [shortcutHelp]);
   useEffect(() => {
     const shortcuts = () => setShortcutHelp(true);
+    const startTour = () => replayCanvasTour();
     const history = () => { setShowResearchContext(false); setShowRuns(true); };
+    window.addEventListener('phynite:open-canvas-tour', startTour);
     window.addEventListener('phynite:open-canvas-shortcuts', shortcuts);
     window.addEventListener('phynite:open-project-runs', history);
     return () => {
+      window.removeEventListener('phynite:open-canvas-tour', startTour);
       window.removeEventListener('phynite:open-canvas-shortcuts', shortcuts);
       window.removeEventListener('phynite:open-project-runs', history);
     };
@@ -506,9 +542,28 @@ function WorkflowCanvas({ owner, projectId, session }: { owner: string; projectI
     const left = Math.min(...nodes.map(node => node.position.x)) - 20, top = Math.min(...nodes.map(node => node.position.y)) - 40;
     return { id: group.id, type: 'group', position: { x: left, y: top }, data: { label: group.name }, style: { width: Math.max(...nodes.map(node => node.position.x + (measurements[node.id]?.width ?? 186))) - left + 20, height: Math.max(...nodes.map(node => node.position.y + (measurements[node.id]?.height ?? 60))) - top + 20, zIndex: -1 }, selectable: true, draggable: true, ariaLabel: group.name };
   }), [graph.groups, nodesById, transientPositions, measurements]);
+  // React Flow observes the groups too. Resizing them inside the member's
+  // observer can trigger an undelivered notification and break study reopen.
+  const measurementFrame = useRef(0);
+  const pendingMeasurements = useRef(new Map<string, {width:number; height:number}>());
+  useEffect(() => () => cancelAnimationFrame(measurementFrame.current), []);
   const onNodesChange = (changes: NodeChange<FlowNode>[]) => {
-    const dimensions = changes.flatMap(change => change.type === 'dimensions' && change.dimensions ? [[change.id, change.dimensions] as const] : []);
-    if (dimensions.length) setMeasurements(current => dimensions.every(([id, size]) => current[id]?.width === size.width && current[id]?.height === size.height) ? current : { ...current, ...Object.fromEntries(dimensions) });
+    for (const change of changes) {
+      if (change.type === 'dimensions' && change.dimensions && nodesById.has(change.id) &&
+          change.dimensions.width > 0 && change.dimensions.height > 0) {
+        pendingMeasurements.current.set(change.id, change.dimensions);
+      }
+    }
+    if (pendingMeasurements.current.size && !measurementFrame.current) {
+      measurementFrame.current = requestAnimationFrame(() => {
+        measurementFrame.current = 0;
+        const dimensions = [...pendingMeasurements.current];
+        pendingMeasurements.current.clear();
+        setMeasurements(current => dimensions.every(([id, size]) =>
+          current[id]?.width === size.width && current[id]?.height === size.height)
+          ? current : { ...current, ...Object.fromEntries(dimensions) });
+      });
+    }
     const selections = changes.filter(item => item.type === 'select');
     if (selections.length) setSelected(current => { const next = new Set(current); selections.forEach(item => { if (item.type === 'select') { if (item.selected) next.add(item.id); else next.delete(item.id); } }); return [...next]; });
     // During a drag, use pointer deltas from its immutable start. Feeding snapped
@@ -791,6 +846,7 @@ function WorkflowCanvas({ owner, projectId, session }: { owner: string; projectI
     setBusy(true);
     try {
       const { run } = await projectWorkflowApi.run(projectId, plan.revision, plan.targets, runKey, rerun, plan.compilerSha256 ?? undefined);
+      invalidateRuns();
       setRuns(current => [run, ...current.filter(item => item.id !== run.id)]); runDialog.current?.close(); setPlan(null); setComputePlan(null);
       setShowRuns(!run.attempts.some(item => item.nodeId === activeTab && item.result?.scalar));
     } catch (failure) { setMessage((failure as Error).message); }
@@ -999,11 +1055,35 @@ function WorkflowCanvas({ owner, projectId, session }: { owner: string; projectI
         onContext={() => { setShowResearchContext(value => !value); setShowRuns(false); }} status={state.status === 'synced' ? t('Saved','Tersimpan') : state.status === 'saving' ? t('Saving…','Menyimpan…') : state.status === 'conflict' ? t('Conflict','Konflik') : state.localSaved ? t('Draft on this device','Draft di perangkat ini') : t('Not synced','Belum sinkron')}>
         {canvasVisible && <>
           <CanvasAppearance view={view} onChange={updateView} onArrange={direction => void autoLayout(true, direction)} disabled={layingOut || !editor.hydrated} />
-          <button className="v6-button" disabled={!editor.hydrated} aria-haspopup="dialog" aria-expanded={!!picker} onClick={openPalette}><Plus size={14} />{t('Add node', 'Tambah node')}</button>
+          <button data-tour="add-node" className="v6-button" disabled={!editor.hydrated} aria-haspopup="dialog" aria-expanded={!!picker} onClick={openPalette}><Plus size={14} />{t('Add node', 'Tambah node')}</button>
           <div className="workflow-run-control"><button className="v6-button" disabled={busy || !graph.nodes.length || !canPrepareRun} onClick={reviewRun}>{selectedModules.length?t(`Run ${selectedModules.length} selected`,`Jalankan ${selectedModules.length} pilihan`):t('Run','Jalankan')}</button><details onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))event.currentTarget.removeAttribute('open');}} onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();event.currentTarget.removeAttribute('open');event.currentTarget.querySelector('summary')?.focus();}}}><summary aria-label={t('Run options','Pilihan eksekusi')}><ChevronDown size={16}/></summary><div><button disabled={busy||!selectedModules.length||!canPrepareRun} onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');void prepareRun(selectedModules);}}>{t('Run selected','Jalankan pilihan')}</button><button disabled={busy||!selectedModules.length||!canPrepareRun} onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');void prepareRun(selectedModules, selectedModules);}}>{t('Rerun selected (fresh)','Jalankan ulang pilihan (baru)')}</button><button disabled={busy||!graph.nodes.length||!canPrepareRun} onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');void prepareRun(graph.nodes.map(node=>node.id));}}>{t('Run all','Jalankan semua')}</button></div></details></div>
         </>}
       </CanvasTabBar>
     </ResearchWorkspaceHeaderSlot>
+    {tour.index !== null && <GuidedTour tour={tour} localize={t} steps={[
+      { target: '[data-tour="add-node"], [data-tour="canvas"]', title: t('Build a workflow', 'Susun alur kerja'),
+        copy: t('On Canvas, choose Add node or press N. Connect an output to a compatible input. Double-click a node to configure it.',
+          'Di Kanvas, pilih Tambah node atau tekan N. Tarik dari output ke input yang cocok. Klik dua kali untuk mengatur node.') },
+      canvasVisible ? { target: '.workflow-run-control > button', title: t('Review before running', 'Periksa sebelum menjalankan'),
+        copy: t('Select nodes or review the whole workflow. Check dependencies, compute target and cost before choosing Start run.',
+          'Pilih node atau tinjau seluruh alur kerja. Periksa dependensi, tujuan komputasi, dan biaya sebelum mulai.') }
+        : { target: '.canvas-header .canvas-icon', title: t('Return to an editor', 'Kembali ke editor'),
+          copy: t('Find open node editors and the latest save status here. Choose Canvas to see the full workflow.',
+            'Cari editor yang terbuka dan status penyimpanan di sini. Pilih Kanvas untuk melihat seluruh alur kerja.') },
+      canStudy || activeTab === workflowStudyTab
+        ? { target: '[data-tour="' + workflowStudyTab + '"]', title: t('Compare one variable', 'Bandingkan satu variabel'),
+          copy: t('Start from SCF or MD, choose one parameter and create cases. After execution, compare them to a baseline with a tolerance in the same units.',
+            'Mulai dari SCF atau MD, pilih satu parameter dan buat beberapa kasus. Sesudah dijalankan, bandingkan dengan acuan dan toleransi dalam satuan yang sama.') }
+        : { target: '[data-tour="' + workflowFilesTab + '"]', title: t('Check project files', 'Periksa berkas proyek'),
+          copy: t('Review the project’s local files. Install a compatible solver in Tools to create parameter studies.',
+            'Periksa berkas lokal proyek. Pasang solver yang sesuai di Alat untuk membuat studi parameter.') },
+      { target: '[data-tour="context"]', title: t('Trace a run', 'Telusuri simulasi'),
+        copy: t('Find a run by ID, inspect a failure or record a decision in the timeline. The ledger export keeps inputs and logs out.',
+          'Cari simulasi berdasarkan ID, periksa kegagalan atau catat keputusan di linimasa. Ekspor riwayat tidak menyertakan input dan log.') },
+      { target: '[data-tour="' + workflowNotesTab + '"]', title: t('Keep the reasoning', 'Catat pertimbangan'),
+        copy: t('Record your research question and which evidence would change your conclusion. Keep references with the project in Labbook.',
+          'Catat pertanyaan riset dan bukti yang dapat mengubah kesimpulan. Simpan referensi bersama proyek di Labbook.') },
+    ]} />}
     {resourcePanel}
     {message && <div className="workflow-notice" role="status"><span>{message}</span><button onClick={() => setMessage('')} aria-label={t('Dismiss', 'Tutup')}><X size={16} /></button></div>}
     {state.status === 'conflict' && <div className="workflow-conflict" role="alert"><p>{t('Another device saved changes. Your local draft is safe. Compare both versions before choosing which to keep.', 'Perangkat lain menyimpan perubahan. Draft lokal Anda aman. Bandingkan kedua versi sebelum memilih.')}</p><button onClick={() => { const blob = new Blob([JSON.stringify(graph, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'workflow-local-draft.json'; a.click(); URL.revokeObjectURL(url); }}>{t('Download local draft', 'Unduh draft lokal')}</button><details><summary>{t('Compare versions', 'Bandingkan versi')}</summary><div className="workflow-version-comparison"><pre aria-label="Local draft">{JSON.stringify(graph, null, 2)}</pre><pre aria-label="Server version">{JSON.stringify(state.remote?.workflow, null, 2)}</pre></div></details><button onClick={() => void client.resolve('remote')}>{t('Use remote version', 'Gunakan versi server')}</button><button onClick={() => void client.resolve('local')}>{t('Replace with my draft', 'Ganti dengan draft saya')}</button></div>}
@@ -1050,7 +1130,7 @@ function WorkflowCanvas({ owner, projectId, session }: { owner: string; projectI
     <section className="workflow-editor workflow-notes-editor" role="tabpanel" aria-label="Labbook" data-pane-tab={workflowNotesTab} hidden={activeTab !== workflowNotesTab}>
       <ProjectNotesWorkspace owner={owner} projectId={projectId} visible={activeTab === workflowNotesTab} />
     </section>
-    {editor.state.tabs.includes(workflowStudyTab) && <section className="workflow-editor workflow-study-editor" data-workflow-editor role="tabpanel" aria-label={t('Parameter study','Studi parameter')} data-pane-tab={workflowStudyTab} hidden={!visibleTabs.includes(workflowStudyTab)}><WorkflowPanelBoundary label={t('Parameter study', 'Studi parameter')} onCanvas={() => dispatchWorkspace({ type: 'open', id: 'canvas' })}><ParameterStudyWorkspace availableKinds={availableKinds} onShowCases={ids => { setSelected(ids); setSelectedEdges([]); setStudyReveal(ids); dispatchWorkspace({type:'open',id:'canvas'}); }} graph={graph} attempts={runs.flatMap(run => run.attempts)} disabled={busy || !canPrepareRun} onCanvas={() => dispatchWorkspace({type:'open',id:'canvas'})} onOpen={openEditor} onRun={targets => void prepareRun(targets)} onApply={result => { if (busy || !canPrepareRun || stableWorkflowJson(latestGraph.current) !== result.baseSignature) return false; if (!change(result.workflow)) return false; setSelected(result.nodeIds); setSelectedEdges([]); return true; }} /></WorkflowPanelBoundary></section>}
+    {editor.state.tabs.includes(workflowStudyTab) && <section className="workflow-editor workflow-study-editor" data-workflow-editor role="tabpanel" aria-label={t('Parameter study','Studi parameter')} data-pane-tab={workflowStudyTab} hidden={!visibleTabs.includes(workflowStudyTab)}><WorkflowPanelBoundary label={t('Parameter study', 'Studi parameter')} onCanvas={() => dispatchWorkspace({ type: 'open', id: 'canvas' })}><ParameterStudyWorkspace historyState={canLoadRuns ? historyState : 'unavailable'} comparison={comparison} setComparison={setComparison} availableKinds={availableKinds} onShowCases={ids => { setSelected(ids); setSelectedEdges([]); setStudyReveal(ids); dispatchWorkspace({type:'open',id:'canvas'}); }} graph={graph} attempts={runs.flatMap(run => run.attempts)} disabled={busy || !canPrepareRun} onCanvas={() => dispatchWorkspace({type:'open',id:'canvas'})} onOpen={openEditor} onRun={targets => void prepareRun(targets)} onApply={result => { if (busy || !canPrepareRun || stableWorkflowJson(latestGraph.current) !== result.baseSignature) return false; if (!change(result.workflow)) return false; setSelected(result.nodeIds); setSelectedEdges([]); return true; }} /></WorkflowPanelBoundary></section>}
 
     {editorNodes.map(editorNode => <section key={editorNode.id} className="workflow-editor workflow-editor--tab" role="tabpanel" aria-label={editorNode.name} data-workflow-editor data-pane-tab={editorNode.id}><WorkflowPanelBoundary label={editorNode.name} onCanvas={() => dispatchWorkspace({ type: 'open', id: 'canvas' })}>{Array.isArray(editorNode.configuration.missingInputs) && editorNode.configuration.missingInputs.length > 0 && <div className="workflow-notice" role="alert"><span>{t('Repair imported inputs before running:','Perbaiki input impor sebelum menjalankan:')} {editorNode.configuration.missingInputs.map((item:unknown)=>typeof item==='object'&&item&&'id' in item?String(item.id):'Input').join(', ')}</span></div>}<WorkflowNodeEditor onCanvas={()=>dispatchWorkspace({type:'open',id:'canvas'})} attempts={runs.flatMap(run => run.attempts)} onOpenSource={openEditor} key={editorNode.id} node={editorNode} attempt={runs.flatMap(run => run.attempts).find(attempt => attempt.nodeId === editorNode.id)} graph={graph} projectName={project?.name ?? ''} owner={owner} onInputChange={sourceId => changeInput(editorNode, sourceId)} onChange={updateNode} onSaveStructure={async node => { await saveStructure(node); await client.flush(); if(client.getSnapshot().status !== 'synced') throw new Error(client.getSnapshot().error || 'Input is saved on this device only.'); }} onSave={async () => { await client.flush(); if (client.getSnapshot().status !== 'synced') throw new Error(client.getSnapshot().error || t('Draft is saved on this device only.','Draft hanya tersimpan di perangkat ini.')); }} saveStatus={state.status} runDisabled={busy || !canPrepareRun} onRun={() => void prepareRun([editorNode.id])} onClose={() => dispatchWorkspace({type:'close',id:editorNode.id})} onError={setMessage} /></WorkflowPanelBoundary></section>)}
     </div>
@@ -1070,7 +1150,9 @@ function WorkflowCanvas({ owner, projectId, session }: { owner: string; projectI
     {picker && <WorkflowModulePicker placement={picker.screen} container={picker.container} kinds={choices} tools={toolChoices(picker.anchor)} error={pickerError || (runtimeError ? t('Could not check installed tools. Only built-in nodes are shown.', 'Alat terpasang belum dapat diperiksa. Hanya node bawaan yang ditampilkan.') : '')} onAdd={addNode} onStudy={picker.anchor || !canStudy ? undefined : () => { setPicker(null); openEditor(workflowStudyTab); }} onClose={closePicker}>{remoteQe && <span>QE · HPC · {remoteQe.clusterId}</span>}<button onClick={() => { closePicker(); shell?.navigate('projects', '/workspace?view=modules'); }}>{t('Manage tools', 'Kelola alat')}</button></WorkflowModulePicker>}
     <dialog ref={shortcutDialog} className="workflow-shortcut-help" aria-labelledby="workflow-shortcuts-title" onClose={() => { setShortcutHelp(false); canvasRoot.current?.focus(); }}><header><h2 id="workflow-shortcuts-title">{t('Canvas shortcuts','Pintasan kanvas')}</h2><button onClick={() => shortcutDialog.current?.close()} aria-label={t('Close','Tutup')}><X size={18}/></button></header><dl>{[['N or /','Add node · Type its two-letter code, then Enter'],['V / P / C','Select / Pan / Connect'],['J / H / T', 'Arrange vertically / horizontally / timeline'],['L B / R C / M O', t('Labbook / Research context / Tools', 'Labbook / Konteks riset / Alat')],['Shift R', 'Review run'],['Ctrl/Cmd Z / Shift Z · Ctrl Y','Undo / Redo'],['Ctrl/Cmd X / C / V','Cut / Copy / Paste'],['Ctrl/Cmd D / A','Duplicate / Select all'],['Ctrl/Cmd G / Shift G','Group / Ungroup'],['Delete / Backspace','Delete selection'],['Arrow / Shift Arrow','Move 1 / 24 units'],['0 / Shift 0','Fit all / selection'],['Space + drag · Right/middle drag','Pan'],['Alt + drag','Temporarily disable snapping'],['?','Keyboard shortcuts']].map(([keys,action]) => <div key={keys}><dt>{keys}</dt><dd>{action}</dd></div>)}</dl><p>{t('Shortcuts apply to the focused canvas. Text and scientific editors keep their own controls.','Pintasan berlaku pada kanvas yang difokuskan. Teks dan editor ilmiah tetap memakai kontrolnya sendiri.')}</p></dialog>
     <dialog ref={runDialog} className="workflow-run-plan" aria-labelledby="workflow-run-title" onClose={() => { setPlan(null); setComputePlan(null); setReviewResourceId(''); }}><header><h2 id="workflow-run-title">{t('Review run', 'Tinjau eksekusi')}</h2><button onClick={() => runDialog.current?.close()} aria-label={t('Close', 'Tutup')}><X size={18} /></button></header>{plan && <>{reviewResourceNode && <>{reviewResourceNodes.length > 1 && <UiSelect label={t('Resources for node', 'Resource untuk node')} value={isAllReviewSelected ? 'all' : reviewResourceNode.id} options={[{ value: 'all', label: t(`All ${reviewResourceNodes.length} calculation nodes in this run`, `Semua ${reviewResourceNodes.length} node kalkulasi dalam run ini`) }, ...reviewResourceNodes.map(node => ({ value: node.id, label: node.name }))]} onChange={setReviewResourceId} />}{isAllReviewSelected && !commonReviewCompute && <p role="status">{t('Nodes have different allocations. Changes below replace the allocation of every node in this run.', 'Alokasi node berbeda. Perubahan di bawah mengganti alokasi semua node dalam run ini.')}</p>}<LabComputeDestination key={isAllReviewSelected ? 'all' : reviewResourceNode.id} scope="run" selection={activeReviewSelection} onChange={selection => { if (isAllReviewSelected) { changeRunCompute(selection, 'all'); } else { changeRunCompute(selection, reviewResourceNode); } }} disabled={busy} requiredCapability={reviewWorkload} sharedAvailable={reviewWorkload === 'qe'} fixedTarget={reviewWorkload === 'qe' ? undefined : 'personal'} atomCount={reviewMaterial?.atomCount} kPoints={reviewKPoints} calculationType={workflowCalculationTypes[reviewResourceNode.kind]} defaultClusterId={activeClusterId} /></>}<p>{t('Prerequisites are included once. Valid retained results are reused.', 'Prasyarat disertakan sekali. Hasil tersimpan yang valid digunakan ulang.')}</p>{computePlan && <section className="workflow-compute-plan" aria-label={t('Compute plan checklist', 'Checklist rencana compute')}><header><strong>{t('Compute plan', 'Rencana compute')}</strong><span data-status={computePlan.ready ? 'ready' : 'review'}>{computePlan.ready ? t('Ready', 'Siap') : t('Review required', 'Perlu ditinjau')}</span></header><ul>{computePlan.checks.map(item => <li key={item.id} data-status={item.status}><span aria-hidden="true" /> <div><strong>{item.label}</strong><small>{item.detail}</small></div></li>)}</ul>{computePlan.estimate && <p>{t(`Estimated artifact space ${(computePlan.estimate.bytes / 1024 ** 2).toFixed(1)} MiB · ${computePlan.estimate.fits ? 'fits reported disk' : 'exceeds reported disk'}`, `Perkiraan artefak ${(computePlan.estimate.bytes / 1024 ** 2).toFixed(1)} MiB · ${computePlan.estimate.fits ? 'cukup pada disk' : 'melebihi disk'}`)}</p>}</section>}<ol>{plan.nodes.map(item => { const node = graph.nodes.find(n => n.id === item.nodeId); return <li key={item.nodeId}><span>{node?.name}</span><small>{item.sourceScfNodeId && <span>{t('SCF source','Sumber SCF')}: {graph.nodes.find(n => n.id === item.sourceScfNodeId)?.name} · </span>}{item.error || (item.validationDeferred ? t('Validate geometry after prerequisite', 'Validasi geometri setelah prasyarat') : item.action)}</small><div className="workflow-plan-item-actions">{item.error && <button type="button" disabled={busy} onClick={() => { runDialog.current?.close(); openEditor(item.nodeId); }}>{t('Open node', 'Buka node')}</button>}{!['structure', 'trajectory', 'figure', 'legacy', 'tool'].includes(node?.kind ?? '') && !item.error && <button type="button" disabled={busy} aria-pressed={rerun.includes(item.nodeId)} onClick={() => { const targets = plan.targets, next = rerun.includes(item.nodeId) ? rerun.filter(id => id !== item.nodeId) : [...rerun, item.nodeId]; void prepareRun(targets, next); }}>{rerun.includes(item.nodeId) ? t('Automatic reuse', 'Gunakan ulang otomatis') : t('Run fresh', 'Jalankan baru')}</button>}</div></li>; })}</ol><p>{runComputeSummary}</p><footer>{(plan.errors.length > 0 || !computePlan?.ready) && <button disabled={busy} onClick={() => { const targets = plan.targets; void prepareRun(targets, rerun); }}>{t('Refresh checks', 'Periksa ulang')}</button>}<button onClick={() => runDialog.current?.close()}>{t('Cancel', 'Batal')}</button><button className="workflow-primary" disabled={busy || !!plan.errors.length || !computePlan?.ready || client.getSnapshot().revision !== plan.revision} onClick={() => void submitRun()}><Play size={16} />{t('Start run', 'Mulai eksekusi')}</button></footer></>}</dialog>
-    {showResearchContext && <ResearchContextPanel projectId={projectId} onClose={() => setShowResearchContext(false)} />}
-    {showRuns && <aside className="workflow-run-history" aria-label={t('Run history', 'Histori eksekusi')}><header><strong>{t('Runs', 'Riwayat')}</strong><button onClick={() => setShowRuns(false)} aria-label={t('Close history', 'Tutup histori')}><X size={18} /></button></header>{!runs.length && <p>{t('No runs yet.', 'Belum ada eksekusi.')}</p>}{runs.map(run => <article key={run.id}><strong>{new Date(run.createdAt).toLocaleString()}</strong><small>{run.status}</small>{run.attempts.map(attempt => <div key={attempt.nodeId}><span>{graph.nodes.find(node => node.id === attempt.nodeId)?.name ?? attempt.nodeId}</span><small>{attempt.status}</small>{attempt.error && <p role="status">{attempt.error}</p>}{['running', 'queued', 'pending'].includes(attempt.status) && <button onClick={() => void projectWorkflowApi.cancel(projectId, run.id, [attempt.nodeId]).then(() => refreshRuns()).catch(failure => setMessage(failure.message))}>{t('Cancel branch', 'Batalkan cabang')}</button>}</div>)}{['running', 'pending'].includes(run.status) && <button onClick={() => void projectWorkflowApi.cancel(projectId, run.id).then(() => refreshRuns()).catch(failure => setMessage(failure.message))}>{t('Cancel run', 'Batalkan eksekusi')}</button>}</article>)}</aside>}
+    {showResearchContext && <ResearchContextPanel key={projectId} projectId={projectId} nodes={graph.nodes} onCompare={editor.hydrated ? md => {
+      setComparison({md}); openEditor(workflowStudyTab);
+    } : undefined} onClose={() => setShowResearchContext(false)} />}
+    {showRuns && <aside className="workflow-run-history" aria-label={t('Run history', 'Histori eksekusi')}><header><strong>{t('Runs', 'Riwayat')}</strong><button onClick={() => setShowRuns(false)} aria-label={t('Close history', 'Tutup histori')}><X size={18} /></button></header>{historyState !== 'loaded' || !runs.length ? <p role="status">{historyState === 'loading' ? t('Loading runs…','Memuat run…') : historyState === 'unavailable' ? t('Run history unavailable.','Riwayat run tidak tersedia.') : t('No runs yet.', 'Belum ada eksekusi.')}</p> : null}{runs.map(run => <article key={run.id}><strong>{new Date(run.createdAt).toLocaleString()}</strong><small>{run.status}</small>{run.attempts.map(attempt => <div key={attempt.nodeId}><span>{graph.nodes.find(node => node.id === attempt.nodeId)?.name ?? attempt.nodeId}</span><small>{attempt.status}</small>{attempt.error && <p role="status">{attempt.error}</p>}{['running', 'queued', 'pending'].includes(attempt.status) && <button onClick={() => void projectWorkflowApi.cancel(projectId, run.id, [attempt.nodeId]).then(() => refreshRuns()).catch(failure => setMessage(failure.message))}>{t('Cancel branch', 'Batalkan cabang')}</button>}</div>)}{['running', 'pending'].includes(run.status) && <button onClick={() => void projectWorkflowApi.cancel(projectId, run.id).then(() => refreshRuns()).catch(failure => setMessage(failure.message))}>{t('Cancel run', 'Batalkan eksekusi')}</button>}</article>)}</aside>}
   </main>;
 }
