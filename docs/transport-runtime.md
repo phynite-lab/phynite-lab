@@ -112,7 +112,14 @@ done
 The native regression uses the pinned SSSP PBE Efficiency silicon potential,
 30/240 Ry cutoffs, a 6×6×6 mesh and an explicit 300/400 K comparison. It
 checks SCF convergence and energy, NSCF completion, interpolation, integration,
-units, finite values and sampled coefficients. On Apple Silicon, Linux ARM64 and Linux x64 the 964-row trace matched
+units and finite values. The [reference trace](../tests/fixtures/transport-si.trace.gz)
+contains the original 964 rows produced by a native Apple Silicon run with
+the pinned inputs above. The verifier requires exact column units and energy
+and temperature grids. It compares all eight remaining columns at a relative
+tolerance of 0.0001, preserving the original spot checks. Each changed column
+reports its count and largest relative deviation with the zero-based row,
+actual and reference values. On Apple Silicon, Linux ARM64 and Linux x64
+the uncompressed trace matched
 the same SHA-256 `3137e1c2b51ceb7ee28b7b0f5f53a1c029c760ffa5b8b62f4c8b296f5a53ee95`.
 The regression tests the installed adapter. It does not establish convergence
 for research use or independent physical validation. Sandboxed runs use

@@ -6,6 +6,8 @@ No downloads, activation or modification of scientific inputs.
 from __future__ import annotations
 
 import argparse
+import gzip
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -20,6 +22,9 @@ sys.path.insert(0, str(ROOT))
 from backend.local_api.runtime import RuntimeManager, runtime_platform
 from backend.local_api.transport_runtime import _sha
 
+REFERENCE = ROOT / 'tests/fixtures/transport-si.trace.gz'
+REFERENCE_SHA = '3137e1c2b51ceb7ee28b7b0f5f53a1c029c760ffa5b8b62f4c8b296f5a53ee95'
+REL_TOL = 1e-4
 SI = "Si.pbe-n-rrkjus_psl.1.0.0.UPF"
 SI_SHA = "ae3aefd0811f9499dbc4a72f1f9ae02ef4fc7f3568bf6f559b68668719c69e2b"
 INPUT = """&CONTROL
@@ -50,22 +55,45 @@ SAMPLES = {
 }
 
 
-def check_trace(path: Path) -> int:
+def check_trace(path: Path) -> dict:
+    """Compare every printed value with the verified Apple Silicon trace."""
+    baseline = gzip.decompress(REFERENCE.read_bytes())
+    if hashlib.sha256(baseline).hexdigest() != REFERENCE_SHA:
+        raise ValueError('Unexpected silicon reference trace digest.')
+    reference_header, *reference = baseline.decode('ascii').splitlines()
     header, *lines = path.read_text().splitlines()
     fields = header.split()
-    if [fields[i] for i in (1, 2, 5, 6)] != ['Ef[Ry]', 'T[K]', 'S[V/K]', 'sigma/tau0[1/(ohm*m*s)]']:
+    if fields != reference_header.split():
         raise ValueError('Unexpected BoltzTraP2 units.')
     if len(lines) != 964:
         raise ValueError('Unexpected transport sample count.')
-    for index, line in enumerate(lines):
+    changed_rows = 0
+    changed_columns = {}
+    for index, (line, original) in enumerate(zip(lines, reference, strict=True)):
         row = list(map(float, line.split()))
         if len(row) != 10 or not all(map(math.isfinite, row)) or row[1] != (300 if index % 2 == 0 else 400):
             raise ValueError(f'Invalid numerical evidence on row {index}.')
         if index in SAMPLES:
             values = (row[0], row[1], row[4], row[5])
-            if not all(math.isclose(value, expected, rel_tol=1e-4) for value, expected in zip(values, SAMPLES[index])):
+            if not all(math.isclose(value, expected, rel_tol=REL_TOL) for value, expected in zip(values, SAMPLES[index])):
                 raise ValueError(f'Transport sample {index} diverged from the silicon regression.')
-    return len(lines)
+        expected_row = list(map(float, original.split()))
+        if row[:2] != expected_row[:2]:
+            raise ValueError(f'Energy or temperature grid changed on row {index}.')
+        if row != expected_row:
+            changed_rows += 1
+        for field, actual, expected in zip(fields[3:], row[2:], expected_row[2:], strict=True):
+            if actual == expected:
+                continue
+            if not math.isclose(actual, expected, rel_tol=REL_TOL):
+                raise ValueError(f'Transport row {index} {field}: {actual} differs from {expected}.')
+            deviation = abs(actual - expected) / max(abs(actual), abs(expected))
+            delta = changed_columns.setdefault(field, {'count': 0, 'maxRelativeError': 0})
+            delta['count'] += 1
+            if deviation > delta['maxRelativeError']:
+                delta.update(maxRelativeError=deviation, row=index, actual=actual, reference=expected)
+    return {'referenceSha256': REFERENCE_SHA, 'rows': len(lines), 'values': len(lines) * (len(fields) - 1),
+            'relativeTolerance': REL_TOL, 'changedRows': changed_rows, 'changedColumns': changed_columns}
 
 
 def main():
@@ -111,9 +139,9 @@ def main():
         adapter = ROOT / 'backend/compute/btp2_soc.py'
         run(python, adapter, 'interpolate', '-m', '3', '-e', '-0.2', '-E', '0.2', '-o', 'transport.bt2', 'tmp/si.save')
         run(python, adapter, 'integrate', 'transport.bt2', '300:401:100', '-b', '500', '-t')
-        count = check_trace(work / 'transport.trace')
+        comparison = check_trace(work / 'transport.trace')
         files = [SI, 'scf.in', 'nscf.in', 'tmp/si.save/data-file-schema.xml', 'transport.trace']
-        print(json.dumps({'target': runtime_platform(), 'rows': count,
+        print(json.dumps({'target': runtime_platform(), 'rows': comparison['rows'], 'comparison': comparison,
                           'dftLockSha256': active['dft']['sha256'], 'transportLockSha256': active['transport']['sha256'],
                           'adapterSha256': _sha(adapter), 'sha256': {file: _sha(work / file) for file in files}}, indent=2))
 

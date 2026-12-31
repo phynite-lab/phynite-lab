@@ -13,6 +13,7 @@ on:
       - backend/compute/btp2_soc.py
       - scripts/build-transport.py
       - scripts/qualify-transport.py
+      - tests/fixtures/transport-si.trace.gz
 
 permissions:
   contents: read
@@ -46,7 +47,7 @@ jobs:
           python -c 'import os, sys; from backend.local_api.runtime import runtime_platform; sys.exit(runtime_platform() != os.environ["TARGET"])'
           python -m pip install -r backend/local_api/requirements.txt
           mkdir "$RUNNER_TEMP/transport-check"
-          git archive "$GITHUB_SHA" backend/local_api backend/compute backend/local_worker data/sssp scripts/build-transport.py scripts/qualify-transport.py | tar -x -C "$RUNNER_TEMP/transport-check"
+          git archive "$GITHUB_SHA" backend/local_api backend/compute backend/local_worker data/sssp scripts/build-transport.py scripts/qualify-transport.py tests/fixtures/transport-si.trace.gz | tar -x -C "$RUNNER_TEMP/transport-check"
       - name: Allow the exact release isolation paths on this ephemeral runner
         if: runner.os == 'Linux'
         id: apparmor

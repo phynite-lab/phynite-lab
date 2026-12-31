@@ -1,11 +1,13 @@
 """Transport install gates, dependency selection, cancellation and recovery."""
 from __future__ import annotations
 
+import gzip
 import hashlib
 import io
 import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 from types import ModuleType
@@ -37,6 +39,37 @@ class TransportRuntimeTests(unittest.TestCase):
         self.assertEqual(progress["tool"], "btp")
         self.assertEqual(progress["state"], expected, progress)
         return progress
+
+    def test_trace_comparison_covers_the_full_grid_and_every_coefficient(self):
+        with patch.object(sys, "path", sys.path.copy()):
+            regression = runpy.run_path(str(CATALOG.parents[2] / "scripts/qualify-transport.py"))
+        check = regression["check_trace"]
+        raw = gzip.decompress(regression["REFERENCE"].read_bytes())
+        trace = self.temp / "test.trace"
+        trace.write_bytes(raw)
+        exact = check(trace)
+        self.assertEqual((exact["rows"], exact["values"], exact["changedRows"]), (964, 9640, 0))
+        # Exercise the last value beyond the three historical spot checks.
+        lines = raw.decode("ascii").splitlines()
+        row = lines[-1].split()
+
+        def write_last_row():
+            trace.write_text("\n".join([*lines[:-1], " ".join(row)]))
+
+        row[-1] = str(float(row[-1]) * 1.00001)
+        write_last_row()
+        changed = check(trace)
+        self.assertEqual(changed["changedRows"], 1)
+        self.assertEqual(changed["changedColumns"]["chi[m**3/mol]"]["row"], 963)
+        row[-1] = "0"
+        write_last_row()
+        with self.assertRaisesRegex(ValueError, "row 963"):
+            check(trace)
+        row = lines[-1].split()
+        row[0] = str(float(row[0]) * 1.00001)
+        write_last_row()
+        with self.assertRaisesRegex(ValueError, "grid changed"):
+            check(trace)
 
     def test_fft_adapter_shares_double_buffers_in_memory_and_propagates_worker_failure(self):
         try:
