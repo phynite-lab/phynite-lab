@@ -2,6 +2,12 @@ import { plainText, semanticVersion, toolLogos, validFields, type ToolExtras } f
 // Shared by the installer, source CLI and trusted workflow compiler. Manifests
 // describe data only. No entry points, expressions, URLs or host permissions.
 export const toolManifestLimit = 16 * 1024;
+export const localToolLimit = 64;
+
+export function toolKey(manifest: ToolManifest) {
+  return manifest.id + '@' + manifest.version;
+}
+
 // Powers of ten relative to a common unit *within* each quantity. In
 // particular, total and per-atom quantities are never interchangeable.
 export const unitGroups = [
@@ -109,11 +115,18 @@ export function readStoredToolManifest(source: string): Validation<ToolManifest>
   }
   // JSON.parse collapses duplicate keys. Once the exact shape is known, count
   // key tokens in the original JSON to also reject escaped aliases and repeats.
-  const tokens = source.matchAll(/"(?:[^"\\]|\\.)*"(\s*:)?/g);
-  if (Array.from(tokens).filter(token => token[1]).length !== expected) {
+  if (jsonKeyCount(source) !== expected) {
     return { ok: false, issue: 'fields' };
   }
   return { ok: true, manifest: raw as ToolManifest };
+}
+
+// Once the decoded shape is known, reject repeated keys even if escaped.
+export function jsonKeyCount(source: string) {
+  const tokens = source.matchAll(/"(?:[^"\\]|\\.)*"(\s*:)?/g);
+  let count = 0;
+  for (const token of tokens) if (token[1]) count++;
+  return count;
 }
 
 // Shift decimal digits rather than rounding a binary floating-point product.

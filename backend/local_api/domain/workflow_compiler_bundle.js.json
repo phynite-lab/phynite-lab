@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "sha256": "a1d6a158d7415a1fa2dc4db92658641226963936efc2df0b054a0a5bddc22ff0",
+  "sha256": "782669baa24ba1021153a68eceab6fe90995dcc0808bfc477f9849ece2d48e14",
   "inputs": {
     "data/sssp/SSSP_1.3.0_PBE_efficiency.json": "2c8642a70308ecd072a209a30c160bf51423560bb202116cb31fd5275eff814a",
     "data/sssp/SSSP_1.3.0_PBE_precision.json": "7b7b648915e54c8397cd8143a7385c17eeed3104ad1236cecd905126d338a4e3",
@@ -27,7 +27,7 @@
     "lib/structure-occupancy.ts": "940128c15c03f5d602570ad629c3df6d9cdf414b267f666c191af04c85cc2879",
     "lib/tool-fields.ts": "1910ccda284abc47f3d5ec6d8e33f817a183265abd955a5dcb8bc45e881806e1",
     "lib/tool-node.ts": "c11a59498759c0e8adfca30e254034b8e96bfcaf2d5408f7e9ab698f8fdb87d1",
-    "lib/tools-sdk.ts": "5eb5d71d65e8b194bfd5cf0d70b1814516e371ff7eb0b0ec4a1f2c172d3d8849",
+    "lib/tools-sdk.ts": "2cbb5d753f14c96a8f915b8c476ee913d79f1f8f5f1339fee94f5b76ac934735",
     "lib/workflow-compiler-compat.ts": "6b24182b02f43683868980419cb23c44bfb923beeb6fec75568f533bffc319ec",
     "lib/workflow-geometry.ts": "5c8ece355bcaa62423469bf92931ad01934980c64fbfa1fb8a94d6c2ceb9403c",
     "node_modules/@noble/hashes/_md.js": "60cf3010fda89e3e4d3f0e7ff1ce249e9c467f34b4fd41b6fd6101d9f69be763",

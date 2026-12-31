@@ -82,7 +82,7 @@ try {
   await page.locator('dialog.lt-list').getByRole('button',{name:'Import JSON',exact:true}).click();
   await chooseFile(Buffer.from(JSON.stringify({...manifest,version:'0.0.2'})));
   await button('Install and enable').click();
-  await page.locator('dialog.lt-list .lt-previous summary').waitFor();
+  await page.locator('dialog.lt-list .lt-previous > summary').waitFor();
   assert.equal(await page.locator('dialog.lt-list > article.lt-entry').count(), 1);
   const primary = page.locator('dialog.lt-list > article.lt-entry .lt-title');
   assert.ok((await primary.innerText()).includes(id+'@'+manifest.version));
@@ -113,6 +113,45 @@ try {
   assert.equal(exported.result.value, local.steps[0].value);
   assert.equal(exported.source, file.toString());
   await snap('sdk-canvas');
+  const storedUrl = page.url();
+  await page.locator('.lt-editor').getByRole('button',{name:'Canvas',exact:true}).click();
+  await button('Research context').click();
+  await page.locator('.ledger-extensions summary').click();
+  const definitions = await download('Export tool set');
+  const pack = JSON.parse(definitions.toString());
+  assert.deepEqual(pack.sources,[file.toString()]);
+  assert.equal(definitions.includes(Buffer.from(name)),false);
+  await snap('tool-set-export');
+  // A second empty browser profile can review and reinstall offline. A bad
+  // definition is never partly installed, nor is an older project upgraded.
+  const guest = await browser.newPage({viewport:{width:390,height:825},locale:'en-US',colorScheme:'light'});
+  guest.setDefaultTimeout(10000);
+  guest.on('pageerror',e=>errors.push(e.message));
+  await guest.route('**/*',r=>new URL(r.request().url()).origin===base?r.continue():r.abort());
+  const action = name => guest.getByRole('button',{name,exact:true}).first();
+  await guest.goto(base+'/workspace');
+  await action('Skip tour').click();
+  await guest.goto(base+'/workspace?view=modules&tab=installed');
+  await action('Installed tool options').click();
+  await action('Import JSON').click();
+  const importSet = buffer => guest.locator('dialog.lt-list input[type=file]').setInputFiles({name:'set.json',mimeType:'application/json',buffer});
+  await importSet(Buffer.from(JSON.stringify({...pack,sha256:'0'.repeat(64)})));
+  await guest.locator('dialog.lt-list [role=alert]').filter({hasText:/Invalid tool set/}).waitFor();
+  await importSet(definitions);
+  await guest.locator('.lt-set summary').click();
+  await guest.locator('.lt-set').getByText('SHA-256 '+digest).waitFor();
+  assert.ok(await guest.locator('dialog.lt-list').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  if (screenshots) await guest.screenshot({path:join(screenshots,'preview-tool-set-install.png'),animations:'disabled'});
+  await action('Install and enable missing (1)').click();
+  await guest.locator('.lt-entry .lt-title').getByText(title,{exact:true}).waitFor();
+  await importSet(definitions);
+  await guest.locator('.lt-set summary').getByText('Installed',{exact:true}).waitFor();
+  await action('Done').click();
+  await guest.goto(storedUrl);
+  await guest.locator('.lt-editor output').getByText('0.125 eV',{exact:true}).waitFor();
+  assert.ok(await guest.locator('.lt-editor').getByRole('button',{name:'Review run'}).isEnabled());
+  await guest.close();
+  await page.goto(storedUrl);
   // A later import must not silently switch a saved workflow to a new source.
   const projectUrl = page.url();
   const upgrade = { ...manifest, version: '99.0.0', name: 'New release' };

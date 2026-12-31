@@ -47,6 +47,30 @@ The library stores up to 64 sources and their enabled flags per
 local profile and connected account in browser storage. Clearing site data
 removes the library. The app refuses to overwrite an unreadable library.
 
+## Reproduce a Canvas tool set on another computer
+
+On a Canvas with imported nodes, open **Research context → Canvas tools**.
+Review the versions and availability, then choose **Export tool set**. Compare
+the displayed SHA-256 with the recipient over an independent channel. Each
+distinct definition comes from the project, even if a newer one is installed.
+Only the original v2 definitions are included. Check them for private text
+before sharing. Project names, node values, structures and results stay local.
+
+On the other computer, choose **Tools → Installed → ⋯ → Import JSON**.
+Open a row to check its operation, ports, minimum app version and digest.
+**Install and enable missing** adds the new definitions in a single storage
+update. Disabled copies stay disabled. A different source for the same ID
+and version, an unsupported version, a checksum mismatch, or a full library
+blocks the entire import. No existing tool is replaced. The receiving
+computer still needs the original inputs and compatible scientific runtimes
+to reproduce a study.
+
+The `phynite-tool-set-v2` JSON envelope contains `schema`, `sources` and
+`sha256`. Sources are the original UTF-8 strings, sorted on export by
+`id@version`. The SHA-256 covers compact UTF-8 JSON of the ordered pairs
+`[id@version, sha256(source)]`. Digests use lowercase hexadecimal.
+This checks integrity, without certifying the publisher.
+
 ## Tool file format
 
 The app accepts a UTF-8 JSON object of at most 16 KiB. Every required key

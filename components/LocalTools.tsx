@@ -1,9 +1,10 @@
 'use client';
 
 import { Ellipsis, Download, FileUp, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
-import { useId, useRef, useState, type ChangeEvent } from 'react';
+import { useId, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useLocale } from '@/app/locale-provider';
-import { toolManifestLimit, validateToolManifest, type CurrentToolManifest, type ToolManifest } from '@/lib/tools-sdk';
+import { reviewToolSet, toolSetLimit, toolSetSchema } from '@/lib/tool-set';
+import { validateToolManifest, type CurrentToolManifest, type ToolManifest } from '@/lib/tools-sdk';
 import { latestToolVersions, localToolLimit, toolKey, type LocalTool } from '@/lib/tools-sdk-registry';
 import { downloadToolJson, readToolFile, useLocalTools, type ToolLibrary } from './use-local-tools';
 import { compatibleVersion, sourceHash } from '@/lib/tool-node';
@@ -71,6 +72,12 @@ function InstalledTool({ item, library, current }: { item: LocalTool; library: T
       <button type="button" className="v6-button" aria-label={t('Uninstall ', 'Copot ') + toolKey(manifest)}
         aria-expanded={confirm} onClick={() => setConfirm(!confirm)}><Trash2 /></button>
     </div>
+    <details className="lt-identity">
+      <summary>{t('Tool identity', 'Identitas alat')}</summary>
+      {manifest.schema === 'phynite-tool-v2' && <p>{manifest.description}</p>}
+      <small>{manifest.capability} · {manifest.publisher}</small>
+      <code>SHA-256 {sourceHash(source)}</code>
+    </details>
     {confirm && <div className="lt-line">
       <span>{t('Uninstall ', 'Copot ')}{toolKey(manifest)}?</span>
       {manifest.schema === 'phynite-tool-v1' && <p>{t(
@@ -85,6 +92,44 @@ function InstalledTool({ item, library, current }: { item: LocalTool; library: T
   </article>;
 }
 
+function SetReview({ library, source, close }: { library:ToolLibrary; source:string; close:()=>void }) {
+  const { t } = useLocale();
+  const [failed, fail] = useState(false);
+  const error = useStorageError();
+  const review = useMemo(() => library.tools && reviewToolSet(source, library.tools), [library.tools,source]);
+  if (!review) return <p role="alert">{error}</p>;
+  const labels = {
+    conflict: t('Different source', 'Sumber berbeda'), missing: t('New', 'Baru'),
+    incompatible: t('Update required', 'Perlu pembaruan'), enabled: t('Installed', 'Terpasang'),
+    disabled: t('Stays disabled', 'Tetap nonaktif'),
+  };
+  return <section className="lt-entry lt-set">
+    <strong>{t('Review tool set', 'Tinjau kumpulan alat')}</strong>
+    <p>{t('Publishers are unverified. Compare the checksum with the sender before installing.',
+      'Penerbit belum terverifikasi. Cocokkan checksum dengan pengirim sebelum memasang.')}</p>
+    <code>SHA-256 {review.sha256}</code>
+    <div className="lt-definitions">{review.entries.map(({manifest,sha256,state}) =>
+      <details key={toolKey(manifest)}>
+        <summary><ToolIdentity manifest={manifest} /><span>{labels[state]}</span></summary>
+        <p>{manifest.description}</p>
+        <small>{manifest.capability} · Phynite Lab ≥ {manifest.minAppVersion}</small>
+        <code>SHA-256 {sha256}</code>
+      </details>)}</div>
+    {review.blocked && <p role="alert">{review.full
+      ? t('This set exceeds the limit of 64 saved tools.', 'Kumpulan ini melebihi batas 64 alat tersimpan.')
+      : t('Resolve version conflicts or update Phynite Lab before installing. No tools changed.',
+        'Atasi konflik versi atau perbarui Phynite Lab sebelum memasang. Tidak ada alat yang berubah.')}</p>}
+    {failed && <p role="alert">{error}</p>}
+    <div className="lt-line">
+      {!review.blocked && !!review.missing.length && <button type="button" className="v6-button" onClick={() => {
+        try { library.change({action:'install-set', source}); close(); }
+        catch { fail(true); }
+      }}>{t('Install and enable missing', 'Pasang dan aktifkan yang baru')} ({review.missing.length})</button>}
+      <button type="button" className="v6-button" onClick={close}>{t('Dismiss', 'Tutup')}</button>
+    </div>
+  </section>;
+}
+
 function ToolList({ library }: { library: ToolLibrary }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const popup = useRef<HTMLDivElement>(null);
@@ -93,6 +138,7 @@ function ToolList({ library }: { library: ToolLibrary }) {
   const { t } = useLocale();
   const file = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState('');
+  const [bundle, setBundle] = useState('');
   const [problem, setProblem] = useState('');
   const [loading, setLoading] = useState(false);
   const check = validateToolManifest(pending);
@@ -104,14 +150,25 @@ function ToolList({ library }: { library: ToolLibrary }) {
     setLoading(true);
     setProblem('');
     setPending('');
+    setBundle('');
     try {
-      const source = await readToolFile(selected, toolManifestLimit);
+      const source = await readToolFile(selected, toolSetLimit);
+      if (JSON.parse(source.replace(/^\uFEFF/, ''))?.schema === toolSetSchema) {
+        try {
+          reviewToolSet(source, library.tools ?? []);
+          setBundle(source);
+        } catch {
+          setProblem(t('Invalid tool set. Check v2 definitions, versions and SHA-256.',
+            'Kumpulan alat tidak valid. Periksa definisi v2, versi, dan SHA-256.'));
+        }
+        return;
+      }
       const result = validateToolManifest(source);
       if (result.ok) setPending(source);
       else setProblem(result.issue === 'schema'
         ? t('Choose a v2 tool file.', 'Pilih berkas alat v2.')
         : t('Invalid tool file. Check ', 'Berkas alat tidak valid. Periksa ') + result.issue + '.');
-    } catch { setProblem(t('Open a UTF-8 JSON file up to 16 KiB.', 'Buka JSON UTF-8 hingga 16 KiB.')); }
+    } catch { setProblem(t('Open a UTF-8 tool or tool set JSON file.', 'Buka berkas JSON alat atau kumpulan alat dalam UTF-8.')); }
     finally { setLoading(false); }
   }
   const matches = library.tools?.filter(({ manifest }) => {
@@ -137,7 +194,7 @@ function ToolList({ library }: { library: ToolLibrary }) {
       <button type="button" onClick={() => { popup.current?.hidePopover(); dialog.current?.showModal(); }}>
         <SlidersHorizontal size={14} />{t('Manage imported tools', 'Kelola alat impor')}</button>
     </div>
-    <dialog className="lt-list" aria-labelledby={id + '-title'} ref={dialog} onClose={() => { setPending(''); setProblem(''); setQuery(''); }}>
+    <dialog className="lt-list" aria-labelledby={id + '-title'} ref={dialog} onClose={() => { setPending(''); setBundle(''); setProblem(''); setQuery(''); }}>
       <div className="lt-line">
         <h2 id={id + '-title'}>{t('Imported tools', 'Alat impor')}</h2>
         <input type="file" accept="application/json,.json" hidden ref={file} onChange={load} />
@@ -145,7 +202,7 @@ function ToolList({ library }: { library: ToolLibrary }) {
           <FileUp />{t('Import JSON', 'Impor JSON')}</button>
         <button type="button" className="v6-button" onClick={() => dialog.current?.close()}>{t('Done', 'Selesai')}</button>
       </div>
-      {!!library.tools?.length && <label className="rm-search">
+      {!!library.tools?.length && !bundle && !check.ok && <label className="rm-search">
         <input type="search" aria-label={t('Search imported tools','Cari alat impor')} value={query}
           placeholder={t('Search imported tools','Cari alat impor')} onChange={e => setQuery(e.target.value)} /></label>}
     {problem && <p role="alert">{problem}</p>}
@@ -160,7 +217,8 @@ function ToolList({ library }: { library: ToolLibrary }) {
       <ToolInstall library={library} key={pending} source={pending} manifest={check.manifest} onInstall={() => setPending('')} />
       <button className="v6-button" type="button" onClick={() => setPending('')}>{t('Dismiss', 'Tutup')}</button>
     </div>}
-    {check.ok ? null : !matches ? <p role="alert">{error}</p> : matches.length ? <>
+    {bundle && <SetReview key={bundle} library={library} source={bundle} close={() => { setBundle(''); setQuery(''); }} />}
+    {check.ok || bundle ? null : !matches ? <p role="alert">{error}</p> : matches.length ? <>
       {current?.map(item => <InstalledTool key={item.source} item={item} library={library} current={item.enabled && compatibleVersion(item.manifest)} />)}
       {!!previous?.length && <details className="lt-previous" open={query.trim() ? true : undefined}>
         <summary>{t('Other saved versions', 'Versi tersimpan lainnya')} ({previous.length})</summary>

@@ -1,18 +1,16 @@
+import { reviewToolSet } from './tool-set.ts';
 import { supportsVersion } from './tool-fields.ts';
 import { compatibleVersion } from './tool-node.ts';
-import { readStoredToolManifest, validateToolManifest, type ToolManifest } from './tools-sdk.ts';
+import { localToolLimit, readStoredToolManifest, toolKey, validateToolManifest, type ToolManifest } from './tools-sdk.ts';
 
 export type LocalTool = { source: string; manifest: ToolManifest; enabled: boolean };
 export type LocalToolChange = { action: 'install'; source: string }
+  | { action: 'install-set'; source: string }
   | { action: 'enable' | 'disable' | 'uninstall'; source: string };
-export const localToolLimit = 64;
+export { localToolLimit, toolKey };
 
 export function localToolStorageKey(owner: string, account: string) {
   return 'phynite:local-tools:v1:' + JSON.stringify([owner, account]);
-}
-
-export function toolKey(manifest: ToolManifest) {
-  return manifest.id + '@' + manifest.version;
 }
 
 // Filter by host and port compatibility before choosing a version. Do not
@@ -60,6 +58,10 @@ export function changeLocalTools(snapshot: string | null, change: LocalToolChang
     const result = validateToolManifest(change.source);
     if (!result.ok || !compatibleVersion(result.manifest)) throw Error('Incompatible tool definition.');
     entries.push({ source: change.source, enabled: true });
+  } else if (change.action === 'install-set') {
+    const review = reviewToolSet(change.source, tools);
+    if (review.blocked || !review.missing.length) throw Error('Review the tool set before installing.');
+    for (const { source } of review.missing) entries.push({ source, enabled: true });
   } else {
     const index = entries.findIndex(item => item.source === change.source);
     if (index < 0) throw Error('Unknown tool.');

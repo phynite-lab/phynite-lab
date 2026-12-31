@@ -86,3 +86,19 @@ dialog.lt-list::backdrop { background:color-mix(in srgb,var(--v6-rail) 65%,trans
   .lt-run .lt-param input[role=switch] { appearance:auto; }
   .lt-run .lt-param input[role=switch]::before { content:none; }
 }
+
+
+.lt-set { display:grid; gap:10px; }
+.lt-set p,.lt-identity p { margin:0; color:var(--v6-mid); }
+.lt-set code,.lt-identity code { display:block; font:11px/1.5 var(--font-code); color:var(--v6-muted); }
+.lt-identity { margin-top:6px; font-size:var(--text-caption); }
+.lt-identity summary,.lt-set summary { cursor:pointer; color:var(--v6-mid); }
+.lt-definitions { max-height:40dvh; overflow:auto; overscroll-behavior:contain; }
+.lt-definitions summary { display:flex; align-items:center; gap:8px; padding:8px; border-radius:7px; }
+.lt-definitions summary:hover { background:var(--v6-hover); }
+.lt-definitions summary > span { flex:none; font-size:var(--text-caption); }
+.lt-definitions summary .lt-title { color:var(--v6-ink); }
+.lt-definitions details > :is(p,small,code) { padding:2px 8px; }
+.lt-definitions summary::before { content:'›'; transition:transform 120ms; }
+.lt-definitions [open] summary::before { transform:rotate(90deg); }
+@media(prefers-reduced-motion:reduce) { .lt-definitions summary::before { transition:none; } }
