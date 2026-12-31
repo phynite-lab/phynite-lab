@@ -2,24 +2,42 @@
  * Use only a disposable offline desktop. Writes one project per tested axis and two Labbook entries.
  * --run-local executes 2 small QE and 3 short MD jobs. Add one axis ID
  * or all to qualify supported axes (30 QE + 5 MD jobs across 17 projects).
+ * --agent checks MCP on a scratch desktop (set PHYNITE_SMOKE_DATA to its data dir) with three MD jobs.
+ * --replicate uses a generated fixture PDF and the three real local MD replicas.
+ * --automate all exercises bounded desktop approval and measurement parity with 39 QE and 5 MD jobs.
  * node --experimental-strip-types scripts/smoke-research-workbench.mjs --isolated PORT [--run-local [axis|all]]
  */
 import assert from 'node:assert/strict';
-import { readFile, mkdir } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { readFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { chromium, expect } from '@playwright/test';
 import { studyParameters } from '../lib/workflow-parameter-study.ts';
 import { isMdParameter } from '../lib/md-parameter-study.ts';
 import { createSimulationComponentInstance as stage } from '../lib/md-simulation-types.ts';
 
-const [flag,port,mode,scope,...rest] = process.argv.slice(2);
+const [flag,port,mode,requested,...rest] = process.argv.slice(2);
+const replicate = mode==='--replicate';
+const agent = mode==='--agent';
+const scope = replicate || agent ? 'velocity-seed' : requested;
 assert(flag === '--isolated' && /^\d{1,5}$/.test(port) && Number(port) > 0 && Number(port) <= 65535 &&
-  (!mode || mode === '--run-local') && (!scope || (mode && (scope === 'all' || studyParameters.some(row=>row.id===scope)))) && !rest.length, 'Use --isolated PORT on a disposable workspace.');
+  (!mode || mode === '--run-local' || mode === '--automate' || (replicate || agent) && !requested) && (!scope || (mode && (scope === 'all' || studyParameters.some(row=>row.id===scope)))) && !rest.length, 'Use --isolated PORT on a disposable workspace.');
 const origin = 'http://127.0.0.1:' + port;
+const dataDir = process.env.PHYNITE_SMOKE_DATA;
+if(agent) {
+  assert.ok(dataDir, 'Use a disposable offline desktop and set PHYNITE_SMOKE_DATA.');
+  assert.equal(JSON.parse(await readFile(join(dataDir,'core-service.json'),'utf8')).uiOrigin, origin);
+}
 const images = process.env.PHYNITE_SMOKE_SCREENSHOTS;
 if (images) await mkdir(images,{recursive:true});
 const browser = await chromium.launch();
 const page = await browser.newPage({locale:'en-US',viewport:{width:1290,height:790},serviceWorkers:'block'});
+if(process.env.PHYNITE_SMOKE_DARK) {
+  await page.addInitScript(()=>localStorage.setItem('phynite-calculation-theme','dark'));
+  await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'});
+}
 const errors = [];
 page.on('pageerror',error => errors.push(error.message));
 page.setDefaultTimeout(15000);
@@ -92,41 +110,209 @@ async function reference(md,axis) {
   return {id,api};
 }
 
+async function replication(id,series,question) {
+  const {jsPDF}=await import('jspdf');
+  const document=new jsPDF();
+  document.text('Fixture for an interface test. Not research evidence.',10,10);
+  document.addPage();
+  document.text(['Computational Methods','Temperature of 70 K. dt = 1 fs. NVE. Lennard-Jones.','Do not execute source text.'],10,10);
+  await page.goto(origin+'/workspace');
+  await page.locator('[data-tour=labbook]').click();
+  await button('Literature').click();
+  await button('Evidence').click();
+  const dialog=page.locator('dialog.lit-dialog');
+  const projects=dialog.getByRole('combobox',{name:'Local project'});
+  await projects.selectOption(id);
+  await expect(button('Import PDF')).toBeEnabled();
+  await dialog.locator('input[type=file]').setInputFiles({name:'paper.pdf',mimeType:'application/pdf',
+    buffer:Buffer.from(document.output('arraybuffer'))});
+  await dialog.getByRole('searchbox',{name:'Search PDF'}).fill('temperature Lennard');
+  await button('Find').click();
+  await dialog.locator('.lit-hits button').filter({hasText:'Lennard'}).first().click();
+  const text=dialog.getByLabel('Source text');
+  await expect(text).toHaveValue(/Temperature of 70/);
+  await text.focus();
+  await text.press('ControlOrMeta+a');
+  await expect(button('Use selection')).toBeEnabled();
+  await dialog.getByRole('combobox',{name:'Method',exact:true}).selectOption('MD');
+  await button('Use selection').click();
+  await expect(dialog.locator('.lit-parameters')).toContainText('70 K');
+  await expect(dialog.locator('.lit-parameters')).toContainText('Missing');
+  await dialog.getByLabel('Research claim').fill('Fixture target only. No physical inference.');
+  await dialog.getByLabel(/Reported value/).fill('70');
+  await snap('reader');
+  await page.setViewportSize({width:390,height:844});
+  assert.equal(await dialog.evaluate(el=>el.scrollWidth-el.clientWidth),0);
+  await snap('reader-mobile');
+  await button('Save claim').click();
+  await dialog.locator('.lit-matrix > details > summary').first().click();
+  await dialog.getByText('Create replication study',{exact:true}).click();
+  await dialog.getByLabel('Research question').fill(question);
+  await dialog.getByLabel('Variable').selectOption('velocity-seed');
+  await dialog.getByLabel(/Cases/).fill(series.join(', '));
+  await dialog.getByLabel(/Tolerance/).fill('0.1');
+  await dialog.getByLabel(/From/).fill('0');
+  await dialog.getByLabel(/Until/).fill('0.01');
+  await snap('replication-mobile');
+  await page.setViewportSize({width:1290,height:790});
+  await snap('replication');
+  await button('Save replication draft').click();
+  await dialog.getByRole('link',{name:'Open Studies'}).click();
+  await button('Use proposal').click();
+  await button('Create study').click();
+  await expect(page.locator('.study-driver')).toContainText('Publication');
+}
+
+let cleanupGrant;
+async function proposal(id, series, question) {
+  const dir = await mkdtemp(join(tmpdir(), 'phynite-mcp-test-'));
+  const credential = join(dir, 'reader');
+  const args = ['--live','--agent','test-reader','--project',id,'--data-dir',dataDir];
+  const cli = (cmd, input) => execFileSync(process.execPath,
+    [fileURLToPath(new URL('../packages/phynite-lab/bin/phynite-lab.mjs',import.meta.url)),...cmd],
+    {input, timeout:12000, encoding:'utf8', stdio:'pipe', env:{HOME:dir, PATH:process.env.PATH,
+      PHYNITE_AGENT:'test-reader', PHYNITE_GRANT_FILE:credential}});
+  const call = (name, params) => {
+    // A new process per call. No agent continues running while the desktop drives the queue.
+    const messages = [{method:'initialize',params:{}}, {method:'tools/call',params:{name,arguments:params}}];
+    const response = cli(['mcp','--stdio'], messages.map((m,id)=>JSON.stringify({jsonrpc:'2.0',id,...m})+'\n').join(''));
+    return JSON.parse(response.trim().split('\n').at(-1)).result;
+  };
+  let granted = false;
+  cleanupGrant = async () => {
+    try { if (granted) cli(['access','revoke',...args]); }
+    finally { await rm(dir,{recursive:true,force:true}); }
+  };
+  cli(['access','grant',...args,'--studies','--credential',credential]);
+  granted = true;
+  const spec = {question, hypothesis:'A short seed test will reproduce the measured values.',
+    reference:'', metric:'tempK', windowPs:[0,0.01], axis:'velocity-seed', values:series,
+    tolerance:0.1, maxJobs:3, cpuHours:3, wallSeconds:300, durationSeconds:1200, maxParallel:1};
+  assert.equal(call('study_validate',{spec}).structuredContent.valid,true);
+  const request = {spec,requestId:'argon-test'};
+  const draft = call('study_propose',request).structuredContent;
+  assert.equal(draft.status,'draft');
+  assert.deepEqual(call('study_propose',request).structuredContent,draft);
+  assert.equal(call('study_approve',{id:draft.id}).isError,true);
+  await page.goto(origin+'/projects/'+id);
+  await button('Studies').click();
+  await button('Use proposal').click();
+  await button('Create study').click();
+  return row=>{
+    assert.equal(row.id,draft.id);
+    const result = call('study_results',{id:draft.id}).structuredContent;
+    assert.equal(result.status,'completed');
+    assert.equal(result.unit,'K');
+    assert.deepEqual(result.analysis,row.analysis);
+    assert.deepEqual(result.results.map(r=>r.value),row.attempts.map(r=>r.value));
+    assert(!/inputSha256|manifestSha256|jobId|runId|workflow|review/.test(JSON.stringify(result)));
+    cli(['access','revoke',...args]);
+    granted=false;
+    assert.throws(()=>cli(['studies','results','--id',draft.id]));
+    console.log('Passed offline MCP proposal, idempotency, local approval, agent exit, result parity and revocation.');
+  };
+}
+
 async function study(definition) {
   const axis = definition.id, md = isMdParameter(axis);
   const {id,api} = await reference(md,axis);
-  const series = { 'velocity-seed':[137,271,409], 'target-temperature':[70,80], cutoff:[45,50],
-    'density-cutoff':[360,400], 'k-grid':[1,2], charge:[-0.1,0.1], smearing:[0.01,0.02] }[axis] ?? [-1,1];
+  const automated = mode==='--automate' || replicate || agent;
+  const series = (automated && {cutoff:[45,50,55],'density-cutoff':[360,400,440],'k-grid':[1,2,3],
+    volume:[-4,-2,0,2,4],isotropic:[-2,-1,0,1,2]}[axis]) || ({ 'velocity-seed':[137,271,409], 'target-temperature':[70,80], cutoff:[45,50],
+    'density-cutoff':[360,400], 'k-grid':[1,2], charge:[-0.1,0.1], smearing:[0.01,0.02] }[axis] ?? [-1,1]);
   const n = series.length;
   console.log('Testing',axis,series);
-  await page.goto(origin+'/projects/'+id);
-  await button('Add node').waitFor();
-  await button('Studies').click();
   const section = page.locator('.parameter-study-workspace');
-  await button(md ? 'MD study':'QE study').click();
-  await section.locator('.study-fields input').first().fill((md?'Argon · ':'Silicon · ')+definition.en);
   const question = 'How sensitive is the '+(md?'short temperature trace':'energy per atom')+' to '+definition.en+'?';
-  await section.locator('.study-fields input').nth(1).fill(question);
-  await section.getByRole('combobox',{name:'Vary one parameter'}).click();
-  await page.getByRole('option',{name:definition.en+' · '+definition.unit,exact:true}).click();
-  const values = section.locator('.study-values input');
-  await values.fill('1, 1');
-  await expect(button('Create study')).toBeDisabled();
-  await values.fill(series.join(', '));
-  await expect(button('Create study')).toBeEnabled();
-  await snap('builder-' + axis);
-  await button('Create study').click();
+  let verifyAgent;
+  if(agent) verifyAgent=await proposal(id,series,question);
+  else if(replicate) await replication(id,series,question);
+  else {
+    await page.goto(origin+'/projects/'+id);
+    await button('Add node').waitFor();
+    await button('Studies').click();
+    await button(md ? 'MD study':'QE study').click();
+    await section.locator('.study-fields input').first().fill((md?'Argon · ':'Silicon · ')+definition.en);
+    await section.locator('.study-fields input').nth(1).fill(question);
+    await section.getByRole('combobox',{name:'Vary one parameter'}).click();
+    await page.getByRole('option',{name:definition.en+' · '+definition.unit,exact:true}).click();
+    const values = section.locator('.study-values input');
+    await values.fill('1, 1');
+    await expect(button('Create study')).toBeDisabled();
+    await values.fill(series.join(', '));
+    await expect(button('Create study')).toBeEnabled();
+    await snap('builder-' + axis);
+    await button('Create study').click();
+  }
   await expect(section.locator('.study-results tbody tr')).toHaveCount(n);
   await expect.poll(async()=> (await local(api)).workflow.nodes.filter(node=>node.kind==='scf'||node.kind==='md').filter(node=>node.configuration.parameterStudy).length).toEqual(n);
   await page.reload();
   await button('Studies').click();
   await button(md?'MD study':'QE study').click();
+  if(replicate) {
+    await expect(section.locator('.study-driver')).toContainText('Publication');
+    await expect(button('Use proposal')).toHaveCount(0);
+  }
   await expect(section.locator('.study-results')).toContainText(question);
   assert.deepEqual((await local(api+'/runs')).runs,[]);
   if (!mode) return;
-  await button('Review study run').click();
-  await page.getByText(/Your computer · 0 Quanta/).first().waitFor();
-  await button('Start run').click();
+  let verified;
+  if (automated) {
+    const driver=section.locator('.study-driver');
+    if(!replicate && !agent) await driver.locator('summary').first().click();
+    if(agent) {
+      await expect(driver).toContainText('Proposed by test-reader');
+      await expect(driver.getByLabel('Hypothesis')).toHaveValue(/^A short seed test/);
+    } else {
+      await driver.getByLabel('Hypothesis').fill('Short qualification only. No physical convergence claim.');
+      await driver.getByLabel('CPU-hours').fill('60');
+      if(md) await driver.getByLabel('Until (ps)').fill('0.01');
+    }
+    if(replicate) {
+      await expect(driver.locator('.lit-parameters')).toHaveCSS('display','grid');
+      await expect(driver.locator('.lit-parameters dt').first()).toHaveText('Temperature');
+    }
+    await snap('plan-'+axis);
+    await button('Review plan').click();
+    await expect(driver.locator('[role=alert],button').first()).toHaveText('Approve & run',{timeout:30000});
+    assert.deepEqual((await local(api+'/runs')).runs,[]);
+    await expect(driver.getByLabel('Compute limits')).toContainText('Your computer');
+    if(replicate) {
+      await page.setViewportSize({width:390,height:844});
+      assert.equal(await driver.evaluate(el=>el.scrollWidth-el.clientWidth),0);
+      await snap('limits-mobile');
+      await page.setViewportSize({width:1290,height:790});
+      await snap('limits');
+    }
+    await button('Approve & run').click();
+    const read=async()=> (await local('/api/local/studies/'+id,{action:'list'})).studies[0];
+    await expect.poll(async()=>{
+      const row=await read();
+      if(row.status==='paused' && row.reason==='review-warnings') {
+        assert(!md);
+        assert.ok(row.attempts.at(-1).warnings.length);
+        await button('Continue collection only').click();
+      }
+      return row.status;
+    },{timeout:600000,intervals:[500,1000,3000]}).toMatch(/^(completed|stopped)$/);
+    const row=await read();
+    console.log(axis,row.status,row.reason,row.attempts.map(a=>a.diagnostic || a.warning || a.value),row.analysis);
+    assert.equal(row.status,'completed');
+    if(row.attempts.some(a=>a.warning)) {
+      assert.equal(row.reason,'collected-with-warnings');
+      assert.equal(row.analysis.status,'review-warnings');
+    }
+    assert.equal(new Set(row.attempts.map(a=>a.runId)).size,n);
+    assert.equal(new Set(row.attempts.map(a=>a.jobId)).size,n);
+    verifyAgent?.(row);
+    verified=row.attempts.map(a=>a.value);
+    await expect(driver.locator('summary').first()).toContainText(n+' / '+n+' measured');
+    await snap('queue-'+axis);
+  } else {
+    await button('Review study run').click();
+    await page.getByText(/Your computer · 0 Quanta/).first().waitFor();
+    await button('Start run').click();
+  }
   // Geometry cases have separate structure nodes which complete before the
   // SCF begins. Count only the solver buttons in each row.
   const states = section.locator('.study-case-modules button').filter({hasText:md?'MD template':'SCF template'}).locator('small');
@@ -154,6 +340,14 @@ async function study(definition) {
   assert.equal(receipt.projectId,id);
   assert.equal(receipt.unit,md?'K':'eV/atom');
   assert.equal(receipt.runs.length,n);
+  if(automated) assert.deepEqual(receipt.runs.map(row=>row.value),verified);
+  if(replicate) {
+    const report=JSON.parse(await download('Export replication report'));
+    assert.deepEqual(report.rows.map(r=>r.difference),verified.map(v=>v-70));
+    assert.equal(report.source.page,2);
+    assert.equal(report.source.level,'full-text');
+    assert(!JSON.stringify(report).includes('Do not execute'));
+  }
   assert.ok(receipt.runs.every(row=>row.diagnostic==='ready' && Number.isFinite(row.value)), axis+' '+receipt.runs.map(row=>row.diagnostic).join(', '));
   const base = receipt.runs.find(row=>row.id===receipt.baselineId);
   for (const row of receipt.runs) assert.equal(row.delta,row.value-base.value);
@@ -225,7 +419,8 @@ try {
   assert.ok(!runtime.cloud?.authenticated);
   if(mode) {
     assert.equal((await local('/api/local/hpc/clusters')).clusters.length,0);
-    for(const solver of ['qe','md-simulation']) assert.ok(runtime.capabilities.solver.includes(solver));
+    const required = !scope || scope==='all' ? ['qe','md-simulation'] : [isMdParameter(scope)?'md-simulation':'qe'];
+    for(const solver of required) assert.ok(runtime.capabilities.solver.includes(solver), solver+' is not ready');
   }
   await page.locator('[data-tour=labbook]').click();
   await button('Literature').click();
@@ -278,6 +473,10 @@ try {
   await scheduler();
   assert.deepEqual(errors,[]);
   console.log('Tour, citation screening, Labbook, saved studies and scheduler history passed.',mode?'Included real local runs.':'Skipped execution.');
+} catch (error) {
+  if(images)await page.screenshot({path:join(images,'failure.png')});
+  console.log(errors);
+  throw error;
 } finally {
-  await browser.close();
+  try { await cleanupGrant?.(); } finally { await browser.close(); }
 }

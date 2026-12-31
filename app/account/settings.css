@@ -293,12 +293,14 @@
 .settings-provider-intro { margin-bottom: 22px; color: var(--muted-ink); font-size: var(--text-caption); line-height: 1.7; }
 .settings-provider-intro a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .settings-source-link { margin-top: 40px; color: var(--muted-ink); font-size: var(--text-caption); }
-.local-notification-stack { position: fixed; z-index: 1000; right: 20px; bottom: 20px; width: min(360px, calc(100vw - 40px)); display: grid; gap: 10px; }
-.local-notification-stack > div { display: flex; align-items: flex-start; gap: 14px; padding: 16px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--raised); color: var(--ink); box-shadow: 0 8px 24px #0002; }
-.local-notification-stack span { flex: 1; min-width: 0; }
-.local-notification-stack strong { font-size: var(--text-label); }
-.local-notification-stack p { margin-top: 6px; font-size: var(--text-caption); overflow-wrap: anywhere; }
-.local-notification-stack button { flex: none; color: var(--muted-ink); }
+.local-notification-stack { position:fixed; z-index:1000; right:16px; bottom:16px; width:min(300px,calc(100vw - 32px)); display:grid; gap:8px; }
+body:has(.workflow-study-editor:not([hidden])) .local-notification-stack { top:56px; bottom:auto; }
+.local-notification-stack > div { display:flex; align-items:center; gap:12px; padding:8px 8px 8px 12px; border:1px solid var(--v6-line,var(--line)); border-radius:10px; background:var(--v6-pop,var(--raised)); color:var(--v6-ink,var(--ink)); box-shadow:var(--v6-shadow,0 4px 16px #0002); }
+.local-notification-stack span { flex:1; min-width:0; }
+.local-notification-stack strong { font:550 12px/1.5 var(--font-ui); }
+.local-notification-stack p { margin:2px 0 0; font:400 11.5px/1.5 var(--font-ui); overflow-wrap:anywhere; color:var(--v6-muted,var(--muted-ink)); }
+.local-notification-stack button { flex:none; display:grid; place-items:center; width:28px; height:28px; border-radius:50%; color:var(--v6-muted,var(--muted-ink)); }
+.local-notification-stack button:hover { color:var(--ink); background:var(--v6-hover,var(--line)); }
 .settings-page :is(.settings-toggle,.settings-choice-button,.settings-accent-choice):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 @container settings (max-width: 540px) {
   .settings-choice-row, .settings-size-control, .settings-toggle { justify-content: flex-start; margin-left: 0; }

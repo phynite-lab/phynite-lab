@@ -97,14 +97,52 @@ if (process.argv[1]?.endsWith('ai-executor.integration.mjs')) {
     } finally { close(); }
   });
   test('account change interrupts the parent and never dispatches another inference', async () => {
-    const { core, close } = fixture();
+    const { core: authority, close } = fixture();
+    const interrupted = Promise.withResolvers();
+    let changed = false, settled = 0;
+    const core = async (operation, data) => {
+      // Reproduce an in-flight child whose provider permit settles after the account is fenced.
+      if (operation === 'release' && data.permit && changed) await interrupted.promise;
+      try { return await authority(operation, data); }
+      finally {
+        if (operation === 'interrupt') interrupted.resolve();
+        if (operation === 'task_failure') settled++;
+      }
+    };
     try {
       const job = await core('setup'), native = syntheticInference({ hold: true });
-      const verify = async () => { if (native.maximum === 2) throw new Error('Provider account changed. Continue explicitly.'); };
+      const verify = async () => {
+        if (native.maximum < 2) return;
+        changed = true;
+        throw new Error('Provider account changed. Continue explicitly.');
+      };
       await assert.rejects(executeParent(job, core, config, new AbortController().signal, verify, { ...options, infer: native.infer }));
+      assert.equal(settled, 2, 'Both child tasks must finish cleanup before the parent returns.');
       const saved = await status(core, job);
       assert.equal(saved.parent.status, 'interrupted'); assert.match(saved.parent.reason, /account changed/);
       assert.equal(native.dispatches.length, 3);
+    } finally { close(); }
+  });
+  for (const reason of ['abort', 'account change']) test(`an ${reason} during admission releases the permit without dispatching to a provider`, async () => {
+    const { core: authority, close } = fixture();
+    const stop = new AbortController(), native = syntheticInference();
+    let changed = false, releases = 0;
+    const verify = async () => { if (changed) throw new Error('Provider account changed.'); };
+    const core = async (operation, data) => {
+      const result = await authority(operation, data);
+      if (operation === 'inference' && result.permit) {
+        if (reason === 'abort') stop.abort(new Error('Launcher stopped.'));
+        else changed = true;
+      }
+      if (operation === 'release') releases++;
+      return result;
+    };
+    try {
+      const job = await core('setup');
+      await assert.rejects(executeParent(job, core, config, stop.signal, verify, { ...options, infer: native.infer }));
+      assert.equal(native.dispatches.length, 0);
+      assert.equal(releases, 1);
+      assert.equal((await status(core, job)).parent.status, 'interrupted');
     } finally { close(); }
   });
   test('steering fences an old executor and preserves completed source identities', async () => {

@@ -53,3 +53,6 @@ export function prepareNodes(graph: ProjectWorkflow, nodeIds: string[]): Record<
   }
   return result;
 }
+
+// The supervisor uses exactly the same unit, input, seed and sample-clock checks as Compare.
+export { qeInvariant, checkScfOutput, energyMeasurement, mdMeasurement } from './scientific-compare.ts';

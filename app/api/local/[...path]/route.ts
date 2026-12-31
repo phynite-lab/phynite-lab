@@ -46,8 +46,15 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
       const upstream = await backendFetch('/__local/canvas-workspaces', accessTokenFrom(request), { method: 'GET' }, 5000);
       return NextResponse.json(await upstream.json(), { status: upstream.status, headers: { 'Cache-Control': 'no-store' } });
     }
-    if (!path.length || path.some(part => !/^[A-Za-z0-9_-]+$/.test(part)) || !['session', 'labbook', 'external-skills', 'runtime', 'resources', 'cloud', 'sync', 'projects', 'jobs', 'materials-project', 'crystals', 'hpc', 'mlip', 'orchestration'].includes(path[0])) {
+    if (!path.length || path.some(part => !/^[A-Za-z0-9_-]+$/.test(part)) || !['session', 'labbook', 'studies', 'papers', 'external-skills', 'runtime', 'resources', 'cloud', 'sync', 'projects', 'jobs', 'materials-project', 'crystals', 'hpc', 'mlip', 'orchestration'].includes(path[0])) {
       return NextResponse.json({ error: 'Invalid local route.' }, { status: 404 });
+    }
+    if (path[0] === 'papers' && (request.method !== 'POST' || request.nextUrl.search ||
+        !(path.length === 2 || path.length === 3 && path[2] === 'pdf'))) {
+      return NextResponse.json({ error: 'Invalid paper operation.' }, { status: 404 });
+    }
+    if (path[0] === 'studies' && (path.length !== 2 || request.method !== 'POST' || request.nextUrl.search)) {
+      return NextResponse.json({ error: 'Invalid study operation.' }, { status: 404 });
     }
     if (path[0] === 'external-skills' && (!(path.length === 1 || (path.length === 2 && path[1] === 'library')) || !['GET', 'POST'].includes(request.method))) {
       return NextResponse.json({ error: 'Invalid skill operation.' }, { status: 404 });
@@ -75,7 +82,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
     if (request.method === 'POST' && path.join('/') === 'cloud/logout') closeCanvasStreams();
     const upstream = await backendFetch(`/__local/${path.join('/')}${request.nextUrl.search}`, accessTokenFrom(request), {
       method: request.method, body, headers: body ? { 'Content-Type': request.headers.get('Content-Type') ?? 'application/json' } : undefined,
-    }, setupVenv ? 400_000 : sshProbe ? 60_000 : snapshots ? 300_000 : device || stop ? 100_000 : undefined);
+    }, setupVenv ? 400_000 : path[0] === 'papers' ? 90_000 : sshProbe ? 60_000 : snapshots || path[0] === 'studies' ? 300_000 : device || stop ? 100_000 : undefined);
     const headers = new Headers({ 'Content-Type': upstream.headers.get('Content-Type') ?? 'application/json', 'Cache-Control': 'no-store' });
     const disposition = upstream.headers.get('Content-Disposition');
     if (disposition) headers.set('Content-Disposition', disposition);

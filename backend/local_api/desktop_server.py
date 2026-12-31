@@ -64,6 +64,10 @@ class DesktopApplication:
         self.token = secrets.token_urlsafe(48)
         from backend.local_api.evidence import EvidenceAccess
         self.evidence = EvidenceAccess(self.services, self.connections, self.token)
+        from backend.local_api.studies import StudyDriver
+        self.studies = StudyDriver(PhyniteApi(self.services), self.evidence)
+        self.evidence.studies = self.studies
+        self.papers = self.studies.papers
         self.closed = threading.Event()
         from backend.local_api.mlip_runtime import MlipRuntime
         from backend.local_api.domain.ai_mlip import MlipJobs
@@ -404,6 +408,7 @@ class DesktopApplication:
                 self.mlip_jobs.tick()
 
                 self.campaigns.tick()
+                self.studies.tick()
 
                 self.discovery.tick()
                 self.md_qualifications.tick()
@@ -477,6 +482,16 @@ class DesktopApplication:
         # The launcher registers its private executor before opening the UI.
         if not worker and not handoff and not path.startswith('/__local/ai-executor/'):
             self.connections.require_research_login()
+        paper = re.fullmatch(r'/__local/papers/([A-Za-z0-9_-]{1,96})(/pdf)?', path)
+        if paper and method == 'POST' and not query:
+            if paper[2] and headers.get('Content-Type') == 'application/pdf':
+                return response(200, self.papers.upload(paper[1], raw))
+            if not paper[2] and headers.get('Content-Type') == 'application/json' and len(raw) <= 65536:
+                return response(200, self.papers.handle(paper[1], json.loads(raw)))
+            raise ApiError(400, 'Invalid paper request.', 'PAPER_REVIEW')
+        study = re.fullmatch(r'/__local/studies/([A-Za-z0-9_-]{1,96})', path)
+        if study and method == 'POST' and not query and len(raw) <= 65536:
+            return response(200, self.studies.handle(study[1], json.loads(raw)))
         archive_part = re.fullmatch(r'/__local/projects/imports/([a-f0-9]{32})/parts/([0-9]+)', path)
         if archive_part and method == 'PUT':
             return response(200, self.archives.upload(archive_part[1], int(archive_part[2]), raw))
@@ -875,7 +890,7 @@ def handler_for(application: DesktopApplication):
                 if parsed.path.startswith('/__local/evidence/'):
                     if parsed.query:
                         raise ApiError(400, 'Evidence requests take no query parameters.', 'INVALID_REQUEST')
-                    maximum = 64 * 1024 if parsed.path == "/__local/evidence/prompt" else 1024
+                    maximum = 64 * 1024 if parsed.path in ("/__local/evidence/prompt", "/__local/evidence/study") else 1024
                 raw = self.body(maximum) if self.command not in {"GET", "HEAD"} else b""
                 result = application.dispatch(self.command, parsed.path, raw, self.headers, {key: values[-1] for key, values in query.items()})
                 self.send_result(result)

@@ -11,16 +11,17 @@ class EvidenceError(RuntimeError):
     """The local CLI rejected the request or the grant is no longer valid."""
 
 
-def _invoke(executable, args, *, agent=None, credential=None, public_request=None):
+def _invoke(executable, args, *, agent=None, credential=None, public_request=None, local_request=None):
     public = public_request is not None
     env = {key: os.environ[key] for key in ("HOME", "PATH") if key in os.environ}
     if not public:
         env.update(PHYNITE_AGENT=agent, PHYNITE_GRANT_FILE=credential)
     try:
-        payload = json.dumps(public_request, ensure_ascii=False, allow_nan=False).encode() if public else None
+        body = public_request if public else local_request
+        payload = json.dumps(body, ensure_ascii=False, allow_nan=False).encode() if body is not None else None
         result = subprocess.run(
             [executable, *args], env=env, capture_output=True, input=payload,
-            stdin=None if public else subprocess.DEVNULL, timeout=20 if public else 10, check=False,
+            stdin=None if payload else subprocess.DEVNULL, timeout=20 if public else 10, check=False,
         )
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
         raise EvidenceError("Could not run the local Phynite CLI.") from exc
@@ -59,6 +60,10 @@ class EvidenceClient:
     def _query(self, *args: str) -> dict:
         return _invoke(self._executable, [*args, "--json"], agent=self._agent, credential=self._credential)
 
+    def paper_excerpts(self) -> dict:
+        """Read the untrusted excerpts explicitly selected for this session in Labbook."""
+        return self._query("papers", "excerpts")
+
     def projects_list(self) -> dict:
         return self._query("projects", "list")
 
@@ -72,6 +77,27 @@ class EvidenceClient:
     def runs_triage(self, project: str) -> dict:
         """Group live workflow and solver states and review recent failed records."""
         return self._query("runs", "triage", "--project", project)
+
+    def study_propose(self, spec: dict, request_id: str) -> dict:
+        """Persist a draft. Approval and resume are available only in the desktop app."""
+        return _invoke(self._executable, ["studies", "propose"], agent=self._agent, credential=self._credential,
+                       local_request={"spec": spec, "requestId": request_id})
+
+    def study_validate(self, spec: dict) -> dict:
+        return _invoke(self._executable, ["studies", "validate"], agent=self._agent, credential=self._credential,
+                       local_request={"spec": spec})
+
+    def study_status(self, study: str) -> dict:
+        return self._query("studies", "status", "--id", study)
+
+    def study_results(self, study: str) -> dict:
+        return self._query("studies", "results", "--id", study)
+
+    def study_pause(self, study: str) -> dict:
+        return self._query("studies", "pause", "--id", study)
+
+    def study_stop(self, study: str) -> dict:
+        return self._query("studies", "stop", "--id", study)
 
     def studies_compare(self, study: str) -> dict:
         return self._query("studies", "compare", "--study", study)

@@ -143,6 +143,9 @@ a public paper, screen related studies and save an editable reading list.
 
 ## Studies and Scientific Compare
 
+For the subsequent source preview see [study plans and publication evidence](study-plans.md).
+It adds approved queues, paper replication and paginated team history on a compatible Research service.
+
 Open **Studies** in a project with QE or MD. In **QE study**, connect a
 crystal to SCF and record your question, axis and values. In **MD study**,
 connect a crystal or saved extracted frame to a guided MD simulation. Choose
@@ -269,7 +272,7 @@ newer than the current authorization, so ambiguous timestamps are excluded.
 
 **Research Memory** shows queued, delivered and rejected counts on the
 source device. A delivery is confirmed only after the server acknowledges
-that record. A team project holds up to 128 records, including comparisons.
+that record. The original 0.1.39 service holds up to 128 records per team project, including comparisons.
 At capacity, new records are rejected and existing evidence is retained.
 Keep independent archives of important results.
 

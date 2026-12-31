@@ -25,6 +25,7 @@ function uploadBodyType(request: Request, contentType: string): boolean {
   if (new URL(request.url).pathname === '/api/local-artifacts' && ['POST','PUT'].includes(request.method)) return ['application/octet-stream','multipart/form-data'].includes(contentType);
   if (request.method !== 'POST') return false;
   const url = new URL(request.url);
+  if (/^\/api\/local\/papers\/[A-Za-z0-9_-]{1,96}\/pdf$/.test(url.pathname) && !url.search) return contentType === 'application/pdf';
   if (/^\/api\/md-upload\/[A-Za-z0-9_-]{1,96}$/.test(url.pathname)) {
     return url.searchParams.get('complete') !== '1' && contentType === 'application/octet-stream';
   }

@@ -124,17 +124,20 @@ def _md(manifest, provenance, read):
     return {key: rows[-1][key] for key in MD_KEYS}
 
 
-def observation(services, job: dict, kind: str) -> dict | None:
+def observation(services, job: dict, kind: str, *, study=None) -> dict | None:
     """Do no network I/O. A missing or inconsistent artifact leaves a status only."""
     if not job or not job.get("outputPrefix") or kind not in (*QE_STAGES, "md"):
         return
     try:
-        manifest, _ = read_result_manifest(services, job)
+        manifest, manifest_sha = read_result_manifest(services, job)
         provenance = manifest["provenance"]
         if manifest.get("status") != "completed" or provenance.get("syntheticData") is not False:
             return
 
         unspecified = object()
+        # Reuse the exact bytes we checked, even if a retained file changes
+        # during measurement. Do not cache the structure or trajectory.
+        evidence = {}
 
         def read(path, role, expected=unspecified):
             item, = [row for row in manifest["artifacts"] if row["path"] == path]
@@ -147,10 +150,47 @@ def observation(services, job: dict, kind: str) -> dict | None:
             digest = hashlib.sha256(raw).hexdigest()
             if len(raw) != size or item["sha256"] != digest or (expected is not unspecified and expected != digest):
                 raise ValueError("Mismatched artifact")
+            if study is not None:
+                if path == "data.structure":
+                    evidence[path] = digest
+                elif path in ("thermo.json", "in.lammps", "inputs/scf.in", "logs/scf.out"):
+                    evidence[path] = raw
             return raw
 
         flags = {}
         values = _md(manifest, provenance, read) if kind == "md" else _qe(manifest, provenance, kind, read, flags)
-        return {"result": values, **flags} if valid_result(kind, values) else None
+        if not valid_result(kind, values):
+            return None
+        if study is None:
+            return {"result": values, **flags}
+        from .domain.workflow_compiler import invoke
+        if manifest.get("calculationId") != job["id"]:
+            return None
+        script = evidence["in.lammps" if kind == "md" else "inputs/scf.in"]
+        sha = hashlib.sha256(script).hexdigest()
+        details = {}
+        if kind == "md":
+            rows = json.loads(evidence["thermo.json"])
+            ovito = provenance.get("ovitoVersion")
+            if (not isinstance(ovito, str) or ovito.strip().lower() in ("", "unknown")
+                    or provenance.get("positionUnits") != "angstrom"
+                    or any(not _finite(value) for row in rows for value in row.values())):
+                return None
+            sample = invoke("mdMeasurement", [study["metric"], rows, *study["windowPs"], provenance,
+                                              script.decode(), sha, study["axis"], study["x"]])
+            # Source identity alone cannot establish that a converter produced
+            # the same sites, cell and coordinates. Match Scientific Compare.
+            sample["invariant"] = json.dumps([evidence["data.structure"], ovito, provenance["positionUnits"],
+                                               sample["invariant"]], separators=(",", ":"), ensure_ascii=False)
+        else:
+            sample = invoke("energyMeasurement", [manifest["summary"], provenance, script.decode(), sha,
+                                                study["axis"], study["x"], study.get("referenceCell")])
+            details["warnings"] = invoke("checkScfOutput", [evidence["logs/scf.out"].decode(errors="replace"),
+                                                          manifest["summary"]["totalEnergyRy"], sample["atoms"]])
+        if not _finite(sample["value"]):
+            return None
+        return {**details, "value": sample["value"], "inputSha256": sha, "manifestSha256": manifest_sha,
+                "invariantSha256": hashlib.sha256(sample["invariant"].encode()).hexdigest(),
+                "warning": flags.get("diagnostic"), **{k: sample[k] for k in ("seed","count","atoms") if k in sample}}
     except (ApiError, StorageError, OSError, KeyError, AttributeError, ValueError, TypeError, OverflowError, RecursionError):
         return None

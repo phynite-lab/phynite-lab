@@ -1,12 +1,15 @@
 import { arxivPattern, citationIdentity, doiPattern } from './literature-citation.ts';
 import { AiError } from './ai-provider.ts';
 
-export type AiPaper = { title: string; authors: string[]; year: number | null; url: string; doi?: string; abstract?: string; citationCount?: number; evidence: 'metadata' | 'abstract'; source: 'Crossref' | 'arXiv' | 'OpenAlex'; retrievedAt: string };
-const cache = new Map<string, { at: number; result: { papers: AiPaper[]; warnings: string[] } }>();
+export type AiPaper = { title: string; authors: string[]; year: number | null; url: string; doi?: string; abstract?: string; citationCount?: number; evidence: 'metadata' | 'abstract'; source: 'Crossref' | 'arXiv' | 'OpenAlex' | 'Semantic Scholar'; retrievedAt: string;
+  sources?:AiPaper['source'][]; conflicts?:string[] };
+type Provider = { name: AiPaper['source']; status:'ok'|'unavailable'|'rate-limited'; count:number; retrievedAt:string };
+type Results = { papers: AiPaper[]; warnings: string[]; providers:Provider[] };
+const cache = new Map<string, { at: number; result: Results }>();
 const cooldown = new Map<string, number>();
 const plain = (value: string) => value.replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
 async function retrieve(url: URL, options: RequestInit, fetcher: typeof fetch): Promise<Response> {
-  if (url.protocol !== 'https:' || !['api.crossref.org', 'export.arxiv.org', 'api.openalex.org', 'arxiv.org'].includes(url.hostname) || url.port || url.username || url.password) throw new Error('Unapproved literature endpoint.');
+  if (url.protocol !== 'https:' || !['api.crossref.org', 'export.arxiv.org', 'api.openalex.org', 'arxiv.org', 'api.semanticscholar.org'].includes(url.hostname) || url.port || url.username || url.password) throw new Error('Unapproved literature endpoint.');
   if ((cooldown.get(url.hostname) ?? 0) > Date.now()) throw new Error('The literature source is cooling down after a rate limit.');
   const response = await fetcher(url, options);
   if (response.status === 429) {
@@ -45,25 +48,51 @@ export function parseArxiv(text: string, retrievedAt: string, limit = 5): AiPape
     return [{ title, ...(doi && doiPattern.test(doi) ? { doi } : {}), authors: [...entry.matchAll(/<author>([\s\S]*?)<\/author>/g)].map(([, value]) => field(value, 'name')), year, url: id, abstract, evidence: abstract ? 'abstract' as const : 'metadata' as const, source: 'arXiv' as const, retrievedAt }];
   });
 }
-export async function searchAiPapers(query: string, signal: AbortSignal, fetcher: typeof fetch = fetch, selection: AiPaperSearchOptions = {}): Promise<{ papers: AiPaper[]; warnings: string[] }> {
+export async function searchAiPapers(query: string, signal: AbortSignal, fetcher: typeof fetch = fetch, selection: AiPaperSearchOptions = {}, federated = false): Promise<Results> {
   if (!publicQuery(query)) throw new AiError(400, 'AI_SEARCH_INVALID', 'Use research keywords, without credentials or private links.');
   const limit = selection.limit ?? 10, yearFrom = selection.yearFrom ?? 1800, yearTo = selection.yearTo ?? new Date().getUTCFullYear() + 1, sort = selection.sort ?? 'relevance';
   if (!Number.isInteger(limit) || limit < 1 || limit > 15 || !Number.isInteger(yearFrom) || !Number.isInteger(yearTo) || yearFrom < 1800 || yearTo > 2100 || yearFrom > yearTo || !['relevance', 'recent', 'citations'].includes(sort)) throw new AiError(400, 'AI_SEARCH_INVALID', 'Choose 1–15 papers, an ordered year range and a supported sort.');
   // Chemical formulas and symbols can be case sensitive (Co versus CO).
-  const key = JSON.stringify([query.trim(), limit, yearFrom, yearTo, sort]), cached = cache.get(key);
+  const key = JSON.stringify([query.trim(), limit, yearFrom, yearTo, sort, federated]), cached = cache.get(key);
   if (cached && Date.now() - cached.at < 300000) return cached.result;
   const retrievedAt = new Date().toISOString();
   const headers = { Accept: 'application/json, application/atom+xml', 'User-Agent': 'PhyniteLab/1.0 (research literature lookup)' };
   // Workers supports manual/follow only. boundedText rejects 3xx responses without
   // following them, so research keywords stay within the fixed source endpoints.
   const options = { headers, redirect: 'manual' as const, signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]) };
+  const names:Provider['name'][] = ['Crossref','arXiv'];
+  if (federated) names.push('OpenAlex','Semantic Scholar');
   const results = await Promise.allSettled([
     (async () => {
       const url = new URL('https://api.crossref.org/works'); url.search = new URLSearchParams({ 'query.bibliographic': query.trim(), rows: String(limit), ...(selection.yearFrom || selection.yearTo ? { filter: `from-pub-date:${yearFrom}-01-01,until-pub-date:${yearTo}-12-31` } : {}), ...(sort !== 'relevance' ? { sort: sort === 'recent' ? 'published' : 'is-referenced-by-count', order: 'desc' } : {}) }).toString();
       const data = JSON.parse(await boundedText(await retrieve(url, options, fetcher))) as { message?: { items?: Array<Record<string, unknown>> } };
-      return (data.message?.items ?? []).slice(0, limit).flatMap(item => crossrefPaper(item, retrievedAt) ?? []);
+      if (!Array.isArray(data.message?.items)) throw Error('Missing Crossref results.');
+      return data.message.items.slice(0, limit).flatMap(item => crossrefPaper(item, retrievedAt) ?? []);
     })(),
-    (async () => { const url = new URL('https://export.arxiv.org/api/query'); url.search = new URLSearchParams({ search_query: `all:"${query.replace(/["\\]/g, ' ')}"`, max_results: String(limit), sortBy: sort === 'recent' ? 'submittedDate' : 'relevance', sortOrder: 'descending' }).toString(); return parseArxiv(await boundedText(await retrieve(url, options, fetcher)), retrievedAt, limit); })(),
+    (async () => { const url = new URL('https://export.arxiv.org/api/query'); url.search = new URLSearchParams({ search_query: `all:"${query.replace(/["\\]/g, ' ')}"`, max_results: String(limit), sortBy: sort === 'recent' ? 'submittedDate' : 'relevance', sortOrder: 'descending' }).toString(); const body = await boundedText(await retrieve(url, options, fetcher));
+      if (!/<feed[\s/>]/.test(body)) throw Error('Missing arXiv feed.');
+      return parseArxiv(body, retrievedAt, limit);
+    })(),
+    ...(federated ? [
+      (async () => {
+        const url = new URL('https://api.openalex.org/works');
+        url.search = new URLSearchParams({search:query.trim(), per_page:String(limit),
+          filter:'from_publication_date:'+yearFrom+'-01-01,to_publication_date:'+yearTo+'-12-31',
+          select:'id,doi,title,authorships,publication_year,cited_by_count,abstract_inverted_index',
+          ...(sort !== 'relevance' ? {sort:sort==='recent'?'publication_date:desc':'cited_by_count:desc'} : {})}).toString();
+        const data = JSON.parse(await boundedText(await retrieve(url,options,fetcher)));
+        if (!Array.isArray(data.results)) throw Error('Missing OpenAlex results.');
+        return data.results.slice(0,limit).flatMap((item:Record<string, unknown>)=>openalexPaper(item,retrievedAt) ?? []) as AiPaper[];
+      })(),
+      (async () => {
+        const url = new URL('https://api.semanticscholar.org/graph/v1/paper/search');
+        url.search = new URLSearchParams({query:query.trim(), limit:String(limit), year:yearFrom+'-'+yearTo,
+          fields:'title,authors,year,citationCount,externalIds,abstract'}).toString();
+        const data = JSON.parse(await boundedText(await retrieve(url,options,fetcher)));
+        if (!Array.isArray(data.data)) throw Error('Missing Semantic Scholar results.');
+        return data.data.slice(0,limit).flatMap((item:Record<string, unknown>)=>semanticPaper(item,retrievedAt) ?? []) as AiPaper[];
+      })(),
+    ] : []),
   ]);
   signal.throwIfAborted();
   // Each provider has its own relevance rank. Interleave equal positions so
@@ -72,19 +101,31 @@ export async function searchAiPapers(query: string, signal: AbortSignal, fetcher
   for (let rank = 0; rank < limit; rank++) for (const result of results) {
     if (result.status === 'fulfilled' && result.value[rank]) papers.push(result.value[rank]);
   }
-  const warnings = results.flatMap((result, i) => result.status === 'rejected' ? [`${i === 0 ? 'Crossref' : 'arXiv'} is temporarily unavailable; those results were not verified.`] : []);
-  if (!papers.length && warnings.length === 2) throw new AiError(503, 'AI_LITERATURE_UNAVAILABLE', 'Literature search is temporarily unavailable. No references were verified.');
+  const providers:Provider[] = results.map((row,i)=>({
+    name:names[i], retrievedAt, count:row.status==='fulfilled' ? row.value.length : 0,
+    status:row.status==='fulfilled' ? 'ok' : /rate limit/i.test(row.reason?.message) ? 'rate-limited' : 'unavailable',
+  }));
+  const warnings = providers.filter(p=>p.status!=='ok').map(p=>p.name + ' is temporarily unavailable. Results from this source could not be checked.');
+  if (!papers.length && warnings.length === results.length) throw new AiError(503, 'AI_LITERATURE_UNAVAILABLE', 'Literature search is temporarily unavailable. No references were verified.');
   // Titles need not be unique. Collapse identifiers only, retaining distinct
   // preprint revisions and preferring an abstract over a metadata-only match.
   const unique = new Map<string,AiPaper>();
   for (const paper of papers) {
     const id = citationIdentity(paper);
-    if (!unique.has(id) || (!unique.get(id)?.abstract && paper.abstract)) unique.set(id, paper);
+    const previous = unique.get(id);
+    if (!previous) { unique.set(id,paper); continue; }
+    const conflicts = new Set(previous.conflicts);
+    if (paper.year && previous.year && paper.year !== previous.year) conflicts.add('year');
+    if (paper.title.normalize() !== previous.title.normalize()) conflicts.add('title');
+    // Never splice an abstract or a citation count into another provider's record.
+    const preferred = !previous.abstract && paper.abstract ? paper : previous;
+    unique.set(id,{...preferred, sources:[...new Set([...(previous.sources ?? [previous.source]),paper.source])],
+      ...(conflicts.size ? {conflicts:[...conflicts]} : {})});
   }
   const filtered = [...unique.values()].filter(paper => paper.year === null ? !selection.yearFrom && !selection.yearTo : paper.year >= yearFrom && paper.year <= yearTo);
   if (sort === 'recent') filtered.sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
   if (sort === 'citations') { filtered.sort((a, b) => (b.citationCount ?? -1) - (a.citationCount ?? -1)); warnings.push('Citation sorting uses returned citation counts; missing counts are unknown and arXiv supplies none.'); }
-  const result = { papers: filtered.slice(0, limit), warnings };
+  const result = { papers: filtered.slice(0, limit), warnings, providers };
   if (cache.size >= 64) cache.delete(cache.keys().next().value!);
   if (results.every(row => row.status === 'fulfilled')) cache.set(key, { at: Date.now(), result });
   return result;
@@ -103,12 +144,40 @@ function crossrefPaper(item: Record<string, unknown>, retrievedAt: string): AiPa
   const abstract = typeof item.abstract === 'string' ? plain(item.abstract).slice(0, 12000) : undefined;
   return { doi, title: plain(String(item.title[0])), authors: Array.isArray(item.author) ? item.author.slice(0, 30).map(person => { const p = person as { given?: string; family?: string }; return [p.given, p.family].filter(Boolean).join(' '); }) : [], year: Number.isInteger(published?.['date-parts']?.[0]?.[0]) ? published!['date-parts']![0][0] : null, citationCount: typeof item['is-referenced-by-count'] === 'number' ? item['is-referenced-by-count'] : undefined, abstract, evidence: abstract ? 'abstract' : 'metadata', source: 'Crossref', url: `https://doi.org/${encodeURIComponent(doi)}`, retrievedAt };
 }
+function semanticPaper(item:Record<string, unknown>, retrievedAt:string):AiPaper | null {
+  if (typeof item?.title !== 'string' || !plain(item.title)) return null;
+  const external = item.externalIds as { DOI?:unknown; ArXiv?:unknown } | null;
+  const doi = typeof external?.DOI === 'string' && doiPattern.test(external.DOI) ? external.DOI : undefined;
+  const id = typeof item.paperId === 'string' && /^[a-f0-9]{40}$/.test(item.paperId) ? item.paperId : undefined;
+  if (!doi && !id) return null;
+  const abstract = typeof item.abstract === 'string' ? plain(item.abstract).slice(0,12000) : undefined;
+  return {title:plain(item.title).slice(0,2000), doi, source:'Semantic Scholar', retrievedAt, abstract,
+    evidence:abstract?'abstract':'metadata', url:doi ? 'https://doi.org/'+encodeURIComponent(doi) : 'https://www.semanticscholar.org/paper/'+id,
+    authors:Array.isArray(item.authors) ? item.authors.slice(0,30).flatMap(a=>typeof a?.name==='string'?[plain(a.name)]:[]) : [],
+    year:typeof item.year==='number' && Number.isInteger(item.year) ? item.year : null,
+    citationCount:typeof item.citationCount==='number' && item.citationCount>=0 ? item.citationCount : undefined};
+}
+
+function invertedAbstract(raw:unknown) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
+  const words:string[] = [];
+  for (const [word,positions] of Object.entries(raw)) {
+    if (!Array.isArray(positions)) return;
+    for (const index of positions) {
+      if (!Number.isInteger(index) || index<0 || index>=12000 || words[index]!==undefined) return;
+      words[index]=word;
+    }
+  }
+  if (!words.length || Object.keys(words).length !== words.length) return;
+  return plain(words.join(' ')).slice(0,12000);
+}
 function openalexPaper(item: Record<string, unknown>, retrievedAt: string): AiPaper | null {
   if (typeof item.title !== 'string' || !item.title.trim()) return null;
   const doi = typeof item.doi === 'string' ? item.doi.replace(/^https:\/\/doi\.org\//, '') : undefined;
   const id = String(item.id ?? '');
   if (!(doi && doiPattern.test(doi)) && !/^https:\/\/openalex\.org\/W\d{1,24}$/.test(id)) return null;
-  return { title: plain(item.title), doi: doi && doiPattern.test(doi) ? doi : undefined, authors: Array.isArray(item.authorships) ? item.authorships.slice(0, 30).map(row => String((row as { author?: { display_name?: string } }).author?.display_name ?? '')).filter(Boolean) : [], year: typeof item.publication_year === 'number' ? item.publication_year : null, citationCount: typeof item.cited_by_count === 'number' ? item.cited_by_count : undefined, url: doi && doiPattern.test(doi) ? `https://doi.org/${encodeURIComponent(doi)}` : id, source: 'OpenAlex', evidence: 'metadata', retrievedAt };
+  const abstract = invertedAbstract(item.abstract_inverted_index);
+  return { abstract, title: plain(item.title), doi: doi && doiPattern.test(doi) ? doi : undefined, authors: Array.isArray(item.authorships) ? item.authorships.slice(0, 30).map(row => String((row as { author?: { display_name?: string } }).author?.display_name ?? '')).filter(Boolean) : [], year: typeof item.publication_year === 'number' ? item.publication_year : null, citationCount: typeof item.cited_by_count === 'number' ? item.cited_by_count : undefined, url: doi && doiPattern.test(doi) ? `https://doi.org/${encodeURIComponent(doi)}` : id, source: 'OpenAlex', evidence: abstract ? 'abstract' : 'metadata', retrievedAt };
 }
 /** Text parsing only: no DOM, script execution, resource loads or arbitrary OA destinations. */
 export function parseOaSections(html: string) {

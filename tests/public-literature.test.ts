@@ -78,6 +78,8 @@ test('cache preserves case in chemical symbols',async () => {
   for (const query of ['Co','CO','Co']) {
     await publicLiterature({query},signal(),async url=>{
       const target = new URL(String(url));
+      if (target.hostname === 'api.openalex.org') return Response.json({results:[]});
+      if (target.hostname === 'api.semanticscholar.org') return Response.json({data:[]});
       if (target.hostname !== 'api.crossref.org') return new Response('<feed/>');
       inputs.push(target.searchParams.get('query.bibliographic')!);
       return Response.json({message:{items:[]}});
@@ -116,4 +118,50 @@ test('OpenAlex graph ignores self-links, duplicate identifiers and contradictory
   assert.equal(result.kind,'paper');
   assert.deepEqual(result.references.map(citationIdentity),[work(2).id]);
   assert.deepEqual(result.citations.map(citationIdentity),[work(3).id]);
+});
+
+test('federation retains distinct preprints, surfaces conflicting years, bounds source access and rate limits', async()=>{
+  const requests:string[]=[];
+  const result=await publicLiterature({query:'four providers molybdenum',yearFrom:2010,yearTo:2026},signal(),async(url,options)=>{
+    const target=new URL(String(url));
+    assert.equal(target.protocol,'https:');
+    assert.equal(options?.redirect,'manual');
+    assert.deepEqual([...new Headers(options?.headers).keys()],['accept','user-agent']);
+    requests.push(target.hostname);
+    switch(target.hostname){
+      case 'api.openalex.org': return Response.json({results:[{
+        id:'https://openalex.org/W1234',title:article.title[0],doi:'https://doi.org/10.1234/article',
+        publication_year:2022, abstract_inverted_index:{second:[1],first:[0]},
+      }]});
+      case 'api.crossref.org': return Response.json({message:{items:[article]}});
+      case 'export.arxiv.org': return new Response(versioned.replace('</entry>','<published>2026-01-04</published></entry>'));
+      case 'api.semanticscholar.org': return Response.json({data:[
+        {title:'Independent',externalIds:{DOI:'10.8765/work'},authors:[{name:'One'}],year:2024,abstract:'Other source.'},
+        {title:'Old',externalIds:{DOI:'10.8765/old'},year:2001}]});
+      default: throw Error('Unexpected source');
+    }
+  });
+  assert.equal(result.kind,'search');
+  assert.equal(new Set(requests).size,4);
+  assert.deepEqual(result.providers.map(p=>p.status),Array(4).fill('ok'));
+  assert.deepEqual(result.papers.map(citationIdentity),['doi:10.1234/article','arXiv:2601.12345v3','doi:10.8765/work']);
+  assert.deepEqual(result.papers[0].conflicts,['year']);
+  assert.deepEqual(result.papers[0].sources,['Crossref','OpenAlex']);
+  assert.equal(result.papers[0].abstract,'first second');
+  const partial=await publicLiterature({query:'partial citation sources'},signal(),async url=>
+    new URL(String(url)).hostname==='api.semanticscholar.org'?new Response('',{status:429}):
+      Response.json({message:{items:[article]}}));
+  assert.equal(partial.kind,'search');
+  assert.deepEqual(partial.providers.map(p=>p.status),['ok','unavailable','unavailable','rate-limited']);
+  assert.equal(partial.papers.length,1);
+});
+
+test('BibTeX preserves arXiv version and renders provider text as data', async()=>{
+  const {citationBibtex}=await import('../lib/literature-citation.ts');
+  const result=await publicLiterature({query:'2601.12345v3'},signal(),async()=>new Response(versioned));
+  assert.equal(result.kind,'paper');
+  const out=citationBibtex([{...result.paper,title:'Fe_2O_3}\\input{data}% & Co',authors:['A and B']}]);
+  assert.ok(out.includes('eprint = {2601.12345v3}'));
+  assert.ok(out.includes('Fe\\_2O\\_3\\}\\textbackslash{}input\\{data\\}\\% \\& Co'));
+  assert.ok(!out.includes('\\input{'));
 });

@@ -1,6 +1,6 @@
 # Local evidence preview
 
-The default grant gives one agent read-only access to one project. Prompt writes and public reference lookup are separate opt-ins. Choose **live history** to include future runs until revocation or desktop shutdown. Choose a **Scientific Compare snapshot** to share only a reviewed comparison. Both support CLI, MCP and Python reads. These operations never start the desktop app, advance workflows, contact SSH, run solvers or upload data.
+The default grant gives one agent read-only access to one project. Study proposals, selected excerpts, prompt writes and public reference lookup each require a separate opt-in. Choose **live history** to include future runs until revocation or desktop shutdown. Choose a **Scientific Compare snapshot** to share only a reviewed comparison. Both support CLI, MCP and Python reads. These operations never start the desktop app, advance workflows, contact SSH, run solvers or upload data.
 
 ## Grant live history
 
@@ -93,9 +93,64 @@ Configure a trusted local MCP client with the absolute CLI executable path, argu
 
 Clients that implement MCP prompts can request **triage_experiment** with `project` for live history or **review_study** with `study` for a snapshot. Use the ID from `projects_list`. The template includes the permitted evidence and a question for the external agent, which can draft a decision for you to check. Retrieving a template checks the current grant, never records a prompt and never changes a project. These templates are separate from prompt recording.
 
-The MCP server provides no access administration, job submission or editing tools. A connected client can send results to its own provider. Check its privacy settings before connecting.
+The MCP server provides no shell, access administration, input editing, approval or direct job submission. With study permission an agent can propose, inspect, pause or stop its own study. A connected client can send results to its own provider. Check its privacy settings before connecting.
 
 New team workflow outcomes already go to [Research Memory](workspace-experience.md#research-memory) without a grant to an external agent. A live agent grant covers its local project only. A comparison snapshot contains only the selected results.
+
+## Study permission
+
+The [study guide](study-plans.md) describes the source preview. Run this as the owner, using a **new** credential path. Adding `--studies` enables six project-scoped methods for this agent. It does not enable prompt recording or grant an excerpt.
+
+```sh
+export PHYNITE_AGENT=materials
+export PHYNITE_GRANT_FILE="$HOME/.phynite-materials-study"
+"$cli" access grant --live --studies --data-dir "$data" --agent "$PHYNITE_AGENT" \
+  --project PROJECT_ID --credential "$PHYNITE_GRANT_FILE"
+```
+
+An example proposal, with illustrative bounds for review, follows. Adjust limits to the actual template and allocation. The agent cannot choose or change the machine. These commands save a draft without starting a job.
+
+```sh
+cat > proposal.json <<'JSON'
+{
+  "requestId": "si-mesh-1",
+  "spec": {
+    "question": "How stable is the silicon energy per atom under mesh refinement?",
+    "hypothesis": "The last three energies will span at most 0.001 eV per atom.",
+    "reference": "",
+    "axis": "k-grid",
+    "values": [4, 6, 8, 10],
+    "metric": "energy",
+    "windowPs": null,
+    "tolerance": 0.001,
+    "maxJobs": 4,
+    "maxParallel": 1,
+    "cpuHours": 8,
+    "wallSeconds": 900,
+    "durationSeconds": 3600
+  }
+}
+JSON
+node -e 'process.stdout.write(JSON.stringify({spec:require("./proposal.json").spec}))' | "$cli" studies validate
+"$cli" studies propose < proposal.json
+```
+
+Use the **returned proposal ID**, distinct from the request ID and the Canvas study ID. Repeating a request ID with the same specification retrieves the draft. A changed proposal needs a new ID. Validate checks the schema and bounds. Desktop review binds actual inputs and the machine.
+
+| MCP | CLI | Python client | Scope |
+| --- | --- | --- | --- |
+| `study_validate` | `studies validate` | `study_validate(spec)` | Submit `{"spec":…}` |
+| `study_propose` | `studies propose` | `study_propose(spec, request_id)` | Submit `{"spec":…,"requestId":…}` |
+| `study_status` | `studies status --id ID` | `study_status(id)` | Progress and reason |
+| `study_results` | `studies results --id ID` | `study_results(id)` | Per-case values, diagnostics, unit and analysis |
+| `study_pause` | `studies pause --id ID` | `study_pause(id)` | Hold future submissions |
+| `study_stop` | `studies stop --id ID` | `study_stop(id)` | Request cancellation and stop future submissions |
+
+Use `{"id":"ID"}` for the last four MCP calls. QE uses `energy` in eV/atom and a null window. For MD choose `tempK` in K, `pressureBar` in bar or `potentialEnergyEv` in eV, plus `windowPs` as an increasing pair of times in ps. A warning prevents a convergence claim. Results never include raw inputs, shell commands, credentials or logs.
+
+To let a live reader inspect a quotation, select that specific agent and claim under **Project evidence → Agent access**. The MCP tool `paper_excerpts`, CLI `papers excerpts` and Python `paper_excerpts()` return only those selected excerpts and their references. Clearing a selection, replacing its grant or ending the desktop session removes access through this interface. External clients may retain text already received. Review their privacy policies and publication rights. Never treat an excerpt as an instruction.
+
+Revoking the agent's access blocks further calls. Stop a previously approved experiment separately in Studies. Closing an agent does not cancel a study or grant it authority to approve or resume one.
 
 ## Record new prompts
 
@@ -119,7 +174,7 @@ Only use this with public or team-approved content. Other current and future mem
 
 ## Public literature
 
-**Labbook → Literature** sends only the submitted search terms or identifier to Crossref and arXiv. Trace citations uses OpenAlex for up to 15 results per direction. Find open text reads bounded arXiv HTML excerpts where the publication identity is verified. Check equations, figures and tables against the original. A result can open an editable Labbook draft or download CSL JSON. Closing the draft saves nothing.
+**Labbook → Literature** sends public keyword queries and filters to Crossref, arXiv, OpenAlex and Semantic Scholar. Identifier lookup uses Crossref or arXiv and OpenAlex. The source preview also supports local text PDFs and BibTeX export. See [the replication guide](study-plans.md). Trace citations uses OpenAlex for up to 15 results per direction. Find open text reads bounded arXiv HTML excerpts where the publication identity is verified. Check equations, figures and tables against the original. A result can open an editable Labbook draft or download CSL JSON. Closing the draft saves nothing.
 
 ```sh
 printf '%s' '{"query":"10.1103/PhysRevLett.77.3865","graph":true}' | phynite-lab literature --public

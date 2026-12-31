@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useLocale } from '@/app/locale-provider';
-import { groupMeasurements } from '@/lib/memory-entries';
+import { groupMeasurements, studyReadings } from '@/lib/memory-entries';
 import { localRequest } from '@/lib/local-api';
 import { useCanvasWorkspace } from './CanvasWorkspace';
 
@@ -10,7 +10,14 @@ type Delivery = { active:false } | {
   active:true; queued:number; delivered:number; rejected:number; capacityRejected:number;
 };
 
+type HistoryPage = {direction: 'older'|'newer'; cursor:string};
+type PageInfo = {older:string; newer:string; bytes:number; total:number};
+const latest:HistoryPage = {direction:'older',cursor:''};
+
 type Summary = {
+  progress?: {studyId:string; measured:number; limit:number; reason:string;
+    measurement?:{name:'energy'|'tempK'|'pressureBar'|'potentialEnergyEv'; value:number; unit:string; standardError?:number}};
+  claim?: {text:string; citation:string; level:string};
   id: string; sourceId?: string; kind: string; state: string; finishedAt: string; diagnostic?: string;
   result?: { energyEvPerAtom: number } | { timePs: number; tempK: number; pressureBar: number; potentialEnergyEv: number };
   metric?: { name:'energy'|'tempK'|'pressureBar'|'potentialEnergyEv'; value:number; unit:string; tolerance:number };
@@ -32,7 +39,12 @@ export function ResearchMemory({ workspace, code }: { workspace:string; code:str
 
 function History({ workspace, code }: { workspace:string; code:string }) {
   const { t, intlLocale } = useLocale();
-  const [snapshot, setSnapshot] = useState<{ records?:Summary[]; delivery?:Delivery }>();
+  const [snapshot, setSnapshot] = useState<{ records?:Summary[]; delivery?:Delivery; pageInfo?:PageInfo }>();
+  const [page, setPage] = useState<HistoryPage>(latest);
+  function navigate(next: HistoryPage) {
+    setSnapshot(undefined);
+    setPage(next);
+  }
   const [refresh, setRefresh] = useState(0);
   const [search, filter] = useState('');
   useEffect(() => {
@@ -65,11 +77,11 @@ function History({ workspace, code }: { workspace:string; code:string }) {
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
       const [local, team] = await Promise.allSettled([
         localRequest<Delivery>('cloud/memory/status', 'POST', { workspace, code }, signal),
-        localRequest<{ records:Summary[] }>('cloud/memory', 'POST', { workspace, code }, signal),
+        localRequest<{ records:Summary[]; pageInfo?:PageInfo }>('cloud/memory', 'POST', { workspace, code, page }, signal),
       ]);
       if (controller.signal.aborted) return;
       setSnapshot(team.status === 'fulfilled' ? {
-        delivery: local.status === 'fulfilled' ? local.value : undefined, records: team.value.records,
+        delivery: local.status === 'fulfilled' ? local.value : undefined, records: team.value.records, pageInfo: team.value.pageInfo,
       } : {});
       loading = false;
       queue(pending ? 150 : 30000);
@@ -90,7 +102,8 @@ function History({ workspace, code }: { workspace:string; code:string }) {
       window.removeEventListener('focus', changed);
       document.removeEventListener('visibilitychange', changed);
     };
-  }, [workspace, code, refresh]);
+  }, [workspace, code, refresh, page]);
+  const info = snapshot?.pageInfo;
   const delivery = snapshot?.delivery;
   const records = snapshot?.records;
   const metrics = {
@@ -99,8 +112,14 @@ function History({ workspace, code }: { workspace:string; code:string }) {
   };
   const query = search.trim().toLowerCase();
   const entries = groupMeasurements(records ?? []);
-  const rows = entries.filter(({ row, comparisons }) => [row.kind, row.state, row.diagnostic?.replaceAll('-', ' '), row.id,
-    row.metric && metrics[row.metric.name], row.metric?.name, row.metric?.unit, row.metric?.value, row.metric?.tolerance,
+  const rows = entries.map(entry => ({
+    ...entry, readings: studyReadings(entry.row.progress?.measurement, metrics, t),
+  })).filter(({ row, comparisons, readings }) => [row.kind, row.state, row.claim?.text, row.claim?.level,
+    row.claim?.citation, row.progress?.studyId, row.progress?.reason, row.progress?.reason.replaceAll('-', ' '),
+    row.progress && [row.progress.measured, row.progress.limit].join(' / '),
+    row.progress && [row.progress.measured, row.progress.limit].join('/'),
+    ...readings.flatMap(item => [item.label, item.value, item.unit]),
+    row.diagnostic?.replaceAll('-', ' '), row.id, row.metric && metrics[row.metric.name], row.metric?.name, row.metric?.unit, row.metric?.value, row.metric?.tolerance,
     row.metric && t('Tolerance','Toleransi'),
     row.result && ('timePs' in row.result
       ? [t('Final sample','Sampel terakhir'), metrics.tempK, metrics.pressureBar, metrics.potentialEnergyEv, 'K bar eV ps'].join(' ')
@@ -123,18 +142,26 @@ function History({ workspace, code }: { workspace:string; code:string }) {
           `${delivery.capacityRejected} rejected because team history was full.`,
           `${delivery.capacityRejected} ditolak karena riwayat tim penuh.`)}</>}
       </p>}
-      {records && records.length >= 128 && <p role="status">{t(
-        'Team history is full (128 summaries). Keep new evidence locally.',
-        'Riwayat tim penuh (128 ringkasan). Simpan bukti baru secara lokal.')}</p>}
+      {info && <div className="memory-pages">
+        <span>{info.total.toLocaleString(intlLocale)} {t('in total','total')} · {(info.bytes / 1024).toLocaleString(intlLocale, {maximumFractionDigits:1})} KiB</span>
+        {info.older && <button className="v6-button" type="button" onClick={() => navigate({direction:'older',cursor:info.older})}>{t('Older','Lebih lama')}</button>}
+        {info.newer && <button className="v6-button" type="button" onClick={() => navigate({direction:'newer',cursor:info.newer})}>{t('Newer','Lebih baru')}</button>}
+      </div>}
+      {page.cursor && <button type="button" className="v6-button" onClick={() => navigate(latest)}>{t('Latest','Terbaru')}</button>}
       {!snapshot ? <p role="status">{t('Loading…','Memuat…')}</p>
         : !records ? <p role="alert">{t('Team history unavailable.', 'Riwayat tim belum tersedia.')} <button type="button"
             className="v6-button" onClick={() => { setSnapshot(undefined); setRefresh(value => value + 1); }}>
               {t('Retry','Coba lagi')}</button></p>
         : !records.length ? <p>{t('No runs yet.', 'Belum ada run.')}</p>
         : !rows?.length ? <p>{t('No matching records.', 'Tidak ada catatan yang cocok.')}</p>
-        : rows.map(({ row, comparisons }) => <article key={row.id}>
+        : rows.map(({ row, comparisons, readings }) => <article key={row.id}>
           <strong>{row.kind.toUpperCase()} · {row.metric ? t('Measurement','Pengukuran') : row.state[0] + row.state.slice(1).toLowerCase()}</strong>
           <time dateTime={row.finishedAt} title={row.finishedAt}>{utc.format(Date.parse(row.finishedAt))}</time>
+          {row.claim && <><strong>{row.claim.text}</strong><span>{row.claim.citation} · {row.claim.level}</span></>}
+          {row.progress && <>
+            <span>{row.progress.studyId.slice(0,7)} · {row.progress.measured}/{row.progress.limit} · {row.progress.reason.replaceAll('-', ' ')}</span>
+            {readings.map(item => <Reading key={item.label} {...item} />)}
+          </>}
           {row.diagnostic && <span>{row.diagnostic === 'solver-warning'
             ? t('Solver warning · Review the source log before interpreting the energy.', 'Peringatan solver · Periksa log sumber sebelum menafsirkan energi.')
             : row.diagnostic.replaceAll('-', ' ')}</span>}

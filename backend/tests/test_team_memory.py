@@ -139,6 +139,98 @@ class MemoryTests(unittest.TestCase):
         put("result.json", json.dumps(manifest).encode())
         return prefix, manifest, put
 
+    def measured_md(self):
+        prefix, manifest, put = self.retained_fixture("md")
+        def replace(path, raw):
+            digest = hashlib.sha256(raw).hexdigest()
+            next(r for r in manifest["artifacts"] if r["path"] == path).update(sha256=digest, sizeBytes=len(raw))
+            put(path, raw)
+        manifest["provenance"].update(ovitoVersion="fixture-1", positionUnits="angstrom")
+        rows = [dict(timePs=0, step=0, tempK=100),
+                dict(timePs=.25, step=1, tempK=200),
+                dict(timePs=.5, step=2, tempK=300, pressureBar=-1, potentialEnergyEv=-.5)]
+        manifest["summary"]["thermoSamples"] = len(rows)
+        replace("thermo.json", json.dumps(rows).encode())
+        put("result.json", json.dumps(manifest).encode())
+        return {"id":"job", "outputPrefix":prefix}, manifest, put, replace
+
+    def test_study_requires_identical_converted_md_structure_engine_and_units(self):
+        source, manifest, put, replace = self.measured_md()
+        def measure():
+            put("result.json", json.dumps(manifest).encode())
+            return observation(self.services, source, "md", study=dict(metric="tempK", axis="", x=None, windowPs=[0,.5]))
+        fixed = measure()
+        self.assertEqual(fixed["value"], 200)
+        self.assertEqual(fixed["invariantSha256"], measure()["invariantSha256"])
+        replace("data.structure", b"changed sites")
+        self.assertNotEqual(measure()["invariantSha256"], fixed["invariantSha256"])
+        replace("data.structure", b"PRIVATE")
+        self.assertEqual(measure()["invariantSha256"], fixed["invariantSha256"])
+        manifest["provenance"].update(ovitoVersion="fixture-2")
+        self.assertNotEqual(measure()["invariantSha256"], fixed["invariantSha256"])
+        manifest["provenance"].update(positionUnits="nm")
+        self.assertIsNone(measure())
+        manifest["provenance"].update(positionUnits="angstrom", ovitoVersion="unknown")
+        self.assertIsNone(measure())
+
+    def test_compare_rechecks_md_proof_and_keeps_local_digests_out_of_the_relay(self):
+        source, manifest, put, _ = self.measured_md()
+        proof = dict(inputSha256=hashlib.sha256(b"PRIVATE").hexdigest(),
+                     manifestSha256=hashlib.sha256(json.dumps(manifest).encode()).hexdigest(), windowPs=[0,.5])
+        metric = dict(name="tempK", unit="K", value=200, tolerance=.01)
+        self.assertFalse(self.metric(metric=metric, proof=proof)["eligible"])
+        item = self.direct("job", "MD_SIMULATION", outputPrefix=source["outputPrefix"])
+        self.services.finish_local_calculation(item, "worker", "COMPLETED", None, self.stamp())
+        self.app.tick()
+        for fault in ({"windowPs":[.25,.5]}, {"windowPs":[.5,0]}, {"windowPs":[False,.5]}, {"windowPs":None},
+                      {"inputSha256":"d"*64}, {"manifestSha256":"a"*64}, {"comment":"PRIVATE"}):
+            with self.subTest(fault=fault), self.assertRaises(ApiError):
+                self.metric(metric=metric, proof={**proof, **fault})
+        with self.assertRaises(ApiError):
+            self.metric(metric={**metric, "value":200.001}, proof=proof)
+        self.assertIsNone(self.queue.pending())
+        self.assertTrue(self.metric(metric=metric, proof=proof)["queued"])
+        self.app.tick()
+        self.assertEqual(self.records[-1]["metric"], metric)
+        self.assertEqual(self.metric(metric=metric, proof=proof)["delivery"], "delivered")
+        for private in ("PRIVATE", "windowPs", proof["inputSha256"], proof["manifestSha256"]):
+            self.assertNotIn(private, json.dumps(self.relay))
+        put("in.lammps", b"changed input")
+        with self.assertRaises(ApiError):
+            self.metric(metric={**metric, "tolerance":.2}, proof=proof)
+        self.assertIsNone(self.queue.pending())
+
+    def test_compare_warned_qe_result_retains_automatic_diagnostic_without_comparison(self):
+        prefix, manifest, _ = self.retained_fixture()
+        self.attempt(outputPrefix=prefix)
+        self.app.tick()
+        proof = dict(inputSha256=manifest["provenance"]["executedStructure"][0]["inputSha256"],
+                     manifestSha256=hashlib.sha256(json.dumps(manifest).encode()).hexdigest(), windowPs=None)
+        energy = self.records[0]["result"]["energyEvPerAtom"]
+        with self.assertRaises(ApiError):
+            self.metric(metric={**METRIC, "value":energy}, proof=proof)
+        self.assertEqual(self.records[0]["diagnostic"], "solver-warning")
+        self.assertIsNone(self.queue.pending())
+
+    def test_compare_allows_an_exact_clean_scf_proof(self):
+        prefix, manifest, put = self.retained_fixture()
+        log = b"number of atoms/cell = 2\n! total energy = -1.0 Ry\n JOB DONE.\n"
+        put("logs/scf.out", log)
+        entry = next(r for r in manifest["artifacts"] if r["path"] == "logs/scf.out")
+        entry.update(sizeBytes=len(log), sha256=hashlib.sha256(log).hexdigest())
+        raw = json.dumps(manifest).encode()
+        put("result.json", raw)
+        self.attempt(outputPrefix=prefix)
+        self.app.tick()
+        proof = dict(inputSha256=manifest["provenance"]["executedStructure"][0]["inputSha256"],
+                     manifestSha256=hashlib.sha256(raw).hexdigest(), windowPs=None)
+        metric = {**METRIC, "value":self.records[0]["result"]["energyEvPerAtom"]}
+        self.assertTrue(self.metric(metric=metric, proof=proof)["queued"])
+        self.app.tick()
+        self.assertEqual(self.records[-1]["metric"], metric)
+        self.assertNotIn("proof", json.dumps(self.relay))
+        self.assertNotIn(proof["manifestSha256"], json.dumps(self.relay))
+
     def direct(self, job, entity="CALCULATION", **changes):
         return self.workflow.put_new(self.owner, entity, job, {
             "projectId": self.project, "status": "RUNNING", "localWorkerId": "worker",
@@ -739,6 +831,87 @@ class MemoryTests(unittest.TestCase):
         self.assertFalse(valid_list({"version": 1, "records": [row, row]}))
         self.assertFalse(valid_list({"version": True, "records": [row]}))
         self.assertFalse(valid_list({"version": 1, "records": [row], "token": "PRIVATE"}))
+
+
+    def test_study_events_are_automatic_minimal_and_immutable(self):
+        from backend.local_api.evidence import EvidenceAccess
+        from backend.local_api.studies import StudyDriver
+        evidence = EvidenceAccess(self.services, self.app, "fixture")
+        driver = StudyDriver(self.api, evidence)
+        identity = list(evidence.identity(self.project))
+        study = dict(identity=identity, project=self.project, id="d"*32, status="completed", events=[{}],
+                     spec=dict(metric="tempK", maxJobs=3, question="PRIVATE", values=[10, 30, 40]),
+                     attempts=[dict(state="verified", value=v, log="PRIVATE") for v in (1, 2, 3)],
+                     reason="cases-complete", analysis=dict(mean=2., standardError=.1))
+        for _ in range(2):
+            driver.publish_progress(study, "cases-complete")
+        entry = self.queue.pending()
+        self.assertTrue(self.queue.current(entry))
+        entry["record"]["progress"]["measurement"]["value"] = 5.
+        self.assertFalse(self.queue.current(entry))
+        self.app.tick()
+        self.assertIsNone(self.queue.pending())
+        record, = self.records
+        self.assertEqual(record["progress"]["measurement"], dict(name="tempK", unit="K", value=2., standardError=.1))
+        self.assertNotIn("PRIVATE", json.dumps(self.relay))
+        self.assertFalse(valid_record({**record, "state": "RUNNING"}))
+        self.assertFalse(valid_record({**record, "progress": {**record["progress"], "log":"PRIVATE"}}))
+        study.update(reason="collected-with-warnings", events=[{},{}])
+        study["attempts"][0]["warning"] = "solver-warning"
+        driver.publish_progress(study, study["reason"])
+        self.app.tick()
+        self.assertNotIn("measurement", self.records[-1]["progress"])
+
+    def test_old_service_defers_events_without_losing_ids_or_blocking_run_delivery(self):
+        from backend.local_api.evidence import EvidenceAccess
+        identity = list(EvidenceAccess(self.services, self.app, "fixture").identity(self.project))
+        summary = dict(kind="claim", state="RECORDED", claim=dict(citation="doi:10.1234/test", level="abstract", text="Result"))
+        self.assertTrue(self.app.research_event(identity, self.project, "claim:one", summary))
+        original = self.queue.pending()["record"]
+        request = self.cloud._json
+        def legacy(url, method, payload, *args, **kwargs):
+            if url == URL and ("page" in payload or payload.get("record", {}).get("version") == 2):
+                raise CloudError(400, "UNSUPPORTED", "Old server")
+            return request(url, method, payload, *args, **kwargs)
+        with patch.object(self.cloud, "_json", side_effect=legacy):
+            self.assertEqual(self.app._memory_list({**self.target,"page":dict(direction="older",cursor="")}),
+                             {"version":1,"records":[]})
+            self.app.tick()
+            self.assertEqual(original, self.queue.pending()["record"])
+            self.attempt()
+            self.app.tick()
+            self.assertEqual([r["version"] for r in self.records], [1])
+            self.assertEqual(self.queue.pending()["record"], original)
+        self.app._history_retry = 0
+        self.app.tick()
+        self.assertEqual(self.records[-1], original)
+        self.assertIsNone(self.queue.pending())
+
+    def test_claim_cursor_and_reauthorization(self):
+        from backend.local_api.evidence import EvidenceAccess
+        identity = list(EvidenceAccess(self.services, self.app, "fixture").identity(self.project))
+        summary = dict(kind="claim", state="RECORDED", claim=dict(citation="doi:10.1234/test", level="abstract", text="Result"))
+        enqueue = lambda ident, event: self.app.research_event(ident, self.project, "claim:opaque", event)
+        self.assertFalse(enqueue([self.owner, "other", identity[-1]], summary))
+        self.assertFalse(enqueue(identity, {**summary, "excerpt":"PRIVATE"}))
+        self.assertFalse(enqueue(identity, {**summary, "claim":{**summary["claim"],"citation":"file:///private"}}))
+        self.assertTrue(enqueue(identity, summary))
+        record = self.queue.pending()["record"]
+        page = dict(version=2, records=[record], pageInfo=dict(older=record["id"], newer="", total=400, bytes=120000))
+        self.assertTrue(valid_list(page))
+        self.assertFalse(valid_list(dict(version=1,records=[record])))
+        self.assertFalse(valid_list({**page, "pageInfo":{**page["pageInfo"],"older":"PRIVATE"}}))
+        target = {**self.target, "page":dict(direction="older",cursor="")}
+        with patch.object(self.cloud, "_json", return_value=page):
+            with patch.object(self.app, "_canvas_authorize", return_value="fake"):
+                self.assertEqual(self.app._memory_list(target), page)
+        for cursor in ("PRIVATE", None, [], "a"*33):
+            with self.assertRaises(CloudError):
+                self.app._memory_list({**self.target, "page":dict(direction="older",cursor=cursor)})
+        self.fixture.spaces[0]["membership"] = "b" * 32
+        self.app.tick()
+        self.assertFalse(self.records)
+        self.assertIsNone(self.queue.pending())
 
 
 if __name__ == "__main__":

@@ -11,6 +11,12 @@ type Notice = { id: string; title: string; body: string };
 export function LocalNotificationObserver({ owner }: { owner: string }) {
   const { t } = useLocale();
   const [notices, setNotices] = useState<Notice[]>([]);
+  const [reading, setReading] = useState(false);
+  useEffect(() => {
+    if (!notices.length || reading) return;
+    const timer = window.setTimeout(() => setNotices(current => current.slice(1)), 6500);
+    return () => window.clearTimeout(timer);
+  }, [notices, reading]);
   useEffect(() => {
     let active = true, pending = false;
     let previous: Map<string, NotificationRun> | null = null;
@@ -64,5 +70,10 @@ export function LocalNotificationObserver({ owner }: { owner: string }) {
     return () => { active = false; window.clearInterval(timer); };
   }, [owner, t]);
   if (!notices.length) return null;
-  return <aside className="local-notification-stack" aria-label={t('Research updates', 'Pembaruan riset')} aria-live="polite">{notices.map(notice => <div key={notice.id}><span><strong>{notice.title}</strong><p>{notice.body}</p></span><button type="button" aria-label={t('Dismiss notification', 'Tutup notifikasi')} onClick={() => setNotices(current => current.filter(item => item.id !== notice.id))}><X size={16} /></button></div>)}</aside>;
+  return <aside className="local-notification-stack" onMouseEnter={()=>setReading(true)}
+    onMouseLeave={e=>setReading(e.currentTarget.matches(':focus-within'))} onFocus={()=>setReading(true)}
+    onBlur={e=>setReading(e.currentTarget.matches(':hover'))} aria-label={t('Research updates', 'Pembaruan riset')} aria-live="polite">{notices.map(notice => <div key={notice.id}><span><strong>{notice.title}</strong><p>{notice.body}</p></span><button type="button" aria-label={t('Dismiss notification', 'Tutup notifikasi')} onClick={() => {
+    setNotices(current => current.filter(item => item.id !== notice.id));
+    if (notices.length===1) setReading(false);
+  }}><X size={16} /></button></div>)}</aside>;
 }

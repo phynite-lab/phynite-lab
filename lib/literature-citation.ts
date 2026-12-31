@@ -60,3 +60,25 @@ export function readingDraft(title:string, rows:Screening[], labels:Record<Scree
   ].filter(Boolean).join('\n'));
   return { title, body:entries.join('\n\n'), list:true };
 }
+
+// Treat titles and names as text, including braces or TeX commands in metadata.
+function bibText(text:string) {
+  const special:Record<string,string> = {'\\':'\\textbackslash{}','^':'\\textasciicircum{}','~':'\\textasciitilde{}'};
+  return text.replace(/[\p{Cc}\p{Cf}]/gu,' ').replace(/[\\{}$%&#_^~]/g,c=>special[c] ?? '\\'+c);
+}
+
+export function citationBibtex(papers:AiPaper[]) {
+  return papers.map((paper,index)=>{
+    const preprint = paper.source==='arXiv';
+    const fields:Record<string,string> = {
+      title:'{'+bibText(paper.title)+'}',
+      ...(paper.authors.length && {author:paper.authors.map(name=>'{'+bibText(name)+'}').join(' and ')}),
+      ...(paper.year && {year:String(paper.year)}),
+      ...(paper.doi && {doi:bibText(paper.doi)}),
+      ...(preprint && {archivePrefix:'arXiv',eprint:bibText(citationIdentity(paper).slice(6))}),
+      url:bibText(paper.url), urldate:paper.retrievedAt.slice(0,10),
+    };
+    return '@'+(preprint?'misc':'article')+'{phynite'+(index+1)+',\n'+
+      Object.entries(fields).map(([key,value])=>'  '+key+' = {'+value+'}').join(',\n')+'\n}';
+  }).join('\n\n')+'\n';
+}
